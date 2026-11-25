@@ -12,13 +12,15 @@ import {
   type TechnicianDispatch,
   DISPATCH_ROLES,
   DISPATCH_ROLE_LABELS,
+  DISPATCH_LOCATIONS,
+  TASK_INSTRUCTION_TEMPLATES,
   TIME_SLOT_OPTIONS,
   WORKING_HOURS,
   type DispatchRole,
   type DispatchStatus,
 } from "@/api/technician-dispatches.ts";
 import { useUpdateProjectWorkOrder } from "@/api/project-work-orders.ts";
-import { Clock, Sun, Sunrise, Sunset, UserCheck, Wrench } from "lucide-react";
+import { Clock, Sun, Sunrise, Sunset, UserCheck, Wrench, Sparkles, MapPin } from "lucide-react";
 import { cn } from "@/lib/utils.ts";
 
 export function DispatchTechnicianDrawer({
@@ -56,6 +58,7 @@ export function DispatchTechnicianDrawer({
   const [startTime, setStartTime] = useState<string>(WORKING_HOURS.START);
   const [endTime, setEndTime] = useState<string>(WORKING_HOURS.END);
   const [role, setRole] = useState<DispatchRole>("mechanical");
+  const [location, setLocation] = useState("main_engine_room");
   const [taskDescription, setTaskDescription] = useState("");
   const [status, setStatus] = useState<DispatchStatus>("scheduled");
 
@@ -68,6 +71,7 @@ export function DispatchTechnicianDrawer({
       setStartTime(editTarget.startTime);
       setEndTime(editTarget.endTime);
       setRole((editTarget.role as DispatchRole) || "mechanical");
+      setLocation(editTarget.location ?? "main_engine_room");
       setTaskDescription(editTarget.taskDescription);
       setStatus(editTarget.status);
     } else {
@@ -77,6 +81,7 @@ export function DispatchTechnicianDrawer({
       setStartTime(WORKING_HOURS.START);
       setEndTime(WORKING_HOURS.END);
       setRole("mechanical");
+      setLocation("main_engine_room");
       setTaskDescription("");
       setStatus("scheduled");
     }
@@ -147,6 +152,7 @@ export function DispatchTechnicianDrawer({
           endTime,
           slotType,
           role,
+          location,
           taskDescription,
           status,
         });
@@ -162,6 +168,7 @@ export function DispatchTechnicianDrawer({
           endTime,
           slotType,
           role,
+          location,
           taskDescription: taskDescription.trim() || (lang === "th" ? "ปฏิบัติงานตามใบสั่งงาน" : "Work according to work order instructions"),
           status,
         });
@@ -364,35 +371,76 @@ export function DispatchTechnicianDrawer({
             </div>
           </div>
 
-          {/* Role */}
-          <Field label={lang === "th" ? "บทบาท / ตำแหน่งในงานนี้" : "Role / Assignment Function"}>
-            <select
-              value={role}
-              onChange={(e) => setRole(e.target.value as DispatchRole)}
-              className="flex h-9 w-full rounded-(--radius-md) border border-line bg-surface px-3 text-sm text-ink outline-none focus:border-focus-ring"
-            >
-              {DISPATCH_ROLES.map((r) => (
-                <option key={r} value={r}>
-                  {DISPATCH_ROLE_LABELS[r][lang]}
-                </option>
-              ))}
-            </select>
-          </Field>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {/* Role */}
+            <Field label={lang === "th" ? "บทบาท / หน้าที่ในงานนี้ *" : "Role / Function *"}>
+              <select
+                value={role}
+                onChange={(e) => setRole(e.target.value as DispatchRole)}
+                className="flex h-9 w-full rounded-(--radius-md) border border-line bg-surface px-3 text-sm text-ink outline-none focus:border-focus-ring"
+              >
+                {DISPATCH_ROLES.map((r) => (
+                  <option key={r} value={r}>
+                    {DISPATCH_ROLE_LABELS[r][lang]}
+                  </option>
+                ))}
+              </select>
+            </Field>
 
-          {/* Task Description */}
-          <Field label={lang === "th" ? "รายละเอียดงานที่มอบหมาย / คำสั่งช่าง" : "Assigned Task Instructions"}>
+            {/* Location on Vessel */}
+            <Field label={lang === "th" ? "ตำแหน่งหน้างานบนเรือ *" : "Work Location on Vessel *"}>
+              <select
+                value={location}
+                onChange={(e) => setLocation(e.target.value)}
+                className="flex h-9 w-full rounded-(--radius-md) border border-line bg-surface px-3 text-sm text-ink outline-none focus:border-focus-ring"
+              >
+                {DISPATCH_LOCATIONS.map((loc) => (
+                  <option key={loc.value} value={loc.value}>
+                    {loc[lang]}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </div>
+
+          {/* Task Description with Quick Templates */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <label className="text-[12px] font-semibold text-ink">
+                {lang === "th" ? "รายละเอียดงานที่มอบหมาย / คำสั่งช่าง *" : "Assigned Task Instructions *"}
+              </label>
+              <span className="text-[10px] text-ink-faint flex items-center gap-1">
+                <Sparkles className="h-3 w-3 text-accent" />
+                {lang === "th" ? "เลือกเทมเพลตคำสั่งงาน:" : "Quick templates:"}
+              </span>
+            </div>
+
+            {/* Quick Task Template Chips */}
+            <div className="flex flex-wrap gap-1 rounded-(--radius-md) border border-line/60 bg-chrome/40 p-2">
+              {TASK_INSTRUCTION_TEMPLATES.map((tpl) => (
+                <button
+                  key={tpl.labelEn}
+                  type="button"
+                  onClick={() => setTaskDescription(lang === "th" ? tpl.descTh : tpl.descEn)}
+                  className="rounded border border-line bg-surface px-2 py-0.5 text-[10px] text-ink-muted transition hover:border-accent hover:text-ink cursor-pointer"
+                >
+                  {lang === "th" ? tpl.labelTh : tpl.labelEn}
+                </button>
+              ))}
+            </div>
+
             <textarea
               value={taskDescription}
               onChange={(e) => setTaskDescription(e.target.value)}
               placeholder={
                 lang === "th"
-                  ? "เช่น ตรวจสอบซีลเพลาใบจักรช่วงเช้า หรือ ทำความสะอาดและเปลี่ยนไส้กรองช่วงบ่าย..."
-                  : "e.g. Disassemble and inspect propeller shaft seal kit..."
+                  ? "เช่น ตรวจสอบซีลเพลาใบจักรช่วงเช้า หรือคลิกเลือกเทมเพลตคำสั่งงานด้านบน..."
+                  : "e.g. Disassemble and inspect propeller shaft seal kit, or click a template above..."
               }
               rows={3}
               className="w-full rounded-(--radius-md) border border-line bg-surface px-3 py-2 text-[13px] text-ink focus:border-focus-ring focus:outline-hidden"
             />
-          </Field>
+          </div>
 
           {/* Status */}
           <Field label={lang === "th" ? "สถานะการมอบหมาย" : "Assignment Status"}>

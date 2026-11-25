@@ -3,6 +3,7 @@ import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
+import { Sparkles } from "lucide-react";
 import { Drawer } from "@/components/ui/Drawer.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { Input, Textarea } from "@/components/ui/Input.tsx";
@@ -14,6 +15,9 @@ import {
   useCreateJobPart,
   JOB_PART_STATUSES,
   JOB_PART_STATUS_LABELS,
+  JOB_PART_UNITS,
+  JOB_PART_SOURCES,
+  COMMON_JOB_PART_PRESETS,
 } from "@/api/job-parts.ts";
 
 const schema = z.object({
@@ -58,10 +62,19 @@ export function JobPartDrawer({
   const createPart = useCreateJobPart(projectId);
   const [formError, setFormError] = useState<string | null>(null);
 
-  const { register, handleSubmit, reset, control, formState } = useForm<FormValues>({
+  const { register, handleSubmit, reset, setValue, control, formState } = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: DEFAULTS,
   });
+
+  const applyPreset = (preset: (typeof COMMON_JOB_PART_PRESETS)[number]) => {
+    setValue("partName", lang === "th" ? preset.partNameTh : preset.partNameEn, { shouldDirty: true });
+    setValue("partNo", preset.partNo, { shouldDirty: true });
+    setValue("unit", preset.unit, { shouldDirty: true });
+    setValue("unitCost", preset.unitCost, { shouldDirty: true });
+    setValue("unitSellPrice", Math.round(preset.unitCost * 1.25), { shouldDirty: true });
+    setValue("source", preset.source, { shouldDirty: true });
+  };
 
   useEffect(() => {
     if (open) {
@@ -107,16 +120,50 @@ export function JobPartDrawer({
       <form className="space-y-4" onSubmit={handleSubmit(onSubmit)}>
         <FormAlert message={formError} />
 
+        {/* Quick Common Parts Presets */}
+        <div className="space-y-1 rounded-(--radius-md) border border-accent/20 bg-accent-tint/30 p-2.5">
+          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-ink">
+            <Sparkles className="h-3.5 w-3.5 text-accent" />
+            <span>{lang === "th" ? "อะไหล่ยอดนิยมที่ใช้บ่อย (คลิกเลือกข้อมูลทันที):" : "Common Marine Parts (Click to auto-fill):"}</span>
+          </div>
+          <div className="flex flex-wrap gap-1.5 pt-1">
+            {COMMON_JOB_PART_PRESETS.map((preset) => (
+              <button
+                key={preset.partNo}
+                type="button"
+                onClick={() => applyPreset(preset)}
+                className="rounded border border-line bg-surface px-2 py-1 text-[11px] text-ink transition hover:border-accent hover:bg-accent-tint cursor-pointer"
+              >
+                + {lang === "th" ? preset.partNameTh.split(" (")[0] : preset.partNameEn}
+              </button>
+            ))}
+          </div>
+        </div>
+
         <Field label={t.drawers.partName} required error={formState.errors.partName?.message}>
           <Input placeholder={lang === "th" ? "เช่น กรองน้ำมันเครื่อง, โอริงซีลเพลา" : "e.g. Oil Filter, Shaft Seal"} autoFocus {...register("partName")} />
         </Field>
 
         <div className="grid grid-cols-2 gap-3">
           <Field label={t.drawers.partNo}>
-            <Input placeholder="เช่น FLT-VLV-471" {...register("partNo")} />
+            <Input placeholder="เช่น FLT-CAT-1R0716" {...register("partNo")} />
           </Field>
+
+          {/* Unit as Dropdown */}
           <Field label={t.drawers.unit} required error={formState.errors.unit?.message}>
-            <Input placeholder={lang === "th" ? "ชิ้น, ชุด, ลิตร, เมตร" : "Pcs, Set, Liters"} {...register("unit")} />
+            <Controller
+              control={control}
+              name="unit"
+              render={({ field }) => (
+                <Select value={field.value ?? "ชิ้น"} onValueChange={field.onChange}>
+                  {JOB_PART_UNITS.map((u) => (
+                    <SelectOption key={u.value} value={u.value}>
+                      {u[lang]}
+                    </SelectOption>
+                  ))}
+                </Select>
+              )}
+            />
           </Field>
         </div>
 
@@ -139,15 +186,18 @@ export function JobPartDrawer({
         </div>
 
         <div className="grid grid-cols-2 gap-3">
+          {/* Source as Dropdown */}
           <Field label={t.drawers.source}>
             <Controller
               control={control}
               name="source"
               render={({ field }) => (
                 <Select value={field.value ?? "คลังสินค้าหลัก"} onValueChange={field.onChange}>
-                  <SelectOption value="คลังสินค้าหลัก">{lang === "th" ? "คลังสินค้าหลัก" : "Main Warehouse"}</SelectOption>
-                  <SelectOption value="จัดซื้อด่วน">{lang === "th" ? "จัดซื้อด่วน" : "Urgent Purchase"}</SelectOption>
-                  <SelectOption value="ลูกค้าจัดหา">{lang === "th" ? "ลูกค้าจัดหา" : "Customer Supplied"}</SelectOption>
+                  {JOB_PART_SOURCES.map((s) => (
+                    <SelectOption key={s.value} value={s.value}>
+                      {s[lang]}
+                    </SelectOption>
+                  ))}
                 </Select>
               )}
             />

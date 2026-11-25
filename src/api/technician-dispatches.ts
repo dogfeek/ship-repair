@@ -55,6 +55,48 @@ export const DISPATCH_ROLE_LABELS: Record<DispatchRole, { th: string; en: string
   assistant: { th: "ช่างผู้ช่วย", en: "Assistant" },
 };
 
+export const DISPATCH_LOCATIONS = [
+  { value: "main_engine_room", th: "ห้องเครื่องยนต์ใหญ่", en: "Main Engine Room" },
+  { value: "steering_gear", th: "ห้องหางเสือ", en: "Steering Gear Room" },
+  { value: "main_deck", th: "ดาดฟ้าเรือ & กว้านสมอ", en: "Main Deck & Windlass" },
+  { value: "generator_room", th: "ห้องสวิตช์บอร์ด & เจนเนอเรเตอร์", en: "Generator & Switchboard Room" },
+  { value: "underwater_hull", th: "ใต้ท้องเรือ / ดรายด็อก", en: "Underwater Hull / Drydock" },
+  { value: "bridge_navigation", th: "สะพานเดินเรือ", en: "Bridge & Navigation" },
+] as const;
+
+export const TASK_INSTRUCTION_TEMPLATES = [
+  {
+    labelTh: "🔧 ถอดประกอบ & เปลี่ยนชุดซีล",
+    labelEn: "🔧 Overhaul & Replace Seals",
+    descTh: "ถอดประกอบ ตรวจวัดระยะเคลียแรนซ์ และเปลี่ยนชุดซีลตามมาตรฐานความปลอดภัยทางเรือ",
+    descEn: "Disassemble, inspect clearance measurements, and replace seal kit to marine standards.",
+  },
+  {
+    labelTh: "💧 ทดสอบไฮดรอลิก & รอยรั่ว",
+    labelEn: "💧 Test Hydraulic & Leaks",
+    descTh: "ทดสอบแรงดันระบบไฮดรอลิก ตรวจเช็ครอยรั่วซึม และเปลี่ยนท่อทางแรงดันสูง",
+    descEn: "Pressure test hydraulic system, verify zero leakage, and replace high-pressure lines.",
+  },
+  {
+    labelTh: "⚡ ตรวจระบบไฟ & สวิตช์บอร์ด",
+    labelEn: "⚡ Check Power & Switchboard",
+    descTh: "วัดค่าความเป็นฉนวน (Megger Test), ตรวจสอบขั้วต่อสายไฟ และทดสอบระบบสวิตช์บอร์ด",
+    descEn: "Megger test insulation, inspect electrical terminations, and verify switchboard operation.",
+  },
+  {
+    labelTh: "🎯 ตั้งศูนย์เพลาใบจักร",
+    labelEn: "🎯 Shaft Alignment Check",
+    descTh: "ตรวจสอบการตั้งศูนย์เพลาใบจักร (Alignment Check) และวัดค่าความคลาดเคลื่อนให้อยู่ในเกณฑ์",
+    descEn: "Perform propeller shaft alignment check and verify deflection tolerance within marine limits.",
+  },
+  {
+    labelTh: "🛢️ เปลี่ยนถ่ายน้ำมัน & ล้างกรอง",
+    labelEn: "🛢️ Lube Oil & Filter Service",
+    descTh: "ทำความสะอาดห้องเผาไหม้ เปลี่ยนไส้กรอง และเปลี่ยนถ่ายน้ำมันหล่อลื่นตามรอบบำรุงรักษา",
+    descEn: "Clean combustion chamber, change filters, and renew lubricating oil as per maintenance schedule.",
+  },
+] as const;
+
 export type TechnicianDispatch = {
   id: string;
   workOrderId: string;
@@ -67,6 +109,7 @@ export type TechnicianDispatch = {
   hours: number;
   slotType: "morning" | "afternoon" | "full_day" | "custom";
   role: DispatchRole | string;
+  location?: string;
   taskDescription: string;
   status: DispatchStatus;
   createdAt: string;
@@ -82,6 +125,7 @@ export type CreateDispatchInput = {
   endTime: string;
   slotType?: "morning" | "afternoon" | "full_day" | "custom";
   role?: DispatchRole | string;
+  location?: string;
   taskDescription: string;
   status?: DispatchStatus;
 };

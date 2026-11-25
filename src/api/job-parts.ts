@@ -12,6 +12,67 @@ export const JOB_PART_STATUSES = [
 ] as const;
 export type JobPartStatus = (typeof JOB_PART_STATUSES)[number];
 
+export const JOB_PART_UNITS = [
+  { value: "ชิ้น", th: "ชิ้น", en: "Pcs" },
+  { value: "ชุด", th: "ชุด", en: "Set" },
+  { value: "ลิตร", th: "ลิตร", en: "Liters" },
+  { value: "เมตร", th: "เมตร", en: "Meters" },
+  { value: "กิโลกรัม", th: "กิโลกรัม", en: "Kg" },
+  { value: "ถัง", th: "ถัง / แกลลอน", en: "Drum / Gal" },
+  { value: "ม้วน", th: "ม้วน", en: "Roll" },
+  { value: "กล่อง", th: "กล่อง", en: "Box" },
+] as const;
+
+export const JOB_PART_SOURCES = [
+  { value: "คลังสินค้าหลัก", th: "คลังสินค้าหลักอู่เรือ", en: "Main Yard Warehouse" },
+  { value: "จัดซื้อด่วน", th: "สั่งซื้อด่วนจากผู้จำหน่าย", en: "Direct Supplier PO" },
+  { value: "ลูกค้าจัดหา", th: "ลูกค้านำมาเอง", en: "Customer Supplied" },
+  { value: "อะไหล่สำรองฉุกเฉิน", th: "อะไหล่สำรองฉุกเฉิน", en: "Consignment Stock" },
+] as const;
+
+export const COMMON_JOB_PART_PRESETS = [
+  {
+    partNameTh: "ชุดซีลเพลาใบจักร (Propeller Shaft Seal Kit)",
+    partNameEn: "Propeller Shaft Seal Kit",
+    partNo: "SEAL-SKF-450",
+    unit: "ชุด",
+    unitCost: 18500,
+    source: "คลังสินค้าหลัก",
+  },
+  {
+    partNameTh: "ไส้กรองน้ำมันเครื่องเรือ (Marine Oil Filter)",
+    partNameEn: "Marine Oil Filter",
+    partNo: "FLT-CAT-1R0716",
+    unit: "ชิ้น",
+    unitCost: 2400,
+    source: "คลังสินค้าหลัก",
+  },
+  {
+    partNameTh: "น้ำมันเครื่องเรือ 15W-40 (Marine Engine Oil)",
+    partNameEn: "Marine Engine Oil 15W-40",
+    partNo: "OIL-MOB-15W40",
+    unit: "ลิตร",
+    unitCost: 280,
+    source: "คลังสินค้าหลัก",
+  },
+  {
+    partNameTh: "ปะเก็นฝาสูบเครื่องกำเนิดไฟฟ้า (Cylinder Head Gasket)",
+    partNameEn: "Cylinder Head Gasket",
+    partNo: "GSK-YAN-6EY18",
+    unit: "ชิ้น",
+    unitCost: 6500,
+    source: "คลังสินค้าหลัก",
+  },
+  {
+    partNameTh: "สายไฮดรอลิกแรงดันสูง 2 ชั้น (Hydraulic Hose 2-Wire)",
+    partNameEn: "High Pressure Hydraulic Hose",
+    partNo: "HSE-PKR-2W-12",
+    unit: "เมตร",
+    unitCost: 1250,
+    source: "จัดซื้อด่วน",
+  },
+] as const;
+
 export const JOB_PART_STATUS_LABELS: Record<JobPartStatus, { th: string; color: string }> = {
   planned: { th: "วางแผน", color: "bg-slate-500/10 text-slate-700 dark:text-slate-300 border-slate-300" },
   requested: { th: "ขอเบิกแล้ว", color: "bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-300" },

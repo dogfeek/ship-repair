@@ -473,18 +473,45 @@ export default function ProjectDetailPage() {
           </div>
 
           <div className="rounded-(--radius-lg) border border-line bg-surface p-3.5 shadow-xs">
-            <div className="flex items-center gap-2 text-ink-muted">
-              <DollarSign className="h-4 w-4 text-accent" />
-              <span className="text-[12px] font-medium">{t.projectDetail.kpi.budgetParts}</span>
+            <div className="flex items-center justify-between text-ink-muted">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <DollarSign className="h-4 w-4 text-accent shrink-0" />
+                <span className="text-[12px] font-medium truncate">
+                  {project.budget
+                    ? (lang === "th" ? "งบประมาณ / ค่าอะไหล่" : "Budget / Parts Cost")
+                    : (lang === "th" ? "ต้นทุนค่าอะไหล่รวม" : "Total Parts Cost")}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditProjectOpen(true)}
+                className="text-[10px] font-semibold text-accent hover:underline shrink-0 cursor-pointer ml-1"
+                title={lang === "th" ? "แก้ไขงบประมาณโครงการ" : "Edit project budget"}
+              >
+                {project.budget ? (lang === "th" ? "แก้ไขงบ" : "Edit") : (lang === "th" ? "+ ตั้งงบ" : "+ Set Budget")}
+              </button>
             </div>
             <div className="mt-2 flex items-baseline gap-1.5 truncate">
-              <span className="text-lg font-bold text-ink">
-                {project.budget ? `${currencySymbol}${Number(project.budget).toLocaleString()}` : "—"}
-              </span>
-              {stats.totalPartsCost > 0 && (
-                <span className="text-[10px] text-ink-faint truncate">
-                  ({t.projectDetail.kpi.parts} {currencySymbol}{stats.totalPartsCost.toLocaleString()})
-                </span>
+              {project.budget ? (
+                <>
+                  <span className="text-lg font-bold text-ink">
+                    {currencySymbol}{Number(project.budget).toLocaleString()}
+                  </span>
+                  {stats.totalPartsCost > 0 && (
+                    <span className="text-[10px] text-ink-muted truncate">
+                      ({lang === "th" ? "อะไหล่" : "Parts"} {currencySymbol}{stats.totalPartsCost.toLocaleString()} · {Math.round((stats.totalPartsCost / Number(project.budget)) * 100)}%)
+                    </span>
+                  )}
+                </>
+              ) : (
+                <>
+                  <span className="text-lg font-bold text-accent">
+                    {stats.totalPartsCost > 0 ? `${currencySymbol}${stats.totalPartsCost.toLocaleString()}` : "—"}
+                  </span>
+                  <span className="text-[10px] text-ink-faint truncate">
+                    {lang === "th" ? "(ยังไม่กำหนดเพดานงบ)" : "(No budget cap set)"}
+                  </span>
+                </>
               )}
             </div>
           </div>
