@@ -14,6 +14,7 @@ export function AppShell() {
   const navItems = [
     { label: t.nav.vessels, to: "/vessels" },
     { label: t.nav.clients, to: "/clients" },
+    { label: t.nav.technicians, to: "/technicians" },
     { label: t.nav.settings, to: "/settings" },
   ];
 

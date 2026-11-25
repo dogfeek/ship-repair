@@ -1,0 +1,344 @@
+import { useState, useMemo } from "react";
+import { Link } from "react-router-dom";
+import {
+  Users,
+  Search,
+  Phone,
+  Mail,
+  Award,
+  Clock,
+  Wrench,
+  CheckCircle2,
+  Calendar,
+  Briefcase,
+  AlertCircle,
+  ExternalLink,
+} from "lucide-react";
+import { PageHeader } from "@/components/ui/PageHeader.tsx";
+import { Input } from "@/components/ui/Input.tsx";
+import { useLanguage } from "@/contexts/language.tsx";
+import { useTeamMembers, type TeamMember } from "@/api/team-members.ts";
+import { useAllDispatches, type TechnicianDispatch } from "@/api/technician-dispatches.ts";
+import { cn } from "@/lib/utils.ts";
+
+export default function TechniciansPage() {
+  const { lang, t } = useLanguage();
+  const { data: teamMembers = [], isLoading, isError, refetch } = useTeamMembers();
+  const { data: allDispatches = [] } = useAllDispatches();
+
+  const [query, setQuery] = useState("");
+  const [filterRole, setFilterRole] = useState("all");
+
+  const technicians = useMemo(() => {
+    return teamMembers.filter((m) => m.isTechnician);
+  }, [teamMembers]);
+
+  // Map dispatches by technicianId
+  const dispatchesByTech = useMemo(() => {
+    const map = new Map<string, TechnicianDispatch[]>();
+    for (const d of allDispatches) {
+      if (!map.has(d.technicianId)) map.set(d.technicianId, []);
+      map.get(d.technicianId)!.push(d);
+    }
+    return map;
+  }, [allDispatches]);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return technicians.filter((m) => {
+      const matchQuery =
+        !q ||
+        m.name.toLowerCase().includes(q) ||
+        m.profile?.employeeCode.toLowerCase().includes(q) ||
+        m.profile?.specialization[lang].toLowerCase().includes(q) ||
+        m.profile?.skills.some((s) => s.toLowerCase().includes(q));
+
+      const matchRole =
+        filterRole === "all" ||
+        (filterRole === "active" && m.isActive) ||
+        (filterRole === "inactive" && !m.isActive);
+
+      return matchQuery && matchRole;
+    });
+  }, [technicians, query, filterRole, lang]);
+
+  const activeCount = technicians.filter((m) => m.isActive).length;
+  const busyCount = technicians.filter((m) => {
+    const list = dispatchesByTech.get(m.id) ?? [];
+    return list.some((d) => d.status === "in_progress" || d.status === "scheduled");
+  }).length;
+
+  return (
+    <div className="mx-auto max-w-[1400px] px-5 py-6">
+      <PageHeader
+        title={lang === "th" ? "ทีมช่างเทคนิคและบุคลากรงานซ่อม" : "Technicians & Repair Crew"}
+        description={
+          lang === "th"
+            ? "ข้อมูลช่างผู้เชี่ยวชาญด้านงานซ่อมบำรุงเรือ, ความชำนาญเฉพาะทาง และตารางเวลาปฏิบัติงาน (08:00 - 17:00 น.)"
+            : "Marine repair technician roster, specializations, contact details, and operating schedules (08:00 - 17:00)"
+        }
+      />
+
+      {/* KPI Cards */}
+      <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {/* Total Technicians */}
+        <div className="rounded-(--radius-lg) border border-line bg-surface p-4 shadow-2xs">
+          <div className="flex items-center justify-between text-ink-muted">
+            <span className="text-[12px] font-medium uppercase tracking-wider">
+              {lang === "th" ? "ช่างเทคนิคทั้งหมด" : "Total Technicians"}
+            </span>
+            <Users className="h-4 w-4 text-accent" />
+          </div>
+          <div className="mt-2 font-mono text-[24px] font-bold text-ink">{technicians.length}</div>
+          <p className="mt-1 text-[11px] text-ink-faint">
+            {lang === "th" ? `พร้อมปฏิบัติงาน ${activeCount} ท่าน` : `${activeCount} available on active roster`}
+          </p>
+        </div>
+
+        {/* Assigned on Task */}
+        <div className="rounded-(--radius-lg) border border-line bg-surface p-4 shadow-2xs">
+          <div className="flex items-center justify-between text-ink-muted">
+            <span className="text-[12px] font-medium uppercase tracking-wider">
+              {lang === "th" ? "กำลังปฏิบัติงานในใบสั่งงาน" : "Currently On Task"}
+            </span>
+            <Briefcase className="h-4 w-4 text-amber-500" />
+          </div>
+          <div className="mt-2 font-mono text-[24px] font-bold text-ink">{busyCount}</div>
+          <p className="mt-1 text-[11px] text-ink-faint">
+            {lang === "th" ? "มีกะงานมอบหมายวันนี้" : "Assigned to work orders today"}
+          </p>
+        </div>
+
+        {/* Operating Hours Standard */}
+        <div className="rounded-(--radius-lg) border border-line bg-surface p-4 shadow-2xs">
+          <div className="flex items-center justify-between text-ink-muted">
+            <span className="text-[12px] font-medium uppercase tracking-wider">
+              {lang === "th" ? "เวลาทำการมาตรฐาน" : "Standard Work Shift"}
+            </span>
+            <Clock className="h-4 w-4 text-accent" />
+          </div>
+          <div className="mt-2 font-mono text-[22px] font-bold text-accent">08:00 - 17:00</div>
+          <p className="mt-1 text-[11px] text-ink-faint">
+            {lang === "th" ? "8 ชม./วัน (พัก 12:00-13:00)" : "8 hrs/day (Lunch 12:00-13:00)"}
+          </p>
+        </div>
+
+        {/* Total Dispatches */}
+        <div className="rounded-(--radius-lg) border border-line bg-surface p-4 shadow-2xs">
+          <div className="flex items-center justify-between text-ink-muted">
+            <span className="text-[12px] font-medium uppercase tracking-wider">
+              {lang === "th" ? "การกระจายงานทั้งหมด" : "Active Dispatches"}
+            </span>
+            <Wrench className="h-4 w-4 text-emerald-500" />
+          </div>
+          <div className="mt-2 font-mono text-[24px] font-bold text-ink">{allDispatches.length}</div>
+          <p className="mt-1 text-[11px] text-ink-faint">
+            {lang === "th" ? "กะการทำงานที่จัดสรรแล้ว" : "Shifts scheduled across orders"}
+          </p>
+        </div>
+      </div>
+
+      {/* Search & Filter Toolbar */}
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <div className="relative w-full max-w-sm">
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-faint" />
+          <Input
+            placeholder={
+              lang === "th"
+                ? "ค้นหาชื่อช่าง, รหัสพนักงาน, หรือทักษะ…"
+                : "Search technician name, code, or skill…"
+            }
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            className="pl-9"
+          />
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setFilterRole("all")}
+            className={cn(
+              "rounded-full px-3 py-1 text-[12px] font-medium transition",
+              filterRole === "all"
+                ? "bg-accent text-white"
+                : "bg-surface text-ink-muted hover:bg-chrome hover:text-ink border border-line",
+            )}
+          >
+            {lang === "th" ? "ทั้งหมด" : "All"} ({technicians.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setFilterRole("active")}
+            className={cn(
+              "rounded-full px-3 py-1 text-[12px] font-medium transition",
+              filterRole === "active"
+                ? "bg-accent text-white"
+                : "bg-surface text-ink-muted hover:bg-chrome hover:text-ink border border-line",
+            )}
+          >
+            {lang === "th" ? "พร้อมรับงาน" : "Active"} ({activeCount})
+          </button>
+        </div>
+      </div>
+
+      {/* Technician Cards Grid */}
+      {isLoading ? (
+        <div className="p-12 text-center text-ink-muted">
+          {lang === "th" ? "กำลังโหลดข้อมูลช่างเทคนิค…" : "Loading technicians…"}
+        </div>
+      ) : isError ? (
+        <div className="p-12 text-center text-danger">
+          <p>{lang === "th" ? "ไม่สามารถโหลดข้อมูลช่างได้" : "Couldn't load technicians."}</p>
+          <button onClick={() => refetch()} className="mt-2 font-semibold underline">
+            {t.common.tryAgain}
+          </button>
+        </div>
+      ) : filtered.length === 0 ? (
+        <div className="rounded-(--radius-lg) border border-dashed border-line bg-surface/50 p-12 text-center text-ink-muted">
+          {lang === "th" ? "ไม่พบช่างเทคนิคที่ตรงกับคำค้นหา" : "No matching technicians found."}
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+          {filtered.map((tech) => {
+            const profile = tech.profile;
+            const techDispatches = dispatchesByTech.get(tech.id) ?? [];
+            const activeJobs = techDispatches.filter((d) => d.status !== "cancelled");
+
+            return (
+              <div
+                key={tech.id}
+                className="flex flex-col justify-between rounded-(--radius-lg) border border-line bg-surface p-5 shadow-2xs transition hover:border-accent/40 hover:shadow-xs"
+              >
+                <div>
+                  {/* Top Bar: Avatar, Name, Employee Code, Status */}
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-accent-tint text-accent font-mono text-[16px] font-bold">
+                        {tech.name.charAt(0).toUpperCase()}
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <h3 className="font-display text-[17px] font-bold text-ink">{tech.name}</h3>
+                          {profile?.employeeCode && (
+                            <span className="font-mono text-[11px] text-ink-faint">
+                              #{profile.employeeCode}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[12px] font-medium text-accent">
+                          {profile?.roleTitle[lang] ?? (lang === "th" ? "ช่างเทคนิคซ่อมเรือ" : "Marine Technician")}
+                        </p>
+                      </div>
+                    </div>
+
+                    <span
+                      className={cn(
+                        "inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold border",
+                        tech.isActive
+                          ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-300/40"
+                          : "bg-slate-500/10 text-slate-700 dark:text-slate-300 border-slate-300/40",
+                      )}
+                    >
+                      {tech.isActive
+                        ? (lang === "th" ? "พร้อมรับงาน" : "Active")
+                        : (lang === "th" ? "พักงาน / ลา" : "Inactive")}
+                    </span>
+                  </div>
+
+                  {/* Specialization */}
+                  <div className="mt-4 rounded-(--radius-md) border border-line bg-chrome/50 p-3">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                      {lang === "th" ? "ความเชี่ยวชาญเฉพาะทาง" : "Specialization"}
+                    </p>
+                    <p className="mt-1 text-[13px] font-medium text-ink leading-snug">
+                      {profile?.specialization[lang] ?? "งานซ่อมบำรุงเรือทั่วไป"}
+                    </p>
+                    <div className="mt-2 flex items-center gap-1.5 text-[11px] text-ink-faint">
+                      <Clock className="h-3 w-3 text-accent" />
+                      <span>
+                        {lang === "th" ? "รอบเวลาทำงาน:" : "Working Shift:"} {profile?.workingHours ?? "08:00 - 17:00"}
+                      </span>
+                      <span className="text-ink-muted">· {profile?.yearsOfExperience ?? 5} {lang === "th" ? "ปีประสบการณ์" : "yrs exp"}</span>
+                    </div>
+                  </div>
+
+                  {/* Skills tags */}
+                  {profile?.skills && profile.skills.length > 0 && (
+                    <div className="mt-3.5 space-y-1.5">
+                      <p className="text-[11px] font-medium text-ink-muted">
+                        {lang === "th" ? "ทักษะและความสามารถ (Skills):" : "Skills:"}
+                      </p>
+                      <div className="flex flex-wrap gap-1">
+                        {profile.skills.map((skill) => (
+                          <span
+                            key={skill}
+                            className="rounded bg-accent-tint/60 px-2 py-0.5 text-[10px] font-medium text-accent"
+                          >
+                            {skill}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Certifications */}
+                  {profile?.certifications && profile.certifications.length > 0 && (
+                    <div className="mt-3 flex items-center gap-1.5 text-[11px] text-ink-muted">
+                      <Award className="h-3.5 w-3.5 text-amber-500 shrink-0" />
+                      <span className="truncate">{profile.certifications.join(", ")}</span>
+                    </div>
+                  )}
+
+                  {/* Active Dispatches Preview */}
+                  {activeJobs.length > 0 && (
+                    <div className="mt-4 rounded-(--radius-md) border border-accent/20 bg-accent-tint/30 p-2.5">
+                      <div className="flex items-center justify-between text-[11px] font-semibold text-accent">
+                        <span>{lang === "th" ? "ตารางงานที่ได้รับมอบหมาย" : "Assigned Shift Today"}</span>
+                        <span>{activeJobs.length} {lang === "th" ? "กะงาน" : "shifts"}</span>
+                      </div>
+                      <div className="mt-1 space-y-1">
+                        {activeJobs.slice(0, 2).map((j) => (
+                          <div key={j.id} className="text-[11px] text-ink flex items-center justify-between">
+                            <span className="truncate max-w-[180px]">· {j.taskDescription}</span>
+                            <span className="font-mono text-accent font-semibold">{j.startTime}-{j.endTime}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Bottom Contact Bar */}
+                <div className="mt-5 border-t border-line pt-3 flex items-center justify-between text-[11px] text-ink-muted">
+                  <div className="flex items-center gap-3">
+                    {profile?.phone && (
+                      <a
+                        href={`tel:${profile.phone}`}
+                        className="flex items-center gap-1 hover:text-accent transition"
+                        title={profile.phone}
+                      >
+                        <Phone className="h-3 w-3 text-ink-faint" />
+                        <span>{profile.phone}</span>
+                      </a>
+                    )}
+                  </div>
+
+                  {profile?.email && (
+                    <a
+                      href={`mailto:${profile.email}`}
+                      className="hover:text-accent transition"
+                      title={profile.email}
+                    >
+                      <Mail className="h-3.5 w-3.5 text-ink-faint" />
+                    </a>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}

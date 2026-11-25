@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import {
   Plus,
@@ -17,6 +17,7 @@ import {
   ShieldCheck,
   Wrench,
   Percent,
+  ExternalLink,
 } from "lucide-react";
 import { Breadcrumb } from "@/components/Breadcrumb.tsx";
 import { Button } from "@/components/ui/Button.tsx";
@@ -62,10 +63,12 @@ import { cn } from "@/lib/utils.ts";
 const PAGE_SIZE = 10;
 
 function WorkOrderRow({
+  vesselId,
   projectId,
   workOrder,
   onEdit,
 }: {
+  vesselId: string;
   projectId: string;
   workOrder: ProjectWorkOrder;
   onEdit: () => void;
@@ -74,6 +77,8 @@ function WorkOrderRow({
   const update = useUpdateProjectWorkOrder(projectId, workOrder.id);
   const del = useDeleteProjectWorkOrder(projectId);
   const { data: workTypes } = useWorkTypes();
+
+  const workOrderDetailPath = `/vessels/${vesselId}/projects/${projectId}/work-orders/${workOrder.id}`;
 
   const workTypeName = useMemo(() => {
     if (!workOrder.workTypeId || !workTypes) return null;
@@ -110,12 +115,13 @@ function WorkOrderRow({
           </span>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 flex-wrap">
-              <button
-                onClick={onEdit}
+              <Link
+                to={workOrderDetailPath}
                 className="block truncate text-[14px] font-semibold text-ink hover:text-accent hover:underline text-left"
+                title={lang === "th" ? "คลิกเพื่อดูรายละเอียดและตารางงานช่าง" : "Click to view full details and technician schedule"}
               >
                 {workOrder.title}
-              </button>
+              </Link>
               {workOrder.billable && (
                 <span className="inline-flex items-center px-1.5 py-0.2 rounded text-[10px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-300/40">
                   {t.projectDetail.orders.billable}
@@ -133,6 +139,13 @@ function WorkOrderRow({
               {workTypeName && (
                 <span className="text-ink-muted">· {workTypeName}</span>
               )}
+              <Link
+                to={workOrderDetailPath}
+                className="inline-flex items-center gap-0.5 text-accent hover:underline text-[11px] ml-1 font-medium"
+              >
+                <span>{lang === "th" ? "ดูรายละเอียด & จัดเวลาช่าง" : "Details & Dispatch"}</span>
+                <ExternalLink className="h-3 w-3" />
+              </Link>
             </div>
           </div>
         </div>
@@ -199,6 +212,14 @@ function WorkOrderRow({
 
       <TableCell className="pr-4 text-right">
         <div className="flex items-center justify-end gap-1">
+          <Link
+            to={workOrderDetailPath}
+            className="rounded-(--radius-sm) p-1.5 text-ink-faint transition hover:bg-surface hover:text-accent active:scale-90"
+            aria-label={lang === "th" ? "ดูรายละเอียดและจัดเวลาช่าง" : "View Details & Dispatch"}
+            title={lang === "th" ? "ดูรายละเอียดและจัดเวลาช่าง (08:00 - 17:00)" : "View Details & Dispatch"}
+          >
+            <ExternalLink className="h-4 w-4" />
+          </Link>
           <button
             onClick={onEdit}
             className="rounded-(--radius-sm) p-1.5 text-ink-faint transition hover:bg-surface hover:text-ink active:scale-90"
@@ -652,6 +673,7 @@ export default function ProjectDetailPage() {
                     {paginatedWorkOrders.map((w) => (
                       <WorkOrderRow
                         key={w.id}
+                        vesselId={vesselId!}
                         projectId={projectId!}
                         workOrder={w}
                         onEdit={() => setWorkOrderDrawer({ open: true, workOrder: w })}

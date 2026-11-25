@@ -20,7 +20,9 @@ export function TechnicianPicker({
 
   const eligible = useMemo(() => (teamMembers ?? []).filter((m) => m.isActive && m.isTechnician), [teamMembers]);
   const byId = useMemo(() => new Map((teamMembers ?? []).map((m) => [m.id, m])), [teamMembers]);
-  const selected = value.map((id) => byId.get(id)).filter((m): m is TeamMember => !!m);
+  const selected = value
+    .map((id) => byId.get(id))
+    .filter((m): m is NonNullable<typeof m> => Boolean(m));
 
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();

@@ -5,6 +5,7 @@ export const translations = {
     nav: {
       vessels: "เรือและยานพาหนะ",
       clients: "ลูกค้าและคู่ค้า",
+      technicians: "ทีมช่างเทคนิค",
       settings: "ตั้งค่าระบบ",
       logout: "ออกจากระบบ",
       appTitle: "ระบบจัดการงานซ่อมบำรุงเรือ",
@@ -155,6 +156,7 @@ export const translations = {
     nav: {
       vessels: "Vessels",
       clients: "Clients",
+      technicians: "Technicians",
       settings: "Settings",
       logout: "Log out",
       appTitle: "Ship Repair Operations",
