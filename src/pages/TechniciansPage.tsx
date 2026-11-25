@@ -91,7 +91,7 @@ export default function TechniciansPage() {
         actions={
           <Button onClick={() => setAddDrawerOpen(true)} className="gap-2 bg-accent text-white hover:bg-accent/90">
             <UserPlus className="h-4 w-4" />
-            {lang === "th" ? "+ เพิ่มช่างใหม่" : "+ Add Technician"}
+            {lang === "th" ? "เพิ่มช่างใหม่" : "Add Technician"}
           </Button>
         }
       />

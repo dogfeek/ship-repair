@@ -419,7 +419,7 @@ export default function WorkOrderDetailPage() {
                   className="gap-2 bg-accent text-white hover:bg-accent/90"
                 >
                   <Plus className="h-4 w-4" />
-                  {lang === "th" ? "+ กระจายงานให้ช่าง" : "+ Dispatch Technician"}
+                  {lang === "th" ? "กระจายงานให้ช่าง" : "Dispatch Technician"}
                 </Button>
               </div>
 
@@ -731,7 +731,7 @@ export default function WorkOrderDetailPage() {
                     className="gap-1.5 bg-accent text-white hover:bg-accent/90"
                   >
                     <Plus className="h-4 w-4" />
-                    <span>{lang === "th" ? "+ ขอเบิกอะไหล่" : "+ Request Part"}</span>
+                    <span>{lang === "th" ? "ขอเบิกอะไหล่" : "Request Part"}</span>
                   </Button>
                 </div>
               </div>
@@ -836,8 +836,8 @@ export default function WorkOrderDetailPage() {
                 </h4>
                 <p className="mt-1 text-[13px] text-ink-muted max-w-md mx-auto">
                   {lang === "th"
-                    ? "คุณสามารถกดปุ่ม '+ ขอเบิกอะไหล่' เพื่อบันทึกพัสดุและเตรียมส่งข้อมูลไปยังระบบเว็บเบิกสินค้าภายนอกได้ทันที"
-                    : "Click '+ Request Part' to log materials and prepare transmission to the warehouse web portal."}
+                    ? "คุณสามารถกดปุ่ม 'ขอเบิกอะไหล่' เพื่อบันทึกพัสดุและเตรียมส่งข้อมูลไปยังระบบเว็บเบิกสินค้าภายนอกได้ทันที"
+                    : "Click 'Request Part' to log materials and prepare transmission to the warehouse web portal."}
                 </p>
                 <Button onClick={() => setJobPartDrawerOpen(true)} className="mt-4 gap-2">
                   <Plus className="h-4 w-4" />
