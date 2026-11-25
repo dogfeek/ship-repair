@@ -10,12 +10,12 @@
    never decorate. */
 
 @theme inline {
-  /* Type system: Bebas Neue for page titles, Oswald Medium for labels and
-     subheadings, IBM Plex Sans Thai for body/form/table copy. Thai text
-     falls back to IBM Plex Sans Thai wherever the display faces lack glyphs. */
-  --font-sans: "IBM Plex Sans Thai", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Bebas Neue", "IBM Plex Sans Thai", ui-sans-serif, sans-serif;
-  --font-label: "Oswald", "IBM Plex Sans Thai", ui-sans-serif, sans-serif;
+  /* Type system: Plus Jakarta Sans & Prompt for spacious, modern, non-cramped
+     headers and display titles; IBM Plex Sans Thai for body/forms/tables;
+     IBM Plex Mono for technical identifiers and timestamps. */
+  --font-sans: "IBM Plex Sans Thai", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Plus Jakarta Sans", "Prompt", "IBM Plex Sans Thai", ui-sans-serif, sans-serif;
+  --font-label: "Plus Jakarta Sans", "Prompt", "IBM Plex Sans Thai", ui-sans-serif, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
   --radius-sm: 4px;

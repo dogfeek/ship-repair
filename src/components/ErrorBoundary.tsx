@@ -24,7 +24,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { error: E
           <span className="flex h-12 w-12 items-center justify-center rounded-full bg-danger-tint text-danger">
             <AlertTriangle className="h-6 w-6" aria-hidden="true" />
           </span>
-          <h1 className="font-display text-[40px] leading-none tracking-[0.01em] text-ink">
+          <h1 className="font-display text-[28px] font-bold leading-tight text-ink">
             Something went wrong
           </h1>
           <p className="max-w-md text-sm leading-relaxed text-ink-muted">

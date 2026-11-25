@@ -83,7 +83,7 @@ export default function LoginPage() {
               {lang === "th" ? "ระบบจัดการงานซ่อมเรือ" : "Ship Repair System"}
             </span>
 
-            <h1 className="mt-4 font-display text-[46px] sm:text-[54px] font-normal leading-[0.96] tracking-[0.01em] text-ink">
+            <h1 className="mt-4 font-display text-[32px] sm:text-[40px] font-bold leading-tight text-ink">
               {lang === "th" ? "ยินดีต้อนรับ" : "Welcome back"}
             </h1>
             <p className="mt-3 max-w-[340px] text-sm leading-relaxed text-ink-muted">
@@ -184,7 +184,7 @@ export default function LoginPage() {
 
           <div className="max-w-[420px]">
             <span aria-hidden="true" className="block h-1 w-12 rounded-full bg-focus-ring" />
-            <h2 className="mt-5 font-display text-[40px] font-normal leading-[1.0] tracking-[0.01em] text-white xl:text-[46px]">
+            <h2 className="mt-5 font-display text-[32px] font-bold leading-tight text-white xl:text-[38px]">
               Vessel & Equipment
               <br />
               Repair Management

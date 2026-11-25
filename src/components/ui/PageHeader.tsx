@@ -20,7 +20,7 @@ export function PageHeader({
     <div className={cn("mb-6 flex flex-wrap items-end justify-between gap-4", className)}>
       <div className="min-w-0">
         <span aria-hidden="true" className="mb-2 block h-0.5 w-8 rounded-full bg-focus-ring" />
-        <h1 className="flex items-center gap-2.5 font-display text-[38px] font-normal leading-none tracking-[0.01em] text-ink">
+        <h1 className="flex items-center gap-2.5 font-display text-[28px] sm:text-[32px] font-bold leading-tight text-ink">
           {leading}
           {title}
         </h1>
