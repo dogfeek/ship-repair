@@ -580,9 +580,28 @@ export default function WorkOrderDetailPage() {
         {/* TAB 2: SCOPE & VESSEL SYSTEM */}
         {activeTab === "scope" && (
           <div className="rounded-(--radius-lg) border border-line bg-surface p-6 shadow-2xs space-y-6">
-            <h3 className="font-display text-[18px] font-semibold text-ink">
-              {lang === "th" ? "ข้อมูลจำเพาะและขอบเขตงานซ่อมบำรุง" : "Work Scope & System Specifications"}
-            </h3>
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-line pb-4">
+              <div>
+                <h3 className="font-display text-[18px] font-semibold text-ink">
+                  {lang === "th" ? "ข้อมูลจำเพาะและขอบเขตงานซ่อมบำรุง" : "Work Scope & System Specifications"}
+                </h3>
+                <p className="mt-0.5 text-[12px] text-ink-muted">
+                  {lang === "th"
+                    ? "กำหนดระบบเรือ, ลักษณะงาน และคำอธิบายรายละเอียดงานซ่อมเพื่อส่งต่อให้ช่างและฝ่าย QC"
+                    : "Specifications, work nature, and technical instructions assigned to technicians & QC"}
+                </p>
+              </div>
+
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => setWorkOrderDrawerOpen(true)}
+                className="gap-1.5 border border-line bg-chrome hover:bg-chrome/80 shrink-0"
+              >
+                <Pencil className="h-3.5 w-3.5 text-accent" />
+                <span>{lang === "th" ? "แก้ไขขอบเขตงาน & คำอธิบาย" : "Edit Scope & Description"}</span>
+              </Button>
+            </div>
 
             <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
               <div className="space-y-4">

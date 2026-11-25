@@ -19,6 +19,7 @@ import { PageHeader } from "@/components/ui/PageHeader.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { Input } from "@/components/ui/Input.tsx";
 import { AddTechnicianDrawer } from "@/components/drawers/AddTechnicianDrawer.tsx";
+import { AllDispatchesDrawer } from "@/components/drawers/AllDispatchesDrawer.tsx";
 import { useLanguage } from "@/contexts/language.tsx";
 import { useTeamMembers, type TeamMember } from "@/api/team-members.ts";
 import { useAllDispatches, type TechnicianDispatch } from "@/api/technician-dispatches.ts";
@@ -32,6 +33,7 @@ export default function TechniciansPage() {
   const [query, setQuery] = useState("");
   const [filterRole, setFilterRole] = useState("all");
   const [addDrawerOpen, setAddDrawerOpen] = useState(false);
+  const [allDispatchesDrawerOpen, setAllDispatchesDrawerOpen] = useState(false);
 
   const technicians = useMemo(() => {
     return teamMembers.filter((m) => m.isTechnician);
@@ -57,14 +59,19 @@ export default function TechniciansPage() {
         m.profile?.specialization[lang].toLowerCase().includes(q) ||
         m.profile?.skills.some((s) => s.toLowerCase().includes(q));
 
+      const isBusy = (dispatchesByTech.get(m.id) ?? []).some(
+        (d) => d.status === "in_progress" || d.status === "scheduled",
+      );
+
       const matchRole =
         filterRole === "all" ||
         (filterRole === "active" && m.isActive) ||
+        (filterRole === "on_task" && isBusy) ||
         (filterRole === "inactive" && !m.isActive);
 
       return matchQuery && matchRole;
     });
-  }, [technicians, query, filterRole, lang]);
+  }, [technicians, query, filterRole, lang, dispatchesByTech]);
 
   const activeCount = technicians.filter((m) => m.isActive).length;
   const busyCount = technicians.filter((m) => {
@@ -89,10 +96,19 @@ export default function TechniciansPage() {
         }
       />
 
-      {/* KPI Cards */}
+      {/* KPI Cards (Interactive Quick Filters & Schedule Drill-down) */}
       <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {/* Total Technicians */}
-        <div className="rounded-(--radius-lg) border border-line bg-surface p-4 shadow-2xs">
+        {/* Card 1: Total Technicians (Click to reset/view all) */}
+        <button
+          type="button"
+          onClick={() => setFilterRole("all")}
+          className={cn(
+            "rounded-(--radius-lg) border bg-surface p-4 text-left transition cursor-pointer",
+            filterRole === "all"
+              ? "border-accent ring-2 ring-accent/30 shadow-xs"
+              : "border-line hover:border-accent/50 hover:shadow-2xs",
+          )}
+        >
           <div className="flex items-center justify-between text-ink-muted">
             <span className="text-[12px] font-medium uppercase tracking-wider">
               {lang === "th" ? "ช่างเทคนิคทั้งหมด" : "Total Technicians"}
@@ -101,25 +117,36 @@ export default function TechniciansPage() {
           </div>
           <div className="mt-2 font-mono text-[24px] font-bold text-ink">{technicians.length}</div>
           <p className="mt-1 text-[11px] text-ink-faint">
-            {lang === "th" ? `พร้อมปฏิบัติงาน ${activeCount} ท่าน` : `${activeCount} available on active roster`}
+            {lang === "th" ? `พร้อมปฏิบัติงาน ${activeCount} ท่าน (คลิกเพื่อดูทั้งหมด)` : `${activeCount} available (Click to view all)`}
           </p>
-        </div>
+        </button>
 
-        {/* Assigned on Task */}
-        <div className="rounded-(--radius-lg) border border-line bg-surface p-4 shadow-2xs">
+        {/* Card 2: Assigned on Task (Click to filter busy crew) */}
+        <button
+          type="button"
+          onClick={() => setFilterRole((prev) => (prev === "on_task" ? "all" : "on_task"))}
+          className={cn(
+            "rounded-(--radius-lg) border bg-surface p-4 text-left transition cursor-pointer group",
+            filterRole === "on_task"
+              ? "border-amber-500 ring-2 ring-amber-500/30 shadow-xs bg-amber-500/5"
+              : "border-line hover:border-amber-500/50 hover:shadow-2xs",
+          )}
+        >
           <div className="flex items-center justify-between text-ink-muted">
-            <span className="text-[12px] font-medium uppercase tracking-wider">
+            <span className="text-[12px] font-medium uppercase tracking-wider group-hover:text-amber-600 transition">
               {lang === "th" ? "กำลังปฏิบัติงานในใบสั่งงาน" : "Currently On Task"}
             </span>
             <Briefcase className="h-4 w-4 text-amber-500" />
           </div>
           <div className="mt-2 font-mono text-[24px] font-bold text-ink">{busyCount}</div>
-          <p className="mt-1 text-[11px] text-ink-faint">
-            {lang === "th" ? "มีกะงานมอบหมายวันนี้" : "Assigned to work orders today"}
+          <p className="mt-1 text-[11px] text-amber-600 dark:text-amber-400 font-medium">
+            {filterRole === "on_task"
+              ? (lang === "th" ? "✓ กำลังกรองช่างที่มีงาน (คลิกเพื่อยกเลิก)" : "✓ Filtering busy crew (Click to clear)")
+              : (lang === "th" ? "👆 คลิกเพื่อกรองดูช่างที่มีงาน" : "👆 Click to filter busy crew")}
           </p>
-        </div>
+        </button>
 
-        {/* Operating Hours Standard */}
+        {/* Card 3: Operating Hours Standard */}
         <div className="rounded-(--radius-lg) border border-line bg-surface p-4 shadow-2xs">
           <div className="flex items-center justify-between text-ink-muted">
             <span className="text-[12px] font-medium uppercase tracking-wider">
@@ -133,19 +160,23 @@ export default function TechniciansPage() {
           </p>
         </div>
 
-        {/* Total Dispatches */}
-        <div className="rounded-(--radius-lg) border border-line bg-surface p-4 shadow-2xs">
+        {/* Card 4: Total Dispatches (Click to open all dispatches schedule) */}
+        <button
+          type="button"
+          onClick={() => setAllDispatchesDrawerOpen(true)}
+          className="rounded-(--radius-lg) border border-line bg-surface p-4 text-left transition cursor-pointer hover:border-emerald-500 hover:shadow-xs group"
+        >
           <div className="flex items-center justify-between text-ink-muted">
-            <span className="text-[12px] font-medium uppercase tracking-wider">
+            <span className="text-[12px] font-medium uppercase tracking-wider group-hover:text-emerald-600 transition">
               {lang === "th" ? "การกระจายงานทั้งหมด" : "Active Dispatches"}
             </span>
             <Wrench className="h-4 w-4 text-emerald-500" />
           </div>
           <div className="mt-2 font-mono text-[24px] font-bold text-ink">{allDispatches.length}</div>
-          <p className="mt-1 text-[11px] text-ink-faint">
-            {lang === "th" ? "กะการทำงานที่จัดสรรแล้ว" : "Shifts scheduled across orders"}
+          <p className="mt-1 text-[11px] text-emerald-600 dark:text-emerald-400 font-medium">
+            {lang === "th" ? "👆 คลิกเพื่อดูตารางกะงานทั้งหมด" : "👆 Click to view all shifts schedule"}
           </p>
-        </div>
+        </button>
       </div>
 
       {/* Search & Filter Toolbar */}
@@ -169,7 +200,7 @@ export default function TechniciansPage() {
             type="button"
             onClick={() => setFilterRole("all")}
             className={cn(
-              "rounded-full px-3 py-1 text-[12px] font-medium transition",
+              "rounded-full px-3 py-1 text-[12px] font-medium transition cursor-pointer",
               filterRole === "all"
                 ? "bg-accent text-white"
                 : "bg-surface text-ink-muted hover:bg-chrome hover:text-ink border border-line",
@@ -179,9 +210,21 @@ export default function TechniciansPage() {
           </button>
           <button
             type="button"
+            onClick={() => setFilterRole("on_task")}
+            className={cn(
+              "rounded-full px-3 py-1 text-[12px] font-medium transition cursor-pointer",
+              filterRole === "on_task"
+                ? "bg-amber-500 text-white"
+                : "bg-surface text-ink-muted hover:bg-chrome hover:text-ink border border-line",
+            )}
+          >
+            {lang === "th" ? "กำลังปฏิบัติงาน" : "On Task"} ({busyCount})
+          </button>
+          <button
+            type="button"
             onClick={() => setFilterRole("active")}
             className={cn(
-              "rounded-full px-3 py-1 text-[12px] font-medium transition",
+              "rounded-full px-3 py-1 text-[12px] font-medium transition cursor-pointer",
               filterRole === "active"
                 ? "bg-accent text-white"
                 : "bg-surface text-ink-muted hover:bg-chrome hover:text-ink border border-line",
@@ -347,6 +390,11 @@ export default function TechniciansPage() {
       )}
 
       <AddTechnicianDrawer open={addDrawerOpen} onOpenChange={setAddDrawerOpen} />
+      <AllDispatchesDrawer
+        open={allDispatchesDrawerOpen}
+        onOpenChange={setAllDispatchesDrawerOpen}
+        dispatches={allDispatches}
+      />
     </div>
   );
 }
