@@ -1,0 +1,157 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+/* New visual system for ship-repair-frontend -- deliberately not a copy
+   of ems-frontend's tokens (soft teal/mint, large rounded cards, big
+   whitespace). This one: flat white surfaces with a cool-gray chrome,
+   one confident cobalt accent, sharp 6px radii, and a technical/instrument
+   feel (mono figures for identifiers and dates). Status/priority colors
+   (danger/success/urgent) are reserved -- they only ever label state,
+   never decorate. */
+
+@theme inline {
+  /* Type system: Bebas Neue for page titles, Oswald Medium for labels and
+     subheadings, IBM Plex Sans Thai for body/form/table copy. Thai text
+     falls back to IBM Plex Sans Thai wherever the display faces lack glyphs. */
+  --font-sans: "IBM Plex Sans Thai", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Bebas Neue", "IBM Plex Sans Thai", ui-sans-serif, sans-serif;
+  --font-label: "Oswald", "IBM Plex Sans Thai", ui-sans-serif, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-chrome: var(--chrome);
+  --color-navbar: var(--navbar);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-ink-faint: var(--ink-faint);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-tint: var(--accent-tint);
+  --color-accent-hover: var(--accent-hover);
+  --color-focus-ring: var(--focus-ring);
+
+  --color-danger: var(--danger);
+  --color-danger-tint: var(--danger-tint);
+  --color-success: var(--success);
+  --color-success-tint: var(--success-tint);
+  --color-urgent: var(--urgent);
+  --color-urgent-tint: var(--urgent-tint);
+  --color-neutral-state: var(--neutral-state);
+  --color-neutral-state-tint: var(--neutral-state-tint);
+  --color-progress: var(--progress);
+  --color-progress-tint: var(--progress-tint);
+}
+
+:root {
+  /* 60/30/10: off-white canvas, deep navy chrome, turquoise (#40E0D0) accent */
+  --paper-50: #f6f7f9;
+  --paper-0: #ffffff;
+  --navy-900: #0b1b33;
+  --navy-800: #142945;
+  --turquoise: #40E0D0;
+  --turquoise-hover: #2cd4c3;
+  --turquoise-tint: #ecfdfb;
+
+  --canvas: var(--paper-50);
+  --surface: var(--paper-0);
+  /* light chrome = hover/skeleton surfaces; navbar = the 30% deep navy */
+  --chrome: #eef1f5;
+  --navbar: var(--navy-900);
+  --ink: var(--navy-900);
+  --ink-muted: #4a5a73;
+  --ink-faint: #8d94a3;
+  --line: #dde2e9;
+  --line-strong: #c7cbd4;
+
+  --accent: #40E0D0;
+  --accent-ink: #0b1b33;
+  --accent-tint: var(--turquoise-tint);
+  --accent-hover: var(--turquoise-hover);
+  --focus-ring: #40E0D0;
+
+  /* Reserved status colors -- never decorative. */
+  --danger: #c22a2a;
+  --danger-tint: #fbebeb;
+  --success: #1c8a56;
+  --success-tint: #e8f6ef;
+  --urgent: #b5690a;
+  --urgent-tint: #fcefdf;
+  --neutral-state: #6b7280;
+  --neutral-state-tint: #eef0f3;
+  --progress: #6240c6;
+  --progress-tint: #efeafb;
+}
+
+/* Atmospheric canvas for the app shell: soft shipyard/maritime imagery
+   with a balanced off-white wash so the photo is gently visible while keeping
+   tables, text, and cards crisp and comfortable to read. */
+@layer components {
+  .app-canvas {
+    background-color: var(--canvas);
+    background-image:
+      linear-gradient(to bottom, rgba(246, 247, 249, 0.85), rgba(246, 247, 249, 0.89)),
+      radial-gradient(ellipse 75% 55% at 85% 0%, rgba(64, 224, 208, 0.12), transparent 70%),
+      url("./assets/app-bg.jpg");
+    background-size: cover, 100% 100%, cover;
+    background-position: center;
+    background-attachment: fixed;
+    background-repeat: no-repeat;
+  }
+}
+
+@layer base {
+  * {
+    border-color: var(--line);
+  }
+  html {
+    font-feature-settings: "tnum" 1;
+  }
+  body {
+    background-color: var(--canvas);
+    color: var(--ink);
+  }
+  /* Headings and page titles are display type; labels and subheadings
+     opt into the label font where they are rendered. */
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    font-weight: 400;
+    letter-spacing: 0.01em;
+  }
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
+  /* Disable browser native password reveal and clear buttons (Edge / IE)
+     to prevent duplicate eye icons when custom toggles are present */
+  input::-ms-reveal,
+  input::-ms-clear {
+    display: none;
+  }
+}
+
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--line-strong);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--ink-faint);
+}

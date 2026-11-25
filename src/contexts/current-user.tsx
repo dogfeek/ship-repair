@@ -1,0 +1,176 @@
+// Session provider -- copied/adapted from ems-frontend/src/contexts/
+// current-user.tsx verbatim (same backend, same login/token/SSO/401
+// mechanism; "use the same authentication method as ems-frontend...
+// reuse its patterns, do not invent a new scheme").
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { toast } from "sonner";
+import { login as apiLogin, fetchMe, ssoHydrate, ssoLogout } from "@/api/auth.ts";
+import { setAuthToken, setUnauthorizedHandler, ApiError } from "@/api/client.ts";
+import type { User } from "@/api/users.ts";
+
+const TOKEN_KEY = "shiprepair.authToken";
+
+type CurrentUserContextValue = {
+  token: string | null;
+  user: User | null;
+  roles: string[];
+  permissions: string[];
+  isAuthenticated: boolean;
+  isLoading: boolean;
+  login: (username: string, password: string) => Promise<void>;
+  logout: () => Promise<void>;
+  hasPermission: (code: string) => boolean;
+  currentUserId: string | null;
+};
+
+const CurrentUserContext = createContext<CurrentUserContextValue | null>(null);
+
+export function CurrentUserProvider({ children }: { children: ReactNode }) {
+  const [token, setToken] = useState<string | null>(() => localStorage.getItem(TOKEN_KEY));
+  const [user, setUser] = useState<User | null>(null);
+  const [roles, setRoles] = useState<string[]>([]);
+  const [permissions, setPermissions] = useState<string[]>([]);
+  const [isLoading, setIsLoading] = useState<boolean>(!!token);
+
+  useEffect(() => {
+    setAuthToken(token);
+  }, [token]);
+
+  const clearSession = () => {
+    setToken(null);
+    setUser(null);
+    setRoles([]);
+    setPermissions([]);
+    localStorage.removeItem(TOKEN_KEY);
+  };
+
+  // A 401 only means "your session expired" when the user was actually signed
+  // in. On a cold start with a stale token (or a failed login attempt) the
+  // redirect to /login should stay silent. Multiple parallel requests can all
+  // 401 at once, so throttle the notice.
+  const wasAuthenticated = useRef(false);
+  const lastExpiredNotice = useRef(0);
+  const loggingOut = useRef(false);
+
+  useEffect(() => {
+    wasAuthenticated.current = !!user;
+  }, [user]);
+
+  useEffect(() => {
+    setUnauthorizedHandler(() => {
+      const now = Date.now();
+      if (!loggingOut.current && wasAuthenticated.current && now - lastExpiredNotice.current > 3000) {
+        lastExpiredNotice.current = now;
+        toast.error("Your session expired. Please sign in again.");
+      }
+      clearSession();
+    });
+    return () => setUnauthorizedHandler(null);
+  }, []);
+
+  // Hydrate from a stored token (GET /auth/me), or -- if there is none --
+  // try the shared-cookie SSO bridge once before giving up, exactly as
+  // ems-frontend does (same backend, same shared `ems_sso` cookie).
+  useEffect(() => {
+    let cancelled = false;
+    if (!token) {
+      setIsLoading(true);
+      ssoHydrate()
+        .then((res) => {
+          if (cancelled) return;
+          localStorage.setItem(TOKEN_KEY, res.accessToken);
+          setToken(res.accessToken);
+          setUser(res.user);
+          setRoles(res.roles);
+          setPermissions(res.permissions);
+        })
+        .catch(() => {
+          // No session anywhere -- show the normal login page.
+        })
+        .finally(() => {
+          if (!cancelled) setIsLoading(false);
+        });
+      return () => {
+        cancelled = true;
+      };
+    }
+    setIsLoading(true);
+    fetchMe()
+      .then((res) => {
+        if (cancelled) return;
+        setUser(res.user);
+        setRoles(res.roles);
+        setPermissions(res.permissions);
+      })
+      .catch(() => {
+        if (!cancelled) clearSession();
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [token]);
+
+  const login = async (username: string, password: string) => {
+    let result;
+    try {
+      result = await apiLogin(username, password);
+    } catch (err) {
+      throw err instanceof ApiError ? err : new Error("Login failed");
+    }
+
+    localStorage.setItem(TOKEN_KEY, result.accessToken);
+    setToken(result.accessToken);
+    setUser(result.user);
+    setRoles(result.roles);
+    setPermissions(result.permissions);
+  };
+
+  // The cookie-clearing request finishes BEFORE the local session clears --
+  // same ordering reason as ems-frontend (clearing the token synchronously
+  // would re-run the hydrate effect, racing an in-flight logout).
+  const logout = async () => {
+    loggingOut.current = true;
+    try {
+      await ssoLogout();
+    } catch {
+      // Best-effort -- the local session clears regardless.
+    } finally {
+      clearSession();
+      loggingOut.current = false;
+    }
+  };
+
+  const hasPermission = (code: string) => permissions.includes(code);
+
+  return (
+    <CurrentUserContext.Provider
+      value={{
+        token,
+        user,
+        roles,
+        permissions,
+        isAuthenticated: !!user,
+        isLoading,
+        login,
+        logout,
+        hasPermission,
+        currentUserId: user?.id ?? null,
+      }}
+    >
+      {children}
+    </CurrentUserContext.Provider>
+  );
+}
+
+// eslint-disable-next-line react-refresh/only-export-components
+export function useCurrentUser() {
+  const ctx = useContext(CurrentUserContext);
+  if (!ctx) throw new Error("useCurrentUser must be used within CurrentUserProvider");
+  return ctx;
+}
+
+// eslint-disable-next-line react-refresh/only-export-components
+export const useAuth = useCurrentUser;

@@ -1,0 +1,94 @@
+import { useEffect, useState } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import { toast } from "sonner";
+import { Drawer } from "@/components/ui/Drawer.tsx";
+import { Button } from "@/components/ui/Button.tsx";
+import { Input } from "@/components/ui/Input.tsx";
+import { Field } from "@/components/ui/Field.tsx";
+import { FormAlert } from "@/components/ui/FormAlert.tsx";
+import { applyServerFieldErrors } from "@/lib/form-errors.ts";
+import { useCreateWorkType, useUpdateWorkType, type WorkType } from "@/api/work-types.ts";
+import { ApiError } from "@/api/client.ts";
+
+const schema = z.object({
+  code: z.preprocess(
+    (v) => (v === "" || v === undefined ? undefined : Number(v)),
+    z.number({ invalid_type_error: "Code must be a number" }).int("Must be a whole number").min(1, "Code must be at least 1"),
+  ),
+  name: z.string().trim().min(1, "Work type name is required"),
+});
+type FormValues = z.infer<typeof schema>;
+
+export function WorkTypeDrawer({ open, onOpenChange, workType }: { open: boolean; onOpenChange: (open: boolean) => void; workType?: WorkType | null }) {
+  const createWorkType = useCreateWorkType();
+  const updateWorkType = useUpdateWorkType(workType?.id ?? "");
+  const isEditing = !!workType;
+
+  const [formError, setFormError] = useState<string | null>(null);
+
+  const { register, handleSubmit, reset, setError, formState } = useForm<FormValues>({
+    resolver: zodResolver(schema),
+    defaultValues: { code: 0, name: "" },
+  });
+
+  useEffect(() => {
+    if (!open) return;
+    setFormError(null);
+    reset(workType ? { code: workType.code, name: workType.name } : { code: 0, name: "" });
+  }, [open, workType, reset]);
+
+  const isPending = createWorkType.isPending || updateWorkType.isPending;
+
+  const onSubmit = async (values: FormValues) => {
+    setFormError(null);
+    try {
+      if (isEditing) {
+        await updateWorkType.mutateAsync(values);
+        toast.success("Work type updated");
+      } else {
+        await createWorkType.mutateAsync(values);
+        toast.success("Work type created");
+      }
+      onOpenChange(false);
+    } catch (err) {
+      const serverMessages = applyServerFieldErrors(err, Object.keys(schema.shape), setError);
+      if (serverMessages) {
+        setFormError(serverMessages.join("; "));
+      } else {
+        toast.error(err instanceof ApiError ? err.message : "Something went wrong");
+      }
+    }
+  };
+
+  return (
+    <Drawer
+      open={open}
+      onOpenChange={onOpenChange}
+      title={isEditing ? "Edit Work Type" : "New Work Type"}
+      width="360px"
+      dirty={formState.isDirty}
+      footer={({ requestClose }) => (
+        <>
+          <Button variant="ghost" onClick={requestClose} disabled={isPending}>
+            Cancel
+          </Button>
+          <Button variant="primary" onClick={handleSubmit(onSubmit)} disabled={isPending}>
+            {isPending ? "Saving…" : isEditing ? "Save" : "Create"}
+          </Button>
+        </>
+      )}
+    >
+      <form className="space-y-4" onSubmit={handleSubmit(onSubmit)}>
+        <FormAlert message={formError} />
+        <Field label="Code" required error={formState.errors.code?.message}>
+          <Input type="number" step="1" {...register("code")} />
+        </Field>
+        <Field label="Name" required error={formState.errors.name?.message}>
+          <Input autoFocus {...register("name")} />
+        </Field>
+      </form>
+    </Drawer>
+  );
+}

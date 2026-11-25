@@ -1,0 +1,372 @@
+import { useMemo, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import { toast } from "sonner";
+import {
+  Plus,
+  Pencil,
+  Trash2,
+  FolderKanban,
+  AlertTriangle,
+  ClipboardList,
+  Search,
+  X,
+  Calendar,
+} from "lucide-react";
+import { Breadcrumb } from "@/components/Breadcrumb.tsx";
+import { Button } from "@/components/ui/Button.tsx";
+import { Input } from "@/components/ui/Input.tsx";
+import { PageHeader } from "@/components/ui/PageHeader.tsx";
+import { Panel } from "@/components/ui/Panel.tsx";
+import { EmptyState } from "@/components/ui/EmptyState.tsx";
+import { ConfirmPopover } from "@/components/ui/ConfirmPopover.tsx";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table.tsx";
+import { InlineEnumCell } from "@/components/InlineEnumCell.tsx";
+import { Pagination } from "@/components/ui/Pagination.tsx";
+import { VesselDrawer } from "@/components/drawers/VesselDrawer.tsx";
+import { ProjectDrawer } from "@/components/drawers/ProjectDrawer.tsx";
+import { useVessel, useDeleteVessel } from "@/api/vessels.ts";
+import {
+  useVesselProjects,
+  useUpdateVesselProject,
+  useDeleteVesselProject,
+  PROJECT_STATUSES,
+  PROJECT_PRIORITIES,
+  type VesselProject,
+} from "@/api/vessel-projects.ts";
+import { ApiError } from "@/api/client.ts";
+
+const PAGE_SIZE = 10;
+
+function ProjectRow({ vesselId, project }: { vesselId: string; project: VesselProject }) {
+  const update = useUpdateVesselProject(vesselId, project.id);
+  const del = useDeleteVesselProject(vesselId);
+  const navigate = useNavigate();
+  const [editOpen, setEditOpen] = useState(false);
+
+  const patch = async (field: "status" | "priority", value: string) => {
+    try {
+      await update.mutateAsync({ [field]: value } as never);
+      toast.success(`Updated ${field}`);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Failed to update");
+    }
+  };
+
+  const handleDelete = async () => {
+    try {
+      await del.mutateAsync(project.id);
+      toast.success(`Deleted ${project.name}`);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Failed to delete project");
+    }
+  };
+
+  return (
+    <TableRow className="group">
+      <TableCell className="pl-5">
+        <button
+          onClick={() => navigate(`/vessels/${vesselId}/projects/${project.id}`)}
+          className="flex items-center gap-3 text-left group/btn"
+        >
+          <span
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-(--radius-md) border"
+            style={{
+              backgroundColor: `${project.color}18`,
+              borderColor: `${project.color}45`,
+              color: project.color,
+            }}
+          >
+            <FolderKanban className="h-4 w-4" />
+          </span>
+          <div className="min-w-0">
+            <span className="block truncate text-[14px] font-semibold text-ink group-hover/btn:text-accent group-hover/btn:underline">
+              {project.name}
+            </span>
+          </div>
+        </button>
+      </TableCell>
+      <TableCell>
+        <InlineEnumCell
+          kind="status"
+          value={project.status}
+          options={PROJECT_STATUSES}
+          onChange={(v) => patch("status", v)}
+          disabled={update.isPending}
+        />
+      </TableCell>
+      <TableCell>
+        <InlineEnumCell
+          kind="priority"
+          value={project.priority}
+          options={PROJECT_PRIORITIES}
+          onChange={(v) => patch("priority", v)}
+          disabled={update.isPending}
+        />
+      </TableCell>
+      <TableCell className="font-mono text-[12px] text-ink-muted">
+        <div className="flex items-center gap-1.5">
+          <Calendar className="h-3.5 w-3.5 text-ink-faint" />
+          <span>{project.berthArrivalDate ?? "—"} → {project.berthDepartureDate ?? "—"}</span>
+        </div>
+      </TableCell>
+      <TableCell className="text-ink-muted">{project.portName ?? "—"}</TableCell>
+      <TableCell className="pr-4 text-right">
+        <div className="flex items-center justify-end gap-1">
+          <button
+            onClick={() => navigate(`/vessels/${vesselId}/projects/${project.id}`)}
+            className="flex h-7 w-7 items-center justify-center rounded-(--radius-sm) border border-accent/25 bg-accent-tint text-accent transition hover:bg-accent hover:text-accent-ink active:scale-90"
+            aria-label="View Work Orders"
+            title="View Work Orders"
+          >
+            <ClipboardList className="h-3.5 w-3.5" />
+          </button>
+          <button
+            onClick={() => setEditOpen(true)}
+            className="flex h-7 w-7 items-center justify-center rounded-(--radius-sm) border border-line bg-surface text-ink-muted transition hover:bg-chrome hover:text-ink active:scale-90"
+            aria-label="Edit project"
+            title="Edit project"
+          >
+            <Pencil className="h-3.5 w-3.5" />
+          </button>
+          <ConfirmPopover
+            trigger={
+              <button
+                className="flex h-7 w-7 items-center justify-center rounded-(--radius-sm) border border-line bg-surface text-ink-muted transition hover:border-danger/30 hover:bg-danger-tint hover:text-danger active:scale-90"
+                aria-label="Delete project"
+                title="Delete project"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            }
+            title={`Delete ${project.name}?`}
+            description="A project with work orders still attached can't be deleted."
+            loading={del.isPending}
+            onConfirm={handleDelete}
+          />
+        </div>
+      </TableCell>
+      <ProjectDrawer open={editOpen} onOpenChange={setEditOpen} vesselId={vesselId} project={project} />
+    </TableRow>
+  );
+}
+
+export default function VesselDetailPage() {
+  const { vesselId } = useParams<{ vesselId: string }>();
+  const navigate = useNavigate();
+  const { data: vessel, isLoading, isError, error, refetch } = useVessel(vesselId);
+  const {
+    data: projects,
+    isLoading: projectsLoading,
+    isError: projectsError,
+    error: projectsErrorObj,
+    refetch: refetchProjects,
+  } = useVesselProjects(vesselId);
+  const deleteVessel = useDeleteVessel();
+
+  const [projectSearch, setProjectSearch] = useState("");
+  const [projectPage, setProjectPage] = useState(1);
+  const [editVesselOpen, setEditVesselOpen] = useState(false);
+  const [newProjectOpen, setNewProjectOpen] = useState(false);
+
+  const filteredProjects = useMemo(() => {
+    if (!projects) return [];
+    const q = projectSearch.trim().toLowerCase();
+    if (!q) return projects;
+    return projects.filter(
+      (p) =>
+        p.name.toLowerCase().includes(q) ||
+        p.portName?.toLowerCase().includes(q) ||
+        p.status.toLowerCase().includes(q),
+    );
+  }, [projects, projectSearch]);
+
+  const totalPages = Math.ceil(filteredProjects.length / PAGE_SIZE) || 1;
+
+  const paginatedProjects = useMemo(() => {
+    const start = (projectPage - 1) * PAGE_SIZE;
+    return filteredProjects.slice(start, start + PAGE_SIZE);
+  }, [filteredProjects, projectPage]);
+
+  const handleSearchChange = (val: string) => {
+    setProjectSearch(val);
+    setProjectPage(1);
+  };
+
+  const handleDeleteVessel = async () => {
+    if (!vessel) return;
+    try {
+      await deleteVessel.mutateAsync(vessel.id);
+      toast.success(`Deleted ${vessel.name}`);
+      navigate("/vessels");
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Failed to delete vessel");
+    }
+  };
+
+  if (isLoading) {
+    return <div className="h-40 animate-pulse bg-chrome" />;
+  }
+  if (isError) {
+    return (
+      <div className="mx-auto max-w-[640px] px-5 py-8">
+        <EmptyState
+          icon={AlertTriangle}
+          title="Couldn't load vessel"
+          description={error instanceof ApiError ? error.message : "Check the backend connection."}
+          action={
+            <Button size="sm" variant="secondary" onClick={() => refetch()}>
+              Try again
+            </Button>
+          }
+        />
+      </div>
+    );
+  }
+  if (!vessel) {
+    return <div className="p-10 text-center text-sm text-ink-muted">Vessel not found.</div>;
+  }
+
+  return (
+    <div>
+      <Breadcrumb items={[{ label: "Vessels", to: "/vessels" }, { label: vessel.name }]} />
+
+      <div className="mx-auto max-w-[1040px] px-5 py-6">
+        <PageHeader
+          title={vessel.name}
+          description="Repair projects & maintenance visits"
+          actions={
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div className="relative w-48 sm:w-60">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-faint" />
+                <Input
+                  className="h-8 pl-8 pr-7 text-xs"
+                  placeholder="Search projects…"
+                  value={projectSearch}
+                  onChange={(e) => handleSearchChange(e.target.value)}
+                />
+                {projectSearch && (
+                  <button
+                    type="button"
+                    onClick={() => handleSearchChange("")}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-ink-faint hover:text-ink"
+                    aria-label="Clear search"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
+              </div>
+              <Button size="sm" variant="primary" onClick={() => setNewProjectOpen(true)}>
+                <Plus className="h-4 w-4" />
+                New Project
+              </Button>
+              <div className="h-4 w-px bg-line/80 mx-0.5" />
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => setEditVesselOpen(true)}
+                title="Edit vessel"
+                aria-label="Edit vessel"
+              >
+                <Pencil className="h-3.5 w-3.5" />
+              </Button>
+              <ConfirmPopover
+                trigger={
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    className="text-danger hover:bg-danger-tint"
+                    title="Delete vessel"
+                    aria-label="Delete vessel"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </Button>
+                }
+                title={`Delete ${vessel.name}?`}
+                description={
+                  projects && projects.length > 0
+                    ? `Cannot delete vessel: It still has ${projects.length} project(s) attached. Please delete or reassign them first.`
+                    : "A vessel with projects still attached can't be deleted."
+                }
+                confirmDisabled={Boolean(projects && projects.length > 0)}
+                loading={deleteVessel.isPending}
+                onConfirm={handleDeleteVessel}
+              />
+            </div>
+          }
+        />
+
+        {projectsLoading ? (
+          <div className="mt-5 h-32 animate-pulse rounded-(--radius-lg) bg-chrome" />
+        ) : projectsError ? (
+          <Panel className="mt-5">
+            <EmptyState
+              icon={AlertTriangle}
+              title="Couldn't load projects"
+              description={projectsErrorObj instanceof ApiError ? projectsErrorObj.message : "Check the backend connection."}
+              action={
+                <Button size="sm" variant="secondary" onClick={() => refetchProjects()}>
+                  Try again
+                </Button>
+              }
+            />
+          </Panel>
+        ) : filteredProjects.length === 0 ? (
+          <Panel className="mt-5">
+            <EmptyState
+              icon={FolderKanban}
+              title={projectSearch ? "No matching projects" : "No projects yet"}
+              description={projectSearch ? "Try searching with a different keyword." : "Create this vessel's first visit."}
+              action={
+                !projectSearch && (
+                  <Button size="sm" variant="primary" onClick={() => setNewProjectOpen(true)}>
+                    <Plus className="h-4 w-4" />
+                    New Project
+                  </Button>
+                )
+              }
+            />
+          </Panel>
+        ) : (
+          <div className="mt-5 overflow-hidden rounded-(--radius-lg) border border-line bg-surface shadow-sm">
+            <Table>
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead className="pl-5 w-[35%]">Project Name</TableHead>
+                  <TableHead className="w-[14%]">Status</TableHead>
+                  <TableHead className="w-[13%]">Priority</TableHead>
+                  <TableHead className="w-[18%]">Berth Schedule</TableHead>
+                  <TableHead className="w-[10%]">Port</TableHead>
+                  <TableHead className="w-[10%] pr-4 text-right">
+                    <span className="sr-only">Actions</span>
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {paginatedProjects.map((p) => (
+                  <ProjectRow key={p.id} vesselId={vesselId!} project={p} />
+                ))}
+              </TableBody>
+            </Table>
+            <Pagination
+              currentPage={projectPage}
+              totalPages={totalPages}
+              totalItems={filteredProjects.length}
+              pageSize={PAGE_SIZE}
+              onPageChange={setProjectPage}
+            />
+          </div>
+        )}
+      </div>
+
+      <VesselDrawer open={editVesselOpen} onOpenChange={setEditVesselOpen} vessel={vessel} />
+      <ProjectDrawer open={newProjectOpen} onOpenChange={setNewProjectOpen} vesselId={vesselId!} />
+    </div>
+  );
+}
