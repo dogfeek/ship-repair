@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Drawer } from "@/components/ui/Drawer.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { Field } from "@/components/ui/Field.tsx";
@@ -46,7 +46,7 @@ export function DispatchTechnicianDrawer({
   const updateDispatch = useUpdateDispatch();
   const updateWorkOrder = useUpdateProjectWorkOrder(projectId, workOrderId);
 
-  const activeTechnicians = technicians.filter((m) => m.isActive);
+  const activeTechnicians = useMemo(() => technicians.filter((m) => m.isActive), [technicians]);
 
   const todayStr = new Date().toISOString().split("T")[0];
 
@@ -60,6 +60,7 @@ export function DispatchTechnicianDrawer({
   const [status, setStatus] = useState<DispatchStatus>("scheduled");
 
   useEffect(() => {
+    if (!open) return;
     if (editTarget) {
       setTechnicianId(editTarget.technicianId);
       setDate(editTarget.date);
@@ -79,7 +80,8 @@ export function DispatchTechnicianDrawer({
       setTaskDescription("");
       setStatus("scheduled");
     }
-  }, [editTarget, open, activeTechnicians, todayStr]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editTarget, open]);
 
   const selectPresetSlot = (type: "morning" | "afternoon" | "full_day") => {
     setSlotType(type);
@@ -120,7 +122,7 @@ export function DispatchTechnicianDrawer({
     }
 
     const techObj = activeTechnicians.find((t) => t.id === technicianId);
-    const techName = techObj?.name ?? "Technician";
+    const techName = techObj?.name ?? editTarget?.technicianName ?? "Technician";
 
     try {
       if (editTarget) {

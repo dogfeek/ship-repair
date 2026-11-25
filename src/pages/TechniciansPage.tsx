@@ -13,9 +13,12 @@ import {
   Briefcase,
   AlertCircle,
   ExternalLink,
+  UserPlus,
 } from "lucide-react";
 import { PageHeader } from "@/components/ui/PageHeader.tsx";
+import { Button } from "@/components/ui/Button.tsx";
 import { Input } from "@/components/ui/Input.tsx";
+import { AddTechnicianDrawer } from "@/components/drawers/AddTechnicianDrawer.tsx";
 import { useLanguage } from "@/contexts/language.tsx";
 import { useTeamMembers, type TeamMember } from "@/api/team-members.ts";
 import { useAllDispatches, type TechnicianDispatch } from "@/api/technician-dispatches.ts";
@@ -28,6 +31,7 @@ export default function TechniciansPage() {
 
   const [query, setQuery] = useState("");
   const [filterRole, setFilterRole] = useState("all");
+  const [addDrawerOpen, setAddDrawerOpen] = useState(false);
 
   const technicians = useMemo(() => {
     return teamMembers.filter((m) => m.isTechnician);
@@ -76,6 +80,12 @@ export default function TechniciansPage() {
           lang === "th"
             ? "ข้อมูลช่างผู้เชี่ยวชาญด้านงานซ่อมบำรุงเรือ, ความชำนาญเฉพาะทาง และตารางเวลาปฏิบัติงาน (08:00 - 17:00 น.)"
             : "Marine repair technician roster, specializations, contact details, and operating schedules (08:00 - 17:00)"
+        }
+        actions={
+          <Button onClick={() => setAddDrawerOpen(true)} className="gap-2 bg-accent text-white hover:bg-accent/90">
+            <UserPlus className="h-4 w-4" />
+            {lang === "th" ? "+ เพิ่มช่างใหม่" : "+ Add Technician"}
+          </Button>
         }
       />
 
@@ -339,6 +349,8 @@ export default function TechniciansPage() {
           })}
         </div>
       )}
+
+      <AddTechnicianDrawer open={addDrawerOpen} onOpenChange={setAddDrawerOpen} />
     </div>
   );
 }

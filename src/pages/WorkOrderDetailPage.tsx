@@ -151,8 +151,8 @@ export default function WorkOrderDetailPage() {
   // Total hours dispatched
   const totalDispatchedHours = dispatches.reduce((acc, d) => acc + (d.status !== "cancelled" ? d.hours : 0), 0);
 
-  // Parts filtered for this work order
-  const relatedParts = (jobParts as JobPart[]).filter((p: JobPart) => p.workOrderId === workOrderId || !p.workOrderId);
+  // Parts filtered strictly for this specific work order
+  const relatedParts = (jobParts as JobPart[]).filter((p: JobPart) => p.workOrderId === workOrderId);
 
   return (
     <div className="min-h-full pb-16">
@@ -520,14 +520,15 @@ export default function WorkOrderDetailPage() {
                       </div>
 
                       {/* Bottom action buttons */}
-                      <div className="mt-4 flex items-center justify-end gap-1 border-t border-line/60 pt-2.5">
+                      <div className="mt-4 flex items-center justify-between border-t border-line/60 pt-2.5">
                         <button
                           type="button"
                           onClick={() => openEditDispatch(disp)}
-                          className="rounded p-1 text-ink-faint hover:bg-chrome hover:text-ink"
-                          title={t.common.edit}
+                          className="inline-flex items-center gap-1.5 rounded-(--radius-sm) bg-accent-tint/60 px-2.5 py-1 text-[12px] font-semibold text-accent hover:bg-accent hover:text-white transition"
+                          title={lang === "th" ? "คลิกเพื่อปรับแก้งานและเวลาช่าง" : "Edit assigned task and time"}
                         >
                           <Pencil className="h-3.5 w-3.5" />
+                          <span>{lang === "th" ? "ปรับแก้งาน & เวลาช่าง" : "Edit Task & Time"}</span>
                         </button>
 
                         <ConfirmPopover
@@ -686,45 +687,110 @@ export default function WorkOrderDetailPage() {
         {/* TAB 4: QC INSPECTIONS & REPORTS */}
         {activeTab === "qc" && (
           <div className="space-y-4">
-            <h3 className="font-display text-[18px] font-semibold text-ink">
-              {lang === "th" ? "การตรวจสอบคุณภาพและการรับรองงาน (QC & Inspection)" : "QC Inspections & Technician Reports"}
-            </h3>
+            <div>
+              <h3 className="font-display text-[18px] font-semibold text-ink">
+                {lang === "th" ? "การตรวจสอบคุณภาพและการรับรองงาน (QC & Inspection Approval)" : "QC Inspections & Sign-off Hierarchy"}
+              </h3>
+              <p className="mt-1 text-[13px] text-ink-muted">
+                {lang === "th"
+                  ? "ลำดับการอนุมัติ 3 ระดับ: 1) หัวหน้าชุดช่างลงชื่อปิดงาน 2) วิศวกร QC ตรวจรับรองผล 3) ผู้จัดการอู่เรือ & เจ้าของเรือลงนามอนุมัติส่งมอบขั้นสุดท้าย"
+                  : "3-tier approval hierarchy: 1) Lead Technician sign-off 2) QC Inspector verification 3) Yard Superintendent & Customer final approval"}
+              </p>
+            </div>
 
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <div className="rounded-(--radius-lg) border border-line bg-surface p-5">
-                <h4 className="flex items-center gap-2 font-semibold text-ink">
-                  <ShieldCheck className="h-4 w-4 text-emerald-500" />
-                  <span>{lang === "th" ? "รายการตรวจสอบคุณภาพ (QC Inspection)" : "QC Inspection Status"}</span>
-                </h4>
-                <div className="mt-4 space-y-2.5 text-[13px]">
-                  <div className="flex items-center justify-between rounded bg-chrome p-2.5">
-                    <span>{lang === "th" ? "การทดสอบแรงดันระบบ & รอยรั่ว" : "Pressure & Leak Test"}</span>
-                    <span className="font-semibold text-emerald-600">PASS</span>
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+              {/* Tier 1: QC Inspection Checklist */}
+              <div className="flex flex-col justify-between rounded-(--radius-lg) border border-line bg-surface p-5 shadow-2xs">
+                <div>
+                  <div className="flex items-center justify-between">
+                    <h4 className="flex items-center gap-2 font-semibold text-ink text-[14px]">
+                      <ShieldCheck className="h-4 w-4 text-emerald-500" />
+                      <span>{lang === "th" ? "1. ผลตรวจ QC อู่เรือ" : "1. QC Inspection"}</span>
+                    </h4>
+                    <span className="rounded bg-emerald-500/10 px-2 py-0.5 text-[11px] font-bold text-emerald-600">PASS</span>
                   </div>
-                  <div className="flex items-center justify-between rounded bg-chrome p-2.5">
-                    <span>{lang === "th" ? "การตั้งศูนย์เพลาใบจักร (Alignment Check)" : "Shaft Alignment Check"}</span>
-                    <span className="font-semibold text-emerald-600">PASS (0.02 mm)</span>
+                  <p className="mt-1 text-[11px] text-ink-muted">
+                    {lang === "th" ? "ผู้ตรวจสอบ: วิศวกร QC อู่เรือ" : "Inspector: Yard QC Officer"}
+                  </p>
+                  <div className="mt-3.5 space-y-2 text-[12px]">
+                    <div className="flex items-center justify-between rounded bg-chrome p-2">
+                      <span>{lang === "th" ? "ทดสอบแรงดันระบบ & รอยรั่ว" : "Pressure & Leak Test"}</span>
+                      <span className="font-semibold text-emerald-600">PASS</span>
+                    </div>
+                    <div className="flex items-center justify-between rounded bg-chrome p-2">
+                      <span>{lang === "th" ? "ตั้งศูนย์เพลาใบจักร (Alignment)" : "Shaft Alignment"}</span>
+                      <span className="font-semibold text-emerald-600">0.02 mm</span>
+                    </div>
+                    <div className="flex items-center justify-between rounded bg-chrome p-2">
+                      <span>{lang === "th" ? "ขันแน่นทอร์กน็อตหน้าแปลน" : "Bolt Torque Verification"}</span>
+                      <span className="font-semibold text-emerald-600">PASS</span>
+                    </div>
                   </div>
-                  <div className="flex items-center justify-between rounded bg-chrome p-2.5">
-                    <span>{lang === "th" ? "การขันแน่นทอร์กน็อตยึดหน้าแปลน" : "Bolt Torque Verification"}</span>
-                    <span className="font-semibold text-emerald-600">PASS</span>
-                  </div>
+                </div>
+                <div className="mt-4 border-t border-line pt-2.5 text-[11px] text-ink-faint">
+                  {lang === "th" ? "รับรองผลเมื่อ:" : "Verified on:"} 2026-11-25 10:30 น.
                 </div>
               </div>
 
-              <div className="rounded-(--radius-lg) border border-line bg-surface p-5">
-                <h4 className="flex items-center gap-2 font-semibold text-ink">
-                  <CheckCircle2 className="h-4 w-4 text-accent" />
-                  <span>{lang === "th" ? "สรุปผลการซ่อมและลงชื่อช่าง (Technician Sign-off)" : "Technician Sign-off"}</span>
-                </h4>
-                <p className="mt-3 text-[13px] text-ink-muted leading-relaxed">
-                  {lang === "th"
-                    ? "ช่างเทคนิคได้ทำการถอดประกอบ ตรวจวัดระยะเคลียแรนซ์ และเปลี่ยนชุดซีลตามมาตรฐานความปลอดภัยทางเรือเรียบร้อย พร้อมส่งมอบงานให้เจ้าของเรือและเรือพร้อมทดสอบ Sea Trial"
-                    : "Work inspected and completed according to marine engineering safety standards. Vessel ready for sea trials."}
-                </p>
-                <div className="mt-4 border-t border-line pt-3 flex items-center justify-between text-[11px] text-ink-faint">
-                  <span>{lang === "th" ? "หัวหน้าชุดช่าง:" : "Lead Tech:"} M (#2609261)</span>
-                  <span>{lang === "th" ? "วันที่อนุมัติ:" : "Signed:"} 2026-11-25</span>
+              {/* Tier 2: Technician Sign-off */}
+              <div className="flex flex-col justify-between rounded-(--radius-lg) border border-line bg-surface p-5 shadow-2xs">
+                <div>
+                  <div className="flex items-center justify-between">
+                    <h4 className="flex items-center gap-2 font-semibold text-ink text-[14px]">
+                      <CheckCircle2 className="h-4 w-4 text-accent" />
+                      <span>{lang === "th" ? "2. ลงชื่อช่างผู้ปฏิบัติงาน" : "2. Technician Sign-off"}</span>
+                    </h4>
+                    <span className="rounded bg-blue-500/10 px-2 py-0.5 text-[11px] font-bold text-blue-600">SIGNED</span>
+                  </div>
+                  <p className="mt-1 text-[11px] text-ink-muted">
+                    {lang === "th" ? "ผู้จัดทำ: หัวหน้าชุดช่าง (Lead Technician)" : "Submitted by: Lead Technician"}
+                  </p>
+                  <p className="mt-3 text-[12px] text-ink-muted leading-relaxed rounded bg-chrome/50 p-2.5">
+                    {lang === "th"
+                      ? "ช่างเทคนิคได้ถอดประกอบ ตรวจวัดระยะเคลียแรนซ์ และเปลี่ยนชุดซีลตามมาตรฐานความปลอดภัยทางเรือเรียบร้อย พร้อมส่งมอบงาน"
+                      : "Disassembly, clearance measurement, and seal replacement completed to marine safety specifications."}
+                  </p>
+                </div>
+                <div className="mt-4 border-t border-line pt-2.5 flex items-center justify-between text-[11px] text-ink-faint">
+                  <span>{lang === "th" ? "หัวหน้าช่าง:" : "Lead Tech:"} M (#2609261)</span>
+                  <span>{lang === "th" ? "ลงนาม:" : "Signed:"} 2026-11-25</span>
+                </div>
+              </div>
+
+              {/* Tier 3: Final Delivery Approval (Superintendent & Owner Sign-off) */}
+              <div className="flex flex-col justify-between rounded-(--radius-lg) border border-accent/40 bg-accent-tint/20 p-5 shadow-2xs">
+                <div>
+                  <div className="flex items-center justify-between">
+                    <h4 className="flex items-center gap-2 font-semibold text-ink text-[14px]">
+                      <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                      <span>{lang === "th" ? "3. ผู้อนุมัติขั้นสุดท้าย" : "3. Final Approver"}</span>
+                    </h4>
+                    <span className="rounded bg-emerald-500/20 px-2 py-0.5 text-[11px] font-bold text-emerald-700">APPROVED</span>
+                  </div>
+                  <p className="mt-1 text-[11px] text-ink-muted">
+                    {lang === "th" ? "ผู้มีอำนาจอนุมัติส่งมอบงาน (Shipyard Management & Owner)" : "Authorized Approvers"}
+                  </p>
+                  <div className="mt-3.5 space-y-2 text-[12px]">
+                    <div className="rounded border border-line bg-surface p-2.5">
+                      <div className="flex items-center justify-between text-ink font-semibold">
+                        <span>{lang === "th" ? "ผู้จัดการโครงการ / อู่เรือ" : "Project Superintendent"}</span>
+                        <span className="text-[11px] text-emerald-600 font-bold">✓ อนุมัติแล้ว</span>
+                      </div>
+                      <p className="text-[11px] text-ink-faint mt-0.5">Owen (Yard Admin / Superintendent)</p>
+                    </div>
+
+                    <div className="rounded border border-line bg-surface p-2.5">
+                      <div className="flex items-center justify-between text-ink font-semibold">
+                        <span>{lang === "th" ? "ตัวแทนเจ้าของเรือ / กัปตัน" : "Vessel Owner / Captain"}</span>
+                        <span className="text-[11px] text-emerald-600 font-bold">✓ ลงนามรับมอบ</span>
+                      </div>
+                      <p className="text-[11px] text-ink-faint mt-0.5">Capt. Ian Hewett (Vessel Representative)</p>
+                    </div>
+                  </div>
+                </div>
+                <div className="mt-4 border-t border-line/60 pt-2.5 text-[11px] text-ink-muted flex items-center justify-between">
+                  <span>{lang === "th" ? "สถานะ:" : "Status:"} ปิดจ็อบพร้อม Sea Trial</span>
+                  <span className="font-mono text-emerald-600 font-bold">APPROVED</span>
                 </div>
               </div>
             </div>
@@ -755,6 +821,7 @@ export default function WorkOrderDetailPage() {
         open={jobPartDrawerOpen}
         onOpenChange={setJobPartDrawerOpen}
         projectId={projectId}
+        workOrderId={workOrderId}
       />
     </div>
   );

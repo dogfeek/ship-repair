@@ -47,10 +47,12 @@ export function JobPartDrawer({
   open,
   onOpenChange,
   projectId,
+  workOrderId,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   projectId: string;
+  workOrderId?: string;
 }) {
   const { lang, t } = useLanguage();
   const createPart = useCreateJobPart(projectId);
@@ -73,6 +75,7 @@ export function JobPartDrawer({
     try {
       await createPart.mutateAsync({
         projectId,
+        workOrderId: workOrderId ?? undefined,
         ...values,
       });
       toast.success(lang === "th" ? "บันทึกรายการอะไหล่เรียบร้อย" : "Job part saved");

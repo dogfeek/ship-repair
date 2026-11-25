@@ -179,7 +179,8 @@ export function useProjectJobParts(projectId: string | undefined) {
       }
       const store = getLocalStore();
       if (!store[projectId]) {
-        store[projectId] = getSeedParts(projectId);
+        // Strict project isolation: new projects start with empty parts list unless specifically added
+        store[projectId] = [];
         saveLocalStore(store);
       }
       return store[projectId];
@@ -196,7 +197,7 @@ export function useCreateJobPart(projectId: string) {
         return await apiClient.post<JobPart>(`/projects/${projectId}/job-parts`, input);
       } catch {
         const store = getLocalStore();
-        const list = store[projectId] ?? getSeedParts(projectId);
+        const list = store[projectId] ?? [];
         const qtyUsed = input.quantityUsed ?? 0;
         const unitSellPrice = input.unitSellPrice ?? input.unitCost * 1.3;
         const newPart: JobPart = {

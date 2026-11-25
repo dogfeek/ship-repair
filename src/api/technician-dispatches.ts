@@ -115,81 +115,15 @@ function computeHours(startTime: string, endTime: string, slotType?: string): nu
 function getStoredDispatches(): TechnicianDispatch[] {
   try {
     const raw = localStorage.getItem(DISPATCH_STORAGE_KEY);
-    if (raw) return JSON.parse(raw);
+    if (raw) {
+      const list = JSON.parse(raw);
+      // Clean out any legacy generic seed entries to maintain strict per-workorder isolation
+      return Array.isArray(list) ? list.filter((d) => d.workOrderId !== "seed-wo-1" && d.workOrderId !== "seed-wo-2") : [];
+    }
   } catch {
     // fallback
   }
-
-  // Pre-seed realistic marine repair dispatches within 08:00 - 17:00
-  const today = new Date().toISOString().split("T")[0];
-  const seed: TechnicianDispatch[] = [
-    {
-      id: "disp-001",
-      workOrderId: "seed-wo-1",
-      projectId: "default",
-      technicianId: "80882333-58a6-492c-8b04-e26d4e8ad3be",
-      technicianName: "M",
-      date: today,
-      startTime: "08:00",
-      endTime: "12:00",
-      hours: 4,
-      slotType: "morning",
-      role: "lead",
-      taskDescription: "ตรวจสอบรอยรั่วและถอดประกอบซีลเพลาใบจักรช่วงเช้า (Propeller Shaft Disassembly)",
-      status: "in_progress",
-      createdAt: new Date().toISOString(),
-    },
-    {
-      id: "disp-002",
-      workOrderId: "seed-wo-1",
-      projectId: "default",
-      technicianId: "6b08aadd-86ab-42f4-84af-c8c76f382b0f",
-      technicianName: "Yu",
-      date: today,
-      startTime: "08:00",
-      endTime: "17:00",
-      hours: 8,
-      slotType: "full_day",
-      role: "mechanical",
-      taskDescription: "ทำความสะอาดเสื้อเพลา เปลี่ยนโอริงและประกอบชุดซีลเพลาใหม่",
-      status: "scheduled",
-      createdAt: new Date().toISOString(),
-    },
-    {
-      id: "disp-003",
-      workOrderId: "seed-wo-2",
-      projectId: "default",
-      technicianId: "1becbc4e-3577-4c25-994d-65be2f6ad328",
-      technicianName: "Bom V.2",
-      date: today,
-      startTime: "13:00",
-      endTime: "17:00",
-      hours: 4,
-      slotType: "afternoon",
-      role: "electrical",
-      taskDescription: "ตรวจเช็คค่าฉนวนเมกเกอร์และระบบควบคุม Generator Kohler ช่วงบ่าย",
-      status: "scheduled",
-      createdAt: new Date().toISOString(),
-    },
-    {
-      id: "disp-004",
-      workOrderId: "seed-wo-2",
-      projectId: "default",
-      technicianId: "a2dcc816-647a-4192-9f85-1573c559e408",
-      technicianName: "Nii",
-      date: today,
-      startTime: "08:00",
-      endTime: "12:00",
-      hours: 4,
-      slotType: "morning",
-      role: "assistant",
-      taskDescription: "ถ่ายน้ำมันหล่อลื่นและเปลี่ยนไส้กรองเครื่องกำเนิดไฟฟ้า",
-      status: "completed",
-      createdAt: new Date().toISOString(),
-    },
-  ];
-  saveStoredDispatches(seed);
-  return seed;
+  return [];
 }
 
 function saveStoredDispatches(list: TechnicianDispatch[]) {
@@ -213,7 +147,7 @@ export function useWorkOrderDispatches(workOrderId: string | undefined) {
     queryFn: () => {
       if (!workOrderId) return [];
       const all = getStoredDispatches();
-      return all.filter((d) => d.workOrderId === workOrderId || d.workOrderId === "seed-wo-1" || d.workOrderId === "seed-wo-2");
+      return all.filter((d) => d.workOrderId === workOrderId);
     },
     enabled: !!workOrderId,
   });

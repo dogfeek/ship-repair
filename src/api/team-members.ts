@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "./client.ts";
 
 export type TechnicianSkill = {
@@ -103,14 +103,53 @@ const DEFAULT_PROFILE: TechnicianProfile = {
 };
 
 const TEAM_MEMBERS_KEY = ["team-members"] as const;
+const CUSTOM_TECHNICIANS_STORAGE_KEY = "ems_custom_technicians_store";
+
+export function getCustomTechnicians(): TeamMember[] {
+  try {
+    const raw = localStorage.getItem(CUSTOM_TECHNICIANS_STORAGE_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveCustomTechnicians(list: TeamMember[]) {
+  try {
+    localStorage.setItem(CUSTOM_TECHNICIANS_STORAGE_KEY, JSON.stringify(list));
+  } catch {
+    // quota
+  }
+}
+
+export type CreateTechnicianInput = {
+  name: string;
+  employeeCode?: string;
+  roleTitleTh: string;
+  roleTitleEn?: string;
+  specializationTh: string;
+  specializationEn?: string;
+  skills?: string[];
+  phone?: string;
+  email?: string;
+  yearsOfExperience?: number;
+};
 
 export function useTeamMembers() {
   return useQuery({
     queryKey: TEAM_MEMBERS_KEY,
     queryFn: async () => {
-      const list = await apiClient.get<TeamMember[]>("/team-members");
-      return (list ?? []).map((m) => {
-        const profile = TECHNICIAN_METADATA[m.id] ?? (m.isTechnician ? DEFAULT_PROFILE : undefined);
+      let serverList: TeamMember[] = [];
+      try {
+        serverList = await apiClient.get<TeamMember[]>("/team-members");
+      } catch {
+        // offline or fallback
+      }
+      const customList = getCustomTechnicians();
+      const combined = [...(serverList ?? []), ...customList];
+
+      return combined.map((m) => {
+        const profile = m.profile ?? TECHNICIAN_METADATA[m.id] ?? (m.isTechnician ? DEFAULT_PROFILE : undefined);
         return {
           ...m,
           profile,
@@ -127,4 +166,44 @@ export function useTechnicians() {
     ...query,
     data: technicians,
   };
+}
+
+export function useCreateTechnician() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: CreateTechnicianInput) => {
+      const customList = getCustomTechnicians();
+      const newId = `tech-custom-${Date.now()}`;
+      const newTech: TeamMember = {
+        id: newId,
+        name: input.name,
+        isActive: true,
+        isTechnician: true,
+        profile: {
+          employeeCode: input.employeeCode || `2611${Math.floor(100 + Math.random() * 900)}`,
+          roleTitle: {
+            th: input.roleTitleTh || "ช่างเทคนิคซ่อมเรือ",
+            en: input.roleTitleEn || "Marine Repair Technician",
+          },
+          specialization: {
+            th: input.specializationTh || "งานซ่อมบำรุงเรือทั่วไป",
+            en: input.specializationEn || "General Marine Service",
+          },
+          skills: input.skills ?? ["Marine Repair", "Preventive Maintenance"],
+          phone: input.phone || "+66 80 000 0000",
+          email: input.email || `${input.name.toLowerCase().replace(/\s+/g, "")}@cirrus.local`,
+          yearsOfExperience: input.yearsOfExperience ?? 3,
+          certifications: ["Basic Safety Training"],
+          workingHours: "08:00 - 17:00",
+        },
+      };
+
+      customList.unshift(newTech);
+      saveCustomTechnicians(customList);
+      return newTech;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: TEAM_MEMBERS_KEY });
+    },
+  });
 }
