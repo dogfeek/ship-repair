@@ -13,8 +13,6 @@ import {
   CheckCircle2,
   Clock,
   DollarSign,
-  Package,
-  ShieldCheck,
   Wrench,
   Percent,
   ExternalLink,
@@ -39,7 +37,6 @@ import { TechnicianCell } from "@/components/TechnicianCell.tsx";
 import { Pagination } from "@/components/ui/Pagination.tsx";
 import { ProjectDrawer } from "@/components/drawers/ProjectDrawer.tsx";
 import { WorkOrderDrawer } from "@/components/drawers/WorkOrderDrawer.tsx";
-import { JobPartDrawer } from "@/components/drawers/JobPartDrawer.tsx";
 import { useVesselProject, useDeleteVesselProject } from "@/api/vessel-projects.ts";
 import { useVessel } from "@/api/vessels.ts";
 import {
@@ -54,8 +51,7 @@ import {
 } from "@/api/project-work-orders.ts";
 import { useWorkTypes } from "@/api/work-types.ts";
 import { useClients } from "@/api/clients.ts";
-import { useProjectJobParts, useDeleteJobPart, JOB_PART_STATUS_LABELS } from "@/api/job-parts.ts";
-import { useProjectQcInspections, useProjectTechnicianReports, QC_STATUS_LABELS, QC_TYPE_LABELS } from "@/api/project-qc.ts";
+import { useProjectJobParts } from "@/api/job-parts.ts";
 import { useLanguage } from "@/contexts/language.tsx";
 import { ApiError } from "@/api/client.ts";
 import { cn } from "@/lib/utils.ts";
@@ -263,23 +259,16 @@ export default function ProjectDetailPage() {
     refetch: refetchWorkOrders,
   } = useProjectWorkOrders(projectId);
   const { data: jobParts } = useProjectJobParts(projectId);
-  const { data: qcInspections } = useProjectQcInspections(projectId);
-  const { data: techReports } = useProjectTechnicianReports(projectId);
-  const deletePart = useDeleteJobPart(projectId ?? "");
   const deleteProject = useDeleteVesselProject(vesselId ?? "");
 
-  const [activeTab, setActiveTab] = useState<"orders" | "parts" | "qc">("orders");
   const [woSearch, setWoSearch] = useState("");
   const [woPage, setWoPage] = useState(1);
-  const [partsSearch, setPartsSearch] = useState("");
-  const [partsPage, setPartsPage] = useState(1);
 
   const [editProjectOpen, setEditProjectOpen] = useState(false);
   const [workOrderDrawer, setWorkOrderDrawer] = useState<{ open: boolean; workOrder: ProjectWorkOrder | null }>({
     open: false,
     workOrder: null,
   });
-  const [partDrawerOpen, setPartDrawerOpen] = useState(false);
 
   const client = useMemo(() => clients?.find((c) => c.id === project?.clientId), [clients, project]);
 
@@ -334,25 +323,6 @@ export default function ProjectDetailPage() {
     return filteredWorkOrders.slice(start, start + PAGE_SIZE);
   }, [filteredWorkOrders, woPage]);
 
-  // Job parts filtering
-  const filteredParts = useMemo(() => {
-    if (!jobParts) return [];
-    const q = partsSearch.trim().toLowerCase();
-    if (!q) return jobParts;
-    return jobParts.filter(
-      (p) =>
-        p.partName.toLowerCase().includes(q) ||
-        (p.partNo && p.partNo.toLowerCase().includes(q)) ||
-        p.source.toLowerCase().includes(q),
-    );
-  }, [jobParts, partsSearch]);
-
-  const partsTotalPages = Math.ceil(filteredParts.length / PAGE_SIZE) || 1;
-  const paginatedParts = useMemo(() => {
-    const start = (partsPage - 1) * PAGE_SIZE;
-    return filteredParts.slice(start, start + PAGE_SIZE);
-  }, [filteredParts, partsPage]);
-
   const handleDeleteProject = async () => {
     if (!project) return;
     try {
@@ -361,15 +331,6 @@ export default function ProjectDetailPage() {
       navigate(`/vessels/${vesselId}`);
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Failed to delete project");
-    }
-  };
-
-  const handleDeletePart = async (partId: string) => {
-    try {
-      await deletePart.mutateAsync(partId);
-      toast.success(lang === "th" ? "ลบรายการอะไหล่เรียบร้อย" : "Deleted part");
-    } catch {
-      toast.error(lang === "th" ? "ไม่สามารถลบอะไหล่ได้" : "Failed to delete part");
     }
   };
 
@@ -529,61 +490,9 @@ export default function ProjectDetailPage() {
           </div>
         </div>
 
-        {/* Tab Switcher Navigation */}
-        <div className="mb-5 flex border-b border-line">
-          <button
-            onClick={() => setActiveTab("orders")}
-            className={cn(
-              "flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 transition -mb-px",
-              activeTab === "orders"
-                ? "border-accent text-accent"
-                : "border-transparent text-ink-muted hover:text-ink",
-            )}
-          >
-            <ClipboardList className="h-4 w-4" />
-            <span>{t.projectDetail.tabs.orders}</span>
-            <span className="rounded-full bg-chrome px-2 py-0.5 text-[11px] font-mono text-ink-muted">
-              {workOrders?.length ?? 0}
-            </span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab("parts")}
-            className={cn(
-              "flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 transition -mb-px",
-              activeTab === "parts"
-                ? "border-accent text-accent"
-                : "border-transparent text-ink-muted hover:text-ink",
-            )}
-          >
-            <Package className="h-4 w-4" />
-            <span>{t.projectDetail.tabs.parts}</span>
-            <span className="rounded-full bg-chrome px-2 py-0.5 text-[11px] font-mono text-ink-muted">
-              {jobParts?.length ?? 0}
-            </span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab("qc")}
-            className={cn(
-              "flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 transition -mb-px",
-              activeTab === "qc"
-                ? "border-accent text-accent"
-                : "border-transparent text-ink-muted hover:text-ink",
-            )}
-          >
-            <ShieldCheck className="h-4 w-4" />
-            <span>{t.projectDetail.tabs.qc}</span>
-            <span className="rounded-full bg-chrome px-2 py-0.5 text-[11px] font-mono text-ink-muted">
-              {(qcInspections?.length ?? 0) + (techReports?.length ?? 0)}
-            </span>
-          </button>
-        </div>
-
-        {/* TAB 1: WORK ORDERS */}
-        {activeTab === "orders" && (
-          <div>
-            <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        {/* WORK ORDERS LIST (Direct, clean international UX) */}
+        <div>
+          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <h2 className="font-label text-[13px] font-medium uppercase tracking-[0.12em] text-ink">
                   {t.projectDetail.orders.title} ({filteredWorkOrders.length})
@@ -691,282 +600,7 @@ export default function ProjectDetailPage() {
               </div>
             )}
           </div>
-        )}
-
-        {/* TAB 2: JOB PARTS & MATERIALS */}
-        {activeTab === "parts" && (
-          <div>
-            <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <h2 className="font-label text-[13px] font-medium uppercase tracking-[0.12em] text-ink">
-                  {t.projectDetail.parts.title} ({filteredParts.length})
-                </h2>
-              </div>
-              <div className="flex items-center gap-3">
-                <div className="relative w-64">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-faint" />
-                  <Input
-                    className="h-8 pl-8 pr-7 text-xs"
-                    placeholder={t.projectDetail.parts.searchParts}
-                    value={partsSearch}
-                    onChange={(e) => {
-                      setPartsSearch(e.target.value);
-                      setPartsPage(1);
-                    }}
-                  />
-                  {partsSearch && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPartsSearch("");
-                        setPartsPage(1);
-                      }}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 text-ink-faint hover:text-ink"
-                    >
-                      <X className="h-3 w-3" />
-                    </button>
-                  )}
-                </div>
-                <Button size="sm" variant="primary" onClick={() => setPartDrawerOpen(true)}>
-                  <Plus className="h-4 w-4" />
-                  {t.projectDetail.parts.newPart}
-                </Button>
-              </div>
-            </div>
-
-            {filteredParts.length === 0 ? (
-              <Panel>
-                <EmptyState
-                  icon={Package}
-                  title={t.projectDetail.parts.noParts}
-                  description={t.projectDetail.parts.noPartsDesc}
-                  action={
-                    <Button size="sm" variant="primary" onClick={() => setPartDrawerOpen(true)}>
-                      <Plus className="h-4 w-4" />
-                      {t.projectDetail.parts.newPart}
-                    </Button>
-                  }
-                />
-              </Panel>
-            ) : (
-              <div className="overflow-hidden rounded-(--radius-lg) border border-line bg-surface shadow-sm">
-                <Table>
-                  <TableHeader>
-                    <TableRow className="hover:bg-transparent">
-                      <TableHead className="pl-5 w-[32%]">{t.projectDetail.parts.partNameNo}</TableHead>
-                      <TableHead className="w-[12%]">{t.projectDetail.parts.status}</TableHead>
-                      <TableHead className="w-[15%]">{t.projectDetail.parts.qty}</TableHead>
-                      <TableHead className="w-[14%] text-right">{t.projectDetail.parts.unitCost}</TableHead>
-                      <TableHead className="w-[17%] text-right">{t.projectDetail.parts.totalValue}</TableHead>
-                      <TableHead className="w-[10%] pr-4 text-right">
-                        <span className="sr-only">{t.common.actions}</span>
-                      </TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {paginatedParts.map((part) => (
-                      <TableRow key={part.id} className="group">
-                        <TableCell className="pl-5">
-                          <div className="py-1">
-                            <span className="font-semibold text-ink text-[14px] block">
-                              {part.partName}
-                            </span>
-                            <div className="flex items-center gap-2 mt-0.5 text-[11px] text-ink-muted">
-                              {part.partNo && <span className="font-mono text-ink-faint">{part.partNo}</span>}
-                              <span>· {part.source}</span>
-                            </div>
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          <span
-                            className={cn(
-                              "inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium border",
-                              JOB_PART_STATUS_LABELS[part.status]?.color ?? "bg-slate-100 text-slate-800",
-                            )}
-                          >
-                            {lang === "th" ? (JOB_PART_STATUS_LABELS[part.status]?.th ?? part.status) : part.status}
-                          </span>
-                        </TableCell>
-                        <TableCell className="font-mono text-[13px] text-ink">
-                          <span>
-                            {part.quantityRequested} /{" "}
-                            <span className="font-bold text-accent">{part.quantityUsed}</span> {part.unit}
-                          </span>
-                        </TableCell>
-                        <TableCell className="font-mono text-[13px] text-right text-ink">
-                          {currencySymbol}{part.unitCost.toLocaleString()}
-                        </TableCell>
-                        <TableCell className="font-mono text-[13px] text-right">
-                          <div className="font-bold text-ink">{currencySymbol}{part.totalCost.toLocaleString()}</div>
-                          {part.totalCustomerPrice > 0 && (
-                            <div className="text-[11px] text-emerald-600 dark:text-emerald-400">
-                              ({lang === "th" ? "ขาย" : "Sell"} {currencySymbol}{part.totalCustomerPrice.toLocaleString()})
-                            </div>
-                          )}
-                        </TableCell>
-                        <TableCell className="pr-4 text-right">
-                          <ConfirmPopover
-                            trigger={
-                              <button
-                                className="rounded-(--radius-sm) p-1.5 text-ink-faint transition hover:bg-danger-tint hover:text-danger active:scale-90"
-                                aria-label={t.common.delete}
-                                title={t.common.delete}
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </button>
-                            }
-                            title={`${t.common.delete} ${part.partName}?`}
-                            loading={deletePart.isPending}
-                            onConfirm={() => handleDeletePart(part.id)}
-                          />
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-                <Pagination
-                  currentPage={partsPage}
-                  totalPages={partsTotalPages}
-                  totalItems={filteredParts.length}
-                  pageSize={PAGE_SIZE}
-                  onPageChange={setPartsPage}
-                />
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* TAB 3: TECHNICIAN REPORTS & QC INSPECTIONS */}
-        {activeTab === "qc" && (
-          <div className="space-y-6">
-            {/* QC Inspections Section */}
-            <div>
-              <div className="mb-3 flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <ShieldCheck className="h-5 w-5 text-accent" />
-                  <h3 className="font-semibold text-ink text-[15px]">
-                    {t.projectDetail.qc.qcTitle}
-                  </h3>
-                </div>
-                <span className="text-xs font-mono text-ink-muted">
-                  {t.projectDetail.qc.tested} {qcInspections?.filter((q) => q.status === "passed").length ?? 0} /{" "}
-                  {qcInspections?.length ?? 0} {t.common.items}
-                </span>
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-1">
-                {(qcInspections ?? []).map((qc) => (
-                  <div
-                    key={qc.id}
-                    className="rounded-(--radius-lg) border border-line bg-surface p-4 shadow-xs"
-                  >
-                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                      <div className="flex items-center gap-2.5">
-                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-accent-tint text-accent">
-                          <CheckCircle2 className="h-4 w-4" />
-                        </span>
-                        <div>
-                          <div className="font-semibold text-ink text-[14px]">{qc.title}</div>
-                          <div className="flex items-center gap-2 text-[11px] text-ink-muted mt-0.5">
-                            <span className="font-mono text-ink-faint">#{qc.inspectionNumber}</span>
-                            <span>· {QC_TYPE_LABELS[qc.type] ?? qc.type}</span>
-                            <span>· {t.projectDetail.qc.inspector}: {qc.inspectorName}</span>
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-3">
-                        {qc.overallScore !== null && (
-                          <div className="text-right">
-                            <div className="text-[10px] text-ink-faint font-medium">{t.projectDetail.qc.score}</div>
-                            <div className="text-[15px] font-bold font-mono text-accent">
-                              {qc.overallScore}%
-                            </div>
-                          </div>
-                        )}
-                        <span
-                          className={cn(
-                            "inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-medium border",
-                            QC_STATUS_LABELS[qc.status]?.color ?? "bg-slate-100 text-slate-700",
-                          )}
-                        >
-                          {lang === "th" ? (QC_STATUS_LABELS[qc.status]?.th ?? qc.status) : qc.status}
-                        </span>
-                      </div>
-                    </div>
-
-                    {(qc.findings || qc.correctiveActions) && (
-                      <div className="mt-3 pt-3 border-t border-line/60 grid sm:grid-cols-2 gap-3 text-[12px]">
-                        {qc.findings && (
-                          <div className="rounded bg-chrome/60 p-2.5">
-                            <div className="font-semibold text-ink mb-0.5">{t.projectDetail.qc.findings}:</div>
-                            <div className="text-ink-muted">{qc.findings}</div>
-                          </div>
-                        )}
-                        {qc.correctiveActions && (
-                          <div className="rounded bg-chrome/60 p-2.5">
-                            <div className="font-semibold text-ink mb-0.5">{t.projectDetail.qc.corrective}:</div>
-                            <div className="text-ink-muted">{qc.correctiveActions}</div>
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Technician Reports Section */}
-            <div className="pt-2">
-              <div className="mb-3 flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Wrench className="h-5 w-5 text-accent" />
-                  <h3 className="font-semibold text-ink text-[15px]">
-                    {t.projectDetail.qc.techReportTitle}
-                  </h3>
-                </div>
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-2">
-                {(techReports ?? []).map((tr) => (
-                  <div
-                    key={tr.id}
-                    className="rounded-(--radius-lg) border border-line bg-surface p-4 shadow-xs flex flex-col justify-between"
-                  >
-                    <div>
-                      <div className="flex items-center justify-between gap-2 mb-1.5">
-                        <span className="font-mono text-[11px] font-semibold text-accent">
-                          #{tr.reportNumber}
-                        </span>
-                        <span className="text-[11px] text-ink-muted flex items-center gap-1">
-                          <Calendar className="h-3 w-3 text-ink-faint" />
-                          {tr.date}
-                        </span>
-                      </div>
-                      <div className="font-semibold text-ink text-[13px]">{tr.technicianName}</div>
-                      <p className="mt-2 text-[12px] text-ink-muted line-clamp-3">
-                        {tr.workDescription}
-                      </p>
-                    </div>
-
-                    <div className="mt-3 pt-2.5 border-t border-line/60 flex items-center justify-between text-[11px]">
-                      <div className="flex items-center gap-1.5 text-ink-muted font-mono">
-                        <Clock className="h-3.5 w-3.5 text-ink-faint" />
-                        <span>
-                          {tr.hoursWorked} {t.common.hours} {tr.overtimeHours > 0 ? `(${t.projectDetail.qc.overtime} ${tr.overtimeHours} ${t.common.hours})` : ""}
-                        </span>
-                      </div>
-                      <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
-                        {t.projectDetail.qc.approved}
-                      </span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
+        </div>
 
       <ProjectDrawer open={editProjectOpen} onOpenChange={setEditProjectOpen} vesselId={vesselId!} project={project} />
       <WorkOrderDrawer
@@ -975,7 +609,6 @@ export default function ProjectDetailPage() {
         projectId={projectId!}
         workOrder={workOrderDrawer.workOrder}
       />
-      <JobPartDrawer open={partDrawerOpen} onOpenChange={setPartDrawerOpen} projectId={projectId!} />
     </div>
   );
 }

@@ -221,20 +221,16 @@ export default function TechniciansPage() {
                 className="flex flex-col justify-between rounded-(--radius-lg) border border-line bg-surface p-5 shadow-2xs transition hover:border-accent/40 hover:shadow-xs"
               >
                 <div>
-                  {/* Top Bar: Avatar, Name, Employee Code, Status */}
+                  {/* Top Bar: Official ID Badge, Name, Status (No photo avatar) */}
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-center gap-3">
-                      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-accent-tint text-accent font-mono text-[16px] font-bold">
-                        {tech.name.charAt(0).toUpperCase()}
+                      <div className="flex h-11 px-3 shrink-0 items-center justify-center rounded-lg border border-line bg-chrome text-ink font-mono text-[12px] font-bold shadow-2xs">
+                        <Wrench className="h-3.5 w-3.5 mr-1.5 text-accent" />
+                        <span>{profile?.employeeCode ? `#${profile.employeeCode}` : `TECH-${tech.id.slice(0, 4).toUpperCase()}`}</span>
                       </div>
                       <div>
                         <div className="flex items-center gap-2">
-                          <h3 className="font-display text-[17px] font-bold text-ink">{tech.name}</h3>
-                          {profile?.employeeCode && (
-                            <span className="font-mono text-[11px] text-ink-faint">
-                              #{profile.employeeCode}
-                            </span>
-                          )}
+                          <h3 className="font-display text-[16px] font-bold text-ink">{tech.name}</h3>
                         </div>
                         <p className="text-[12px] font-medium text-accent">
                           {profile?.roleTitle[lang] ?? (lang === "th" ? "ช่างเทคนิคซ่อมเรือ" : "Marine Technician")}

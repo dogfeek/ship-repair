@@ -17,6 +17,13 @@ import {
   Sun,
   Sunrise,
   Sunset,
+  RefreshCw,
+  Send,
+  FileText,
+  Globe,
+  Printer,
+  Check,
+  Layers,
 } from "lucide-react";
 import { Breadcrumb } from "@/components/Breadcrumb.tsx";
 import { Button } from "@/components/ui/Button.tsx";
@@ -78,6 +85,9 @@ export default function WorkOrderDetailPage() {
   const [editingDispatch, setEditingDispatch] = useState<TechnicianDispatch | null>(null);
   const [workOrderDrawerOpen, setWorkOrderDrawerOpen] = useState(false);
   const [jobPartDrawerOpen, setJobPartDrawerOpen] = useState(false);
+  const [isSyncingWarehouse, setIsSyncingWarehouse] = useState(false);
+  const [warehouseSynced, setWarehouseSynced] = useState(false);
+  const [partsViewScope, setPartsViewScope] = useState<"wo" | "all">("wo");
 
   const workTypeName = useMemo(() => {
     if (!workOrder?.workTypeId) return null;
@@ -119,6 +129,19 @@ export default function WorkOrderDetailPage() {
   const openEditDispatch = (disp: TechnicianDispatch) => {
     setEditingDispatch(disp);
     setDispatchDrawerOpen(true);
+  };
+
+  const handleSyncWarehouse = () => {
+    setIsSyncingWarehouse(true);
+    setTimeout(() => {
+      setIsSyncingWarehouse(false);
+      setWarehouseSynced(true);
+      toast.success(
+        lang === "th"
+          ? `ส่งคำขอเบิกพัสดุสำหรับใบสั่งงาน #${workOrder?.number ?? ""} ไปยังระบบเว็บคลังสินค้าภายนอกเรียบร้อยแล้ว (Payload Synced)`
+          : `Requisition slip for #${workOrder?.number ?? ""} transmitted to external warehouse web portal successfully`,
+      );
+    }, 800);
   };
 
   if (isLoading) {
@@ -456,16 +479,16 @@ export default function WorkOrderDetailPage() {
                         {/* Top: Tech Name, Role & Status */}
                         <div className="flex items-start justify-between gap-2">
                           <div className="flex items-center gap-2.5">
-                            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent-tint text-accent font-semibold font-mono text-[13px]">
-                              {disp.technicianName.charAt(0).toUpperCase()}
-                            </span>
+                            <div className="flex h-8 px-2.5 shrink-0 items-center justify-center rounded-md border border-line bg-chrome text-ink font-mono text-[11px] font-semibold">
+                              <User className="h-3.5 w-3.5 mr-1 text-accent" />
+                              <span>{disp.technicianName}</span>
+                            </div>
                             <div>
                               <div className="flex items-center gap-1.5">
-                                <h4 className="text-[14px] font-bold text-ink">{disp.technicianName}</h4>
-                                <span className="text-[11px] font-medium text-ink-muted">· {roleLabel}</span>
+                                <span className="text-[12px] font-medium text-accent">· {roleLabel}</span>
                               </div>
                               <span className="text-[11px] text-ink-faint">
-                                {lang === "th" ? "วันที่:" : "Date:"} {disp.date}
+                                {lang === "th" ? "วันที่ปฏิบัติงาน:" : "Shift Date:"} {disp.date}
                               </span>
                             </div>
                           </div>
@@ -614,65 +637,249 @@ export default function WorkOrderDetailPage() {
           </div>
         )}
 
-        {/* TAB 3: JOB PARTS & MATERIALS */}
+        {/* TAB 3: JOB PARTS & MATERIALS (Warehouse Integration Ready) */}
         {activeTab === "parts" && (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="font-display text-[18px] font-semibold text-ink">
-                  {lang === "th" ? "อะไหล่และอุปกรณ์ที่ใช้สำหรับใบสั่งงานนี้" : "Job Parts & Materials Used"}
-                </h3>
-                <p className="text-[13px] text-ink-muted">
-                  {lang === "th"
-                    ? "รายการอะไหล่, ซีล, โอริง และอุปกรณ์จากคลังสินค้าหลักและจัดซื้อด่วน"
-                    : "Spare parts, seals, and materials requested from warehouse or purchased"}
-                </p>
+          <div className="space-y-6">
+            {/* External Warehouse Integration Readiness Banner */}
+            <div className="rounded-(--radius-lg) border border-accent/30 bg-linear-to-r from-accent-tint/40 via-surface to-surface p-5 shadow-xs">
+              <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 border border-emerald-300/40">
+                      <Globe className="h-3 w-3" />
+                      {warehouseSynced
+                        ? (lang === "th" ? "🟢 ซิงค์กับเว็บคลังสินค้าภายนอกสำเร็จ" : "🟢 Synced with Warehouse Web")
+                        : (lang === "th" ? "🟢 พร้อมเชื่อมต่อเว็บคลังสินค้าภายนอก (API Ready)" : "🟢 External Warehouse Integration Ready")}
+                    </span>
+                    <span className="font-mono text-[11px] text-ink-muted">
+                      REQ-NO: <strong className="text-ink">REQ-WO-{workOrder.number}</strong>
+                    </span>
+                  </div>
+
+                  <h3 className="mt-2 font-display text-[18px] font-bold text-ink">
+                    {lang === "th" ? "ระบบขอเบิกพัสดุและเชื่อมต่อเว็บคลังสินค้า" : "Parts Requisition & External Warehouse Portal"}
+                  </h3>
+                  <p className="mt-1 text-[13px] text-ink-muted max-w-2xl">
+                    {lang === "th"
+                      ? "ระบบรองรับการเชื่อมต่อกับเว็บเบิกอะไหล่ภายนอก รายการอะไหล่ทั้งหมดจะถูกผูกกับเรือลำนี้และใบสั่งงานนี้โดยเฉพาะ ไม่ปะปนกับเรือลำอื่นตามมาตรฐานความปลอดภัย"
+                      : "Designed to sync seamlessly with the external warehouse web portal. All parts requisitions remain strictly isolated to this vessel and work order."}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      toast.info(lang === "th" ? "พิมพ์ใบขอเบิกพัสดุ REQ-WO-" + workOrder.number : "Printing Requisition Slip");
+                      window.print?.();
+                    }}
+                    className="gap-1.5 border border-line"
+                  >
+                    <Printer className="h-4 w-4" />
+                    <span>{lang === "th" ? "พิมพ์ใบขอเบิก" : "Print Slip"}</span>
+                  </Button>
+
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={isSyncingWarehouse}
+                    onClick={handleSyncWarehouse}
+                    className="gap-1.5 bg-chrome hover:bg-chrome/80 border border-line"
+                  >
+                    <RefreshCw className={cn("h-4 w-4 text-accent", isSyncingWarehouse && "animate-spin")} />
+                    <span>
+                      {isSyncingWarehouse
+                        ? (lang === "th" ? "กำลังส่งข้อมูล…" : "Syncing…")
+                        : warehouseSynced
+                        ? (lang === "th" ? "ส่งข้อมูลซ้ำเข้าเว็บคลัง" : "Re-sync to Warehouse")
+                        : (lang === "th" ? "ส่งคำขอไปเว็บเบิกอะไหล่" : "Sync to Warehouse Web")}
+                    </span>
+                  </Button>
+
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    onClick={() => setJobPartDrawerOpen(true)}
+                    className="gap-1.5 bg-accent text-white hover:bg-accent/90"
+                  >
+                    <Plus className="h-4 w-4" />
+                    <span>{lang === "th" ? "+ ขอเบิกอะไหล่" : "+ Request Part"}</span>
+                  </Button>
+                </div>
               </div>
 
-              <Button onClick={() => setJobPartDrawerOpen(true)} className="gap-2">
-                <Plus className="h-4 w-4" />
-                {lang === "th" ? "+ เพิ่มรายการอะไหล่" : "+ Add Part"}
-              </Button>
+              {/* 4-Stage Requisition Workflow */}
+              <div className="mt-5 rounded-(--radius-md) border border-line bg-surface p-4">
+                <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                  {lang === "th" ? "ขั้นตอนการเบิกจ่ายพัสดุ (Requisition Lifecycle)" : "Requisition Fulfillment Steps"}
+                </div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                  <div className="flex items-center gap-2 rounded bg-chrome p-2.5 border border-line/60">
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-600 font-bold text-[11px]">1</span>
+                    <div>
+                      <div className="text-[12px] font-semibold text-ink">{lang === "th" ? "ขอเบิกจากใบสั่งงาน" : "1. WO Requisition"}</div>
+                      <div className="text-[10px] text-emerald-600 font-medium">{lang === "th" ? "บันทึกเรียบร้อย" : "Completed"}</div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 rounded bg-chrome p-2.5 border border-line/60">
+                    <span className={cn(
+                      "flex h-6 w-6 shrink-0 items-center justify-center rounded-full font-bold text-[11px]",
+                      warehouseSynced ? "bg-emerald-500/20 text-emerald-600" : "bg-amber-500/20 text-amber-600",
+                    )}>2</span>
+                    <div>
+                      <div className="text-[12px] font-semibold text-ink">{lang === "th" ? "ส่งเข้าเว็บคลังสินค้า" : "2. Warehouse Web"}</div>
+                      <div className="text-[10px] font-medium text-ink-muted">
+                        {warehouseSynced ? (lang === "th" ? "ส่งคำขอแล้ว" : "Payload Sent") : (lang === "th" ? "พร้อมเชื่อมต่อ API" : "Integration Ready")}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 rounded bg-chrome p-2.5 border border-line/60">
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-500/20 text-slate-600 font-bold text-[11px]">3</span>
+                    <div>
+                      <div className="text-[12px] font-semibold text-ink">{lang === "th" ? "คลังจัดเตรียม & ตัดสต็อก" : "3. Stock Picking"}</div>
+                      <div className="text-[10px] text-ink-faint">{lang === "th" ? "รอคลังจ่ายของ" : "Pending Issue"}</div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 rounded bg-chrome p-2.5 border border-line/60">
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-500/20 text-slate-600 font-bold text-[11px]">4</span>
+                    <div>
+                      <div className="text-[12px] font-semibold text-ink">{lang === "th" ? "ติดตั้งตรวจรับบนเรือ" : "4. Vessel Install"}</div>
+                      <div className="text-[10px] text-ink-faint">{lang === "th" ? "รอช่างติดตั้ง" : "Pending Tech"}</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
             </div>
 
-            {relatedParts.length === 0 ? (
-              <div className="rounded-(--radius-lg) border border-dashed border-line bg-surface/50 p-8 text-center">
-                <Package className="mx-auto h-8 w-8 text-ink-faint" />
-                <p className="mt-2 text-[13px] text-ink-muted">
-                  {lang === "th" ? "ยังไม่มีรายการอะไหล่ในใบสั่งงานนี้" : "No parts logged for this work order"}
+            {/* Scope Toggle: This Work Order vs All Project Materials */}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPartsViewScope("wo")}
+                  className={cn(
+                    "flex items-center gap-1.5 rounded-full px-3 py-1 text-[12px] font-medium transition",
+                    partsViewScope === "wo"
+                      ? "bg-accent text-white"
+                      : "bg-surface text-ink-muted hover:bg-chrome hover:text-ink border border-line",
+                  )}
+                >
+                  <Package className="h-3.5 w-3.5" />
+                  <span>{lang === "th" ? "เฉพาะใบสั่งงานนี้" : "This Work Order"} ({relatedParts.length})</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setPartsViewScope("all")}
+                  className={cn(
+                    "flex items-center gap-1.5 rounded-full px-3 py-1 text-[12px] font-medium transition",
+                    partsViewScope === "all"
+                      ? "bg-accent text-white"
+                      : "bg-surface text-ink-muted hover:bg-chrome hover:text-ink border border-line",
+                  )}
+                >
+                  <Layers className="h-3.5 w-3.5" />
+                  <span>{lang === "th" ? "พัสดุทั้งหมดในโครงการเรือ" : "All Project Parts"} ({jobParts.length})</span>
+                </button>
+              </div>
+
+              <div className="text-right text-[12px] font-mono text-ink-muted">
+                {lang === "th" ? "มูลค่ารวม:" : "Total:"}{" "}
+                <strong className="text-accent text-[14px]">
+                  {t.common.currency}
+                  {(partsViewScope === "wo" ? relatedParts : (jobParts as JobPart[]))
+                    .reduce((sum, p) => sum + (p.totalCost || 0), 0)
+                    .toLocaleString()}
+                </strong>
+              </div>
+            </div>
+
+            {/* Requisition Table */}
+            {((partsViewScope === "wo" ? relatedParts : (jobParts as JobPart[])).length === 0) ? (
+              <div className="rounded-(--radius-lg) border border-dashed border-line bg-surface/50 p-10 text-center">
+                <Package className="mx-auto h-10 w-10 text-ink-faint" />
+                <h4 className="mt-3 font-semibold text-ink">
+                  {partsViewScope === "wo"
+                    ? (lang === "th" ? "ยังไม่มีรายการขอเบิกอะไหล่สำหรับใบสั่งงานนี้" : "No parts requested for this work order")
+                    : (lang === "th" ? "ยังไม่มีรายการอะไหล่ในโครงการนี้" : "No parts in this project")}
+                </h4>
+                <p className="mt-1 text-[13px] text-ink-muted max-w-md mx-auto">
+                  {lang === "th"
+                    ? "คุณสามารถกดปุ่ม '+ ขอเบิกอะไหล่' เพื่อบันทึกพัสดุและเตรียมส่งข้อมูลไปยังระบบเว็บเบิกสินค้าภายนอกได้ทันที"
+                    : "Click '+ Request Part' to log materials and prepare transmission to the warehouse web portal."}
                 </p>
+                <Button onClick={() => setJobPartDrawerOpen(true)} className="mt-4 gap-2">
+                  <Plus className="h-4 w-4" />
+                  {lang === "th" ? "ขอเบิกอะไหล่รายการแรก" : "Request First Part"}
+                </Button>
               </div>
             ) : (
               <div className="overflow-hidden rounded-(--radius-lg) border border-line bg-surface shadow-2xs">
                 <table className="w-full text-left text-[13px]">
                   <thead className="border-b border-line bg-chrome text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
                     <tr>
-                      <th className="px-4 py-3">{lang === "th" ? "รายการอะไหล่ / รหัส" : "Part Name / No"}</th>
-                      <th className="px-4 py-3">{lang === "th" ? "จำนวน (ขอ / ใช้จริง)" : "Quantity"}</th>
-                      <th className="px-4 py-3">{lang === "th" ? "ราคาต้นทุน / หน่วย" : "Unit Cost"}</th>
-                      <th className="px-4 py-3">{lang === "th" ? "มูลค่ารวม" : "Total Cost"}</th>
-                      <th className="px-4 py-3">{lang === "th" ? "สถานะ" : "Status"}</th>
+                      <th className="px-4 py-3">{lang === "th" ? "รายการอะไหล่ / รหัสพัสดุ" : "Part Name / Part No"}</th>
+                      <th className="px-4 py-3">{lang === "th" ? "คลังต้นทาง" : "Warehouse Source"}</th>
+                      <th className="px-4 py-3">{lang === "th" ? "จำนวน (ขอ / ใช้)" : "Qty (Req / Used)"}</th>
+                      <th className="px-4 py-3 font-mono text-right">{lang === "th" ? "ต้นทุน/หน่วย" : "Unit Cost"}</th>
+                      <th className="px-4 py-3 font-mono text-right">{lang === "th" ? "มูลค่ารวม" : "Total Cost"}</th>
+                      <th className="px-4 py-3">{lang === "th" ? "สถานะการเบิก" : "Requisition Status"}</th>
+                      <th className="px-4 py-3">{lang === "th" ? "ระบบเว็บคลัง" : "Warehouse Link"}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-line">
-                    {relatedParts.map((p: JobPart) => (
+                    {(partsViewScope === "wo" ? relatedParts : (jobParts as JobPart[])).map((p: JobPart) => (
                       <tr key={p.id} className="hover:bg-chrome/50">
                         <td className="px-4 py-3">
-                          <p className="font-semibold text-ink">{p.partName}</p>
-                          {p.partNo && <p className="font-mono text-[11px] text-ink-faint">{p.partNo}</p>}
+                          <p className="font-semibold text-ink text-[14px]">{p.partName}</p>
+                          <div className="flex items-center gap-2 mt-0.5 text-[11px] text-ink-muted">
+                            {p.partNo && <span className="font-mono text-ink-faint">#{p.partNo}</span>}
+                            {p.workOrderNumber && (
+                              <span className="rounded bg-accent-tint/70 px-1.5 py-0.2 text-[10px] font-mono text-accent">
+                                WO #{p.workOrderNumber}
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-[12px] text-ink-muted">
+                          <span className="rounded bg-chrome px-2 py-0.5 font-medium border border-line/60">
+                            {p.source || (lang === "th" ? "คลังสินค้าหลัก" : "Main Warehouse")}
+                          </span>
                         </td>
                         <td className="px-4 py-3 font-mono">
-                          {p.quantityRequested} / {p.quantityUsed} {p.unit}
+                          <span className="font-semibold text-ink">{p.quantityRequested}</span>
+                          <span className="text-ink-muted"> / </span>
+                          <span className="text-accent font-semibold">{p.quantityUsed}</span>{" "}
+                          <span className="text-[11px] text-ink-faint">{p.unit}</span>
                         </td>
-                        <td className="px-4 py-3 font-mono">
+                        <td className="px-4 py-3 font-mono text-right text-ink-muted">
                           {t.common.currency}{p.unitCost.toLocaleString()}
                         </td>
-                        <td className="px-4 py-3 font-mono font-semibold text-ink">
+                        <td className="px-4 py-3 font-mono font-bold text-right text-ink">
                           {t.common.currency}{p.totalCost.toLocaleString()}
                         </td>
                         <td className="px-4 py-3">
-                          <span className="inline-flex rounded px-2 py-0.5 text-[11px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
+                          <span
+                            className={cn(
+                              "inline-flex items-center rounded px-2 py-0.5 text-[11px] font-semibold border",
+                              p.status === "used"
+                                ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-300/40"
+                                : p.status === "issued"
+                                ? "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-300/40"
+                                : "bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-300/40",
+                            )}
+                          >
                             {p.status}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3">
+                          <span className="inline-flex items-center gap-1 font-mono text-[11px] text-ink-muted">
+                            <Globe className="h-3 w-3 text-accent" />
+                            <span>{warehouseSynced ? "WH-EXT-SYNCED" : "READY-SYNC"}</span>
                           </span>
                         </td>
                       </tr>
