@@ -55,9 +55,8 @@ CREATE TABLE IF NOT EXISTS operations.technician_dispatches (
   created_at timestamp with time zone DEFAULT now() NOT NULL,
   updated_at timestamp with time zone DEFAULT now() NOT NULL,
 
+  -- Normal default hours are 08:00 - 17:00, but flexible custom/overtime hours are allowed
   CONSTRAINT chk_dispatch_time_range CHECK (
-    start_time >= '08:00:00' AND
-    end_time <= '17:00:00' AND
     end_time > start_time
   ),
   CONSTRAINT chk_dispatch_status_valid CHECK (

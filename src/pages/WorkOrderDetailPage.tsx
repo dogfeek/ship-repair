@@ -17,6 +17,7 @@ import {
   Sun,
   Sunrise,
   Sunset,
+  Moon,
   RefreshCw,
   Send,
   FileText,
@@ -402,14 +403,14 @@ export default function WorkOrderDetailPage() {
                     <Sun className="h-5 w-5 text-amber-500" />
                     <span>
                       {lang === "th"
-                        ? "ตารางเวลาการกระจายงานช่างซ่อมบำรุง (รอบปฏิบัติงาน 08:00 - 17:00 น.)"
-                        : "Technician Working Schedule (Operating Hours: 08:00 - 17:00)"}
+                        ? "ตารางเวลาการกระจายงานช่างซ่อมบำรุง (เวลาปกติ 08:00 - 17:00 น. & กะล่วงเวลา/นอกเวลา)"
+                        : "Technician Working Schedule (Standard 08:00 - 17:00 & Overtime)"}
                     </span>
                   </h3>
                   <p className="mt-1 text-[13px] text-ink-muted">
                     {lang === "th"
-                      ? "กำหนดช่างผู้รับผิดชอบ, วันที่ และช่วงเวลาปฏิบัติงาน (เช้า 08:00-12:00 / บ่าย 13:00-17:00 หรือเต็มวัน)"
-                      : "Assign technicians, working dates, and time slots (Morning 08:00-12:00 / Afternoon 13:00-17:00 or Full Day)"}
+                      ? "กำหนดช่างผู้รับผิดชอบ, วันที่ และช่วงเวลา (รอบปกติ 08:00-17:00 น. หรือเลือกเวลานอกกะ / โอทีได้ตามจริง)"
+                      : "Assign technicians, working dates, and hours (Standard 08:00-17:00 or flexible overtime/custom shifts)"}
                   </p>
                 </div>
 
@@ -532,6 +533,11 @@ export default function WorkOrderDetailPage() {
                           {disp.slotType === "full_day" && (
                             <span className="inline-flex items-center gap-1 rounded bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">
                               <Sun className="h-3 w-3" /> {lang === "th" ? "เต็มวัน" : "Full Day"}
+                            </span>
+                          )}
+                          {(disp.slotType === "custom" || disp.endTime > "17:00" || disp.startTime < "08:00") && (
+                            <span className="inline-flex items-center gap-1 rounded bg-purple-500/10 px-2 py-0.5 text-[11px] font-medium text-purple-700 dark:text-purple-300">
+                              <Moon className="h-3 w-3" /> {disp.endTime > "17:00" ? (lang === "th" ? "ล่วงเวลา (OT)" : "Overtime") : (lang === "th" ? "กะพิเศษ" : "Custom")}
                             </span>
                           )}
                         </div>

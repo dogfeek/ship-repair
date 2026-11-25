@@ -11,25 +11,12 @@ export const WORKING_HOURS = {
   AFTERNOON_END: "17:00",
 } as const;
 
+// 24-hour flexible time options supporting normal 08:00-17:00 and overtime/custom shifts
 export const TIME_SLOT_OPTIONS = [
-  "08:00",
-  "08:30",
-  "09:00",
-  "09:30",
-  "10:00",
-  "10:30",
-  "11:00",
-  "11:30",
-  "12:00",
-  "13:00",
-  "13:30",
-  "14:00",
-  "14:30",
-  "15:00",
-  "15:30",
-  "16:00",
-  "16:30",
-  "17:00",
+  "06:00", "06:30", "07:00", "07:30",
+  "08:00", "08:30", "09:00", "09:30", "10:00", "10:30", "11:00", "11:30", "12:00",
+  "12:30", "13:00", "13:30", "14:00", "14:30", "15:00", "15:30", "16:00", "16:30", "17:00",
+  "17:30", "18:00", "18:30", "19:00", "19:30", "20:00", "20:30", "21:00", "21:30", "22:00", "22:30", "23:00", "23:30", "24:00",
 ] as const;
 
 export const DISPATCH_STATUSES = ["scheduled", "in_progress", "completed", "cancelled"] as const;
@@ -108,7 +95,12 @@ function computeHours(startTime: string, endTime: string, slotType?: string): nu
   }
   const [sh, sm] = startTime.split(":").map(Number);
   const [eh, em] = endTime.split(":").map(Number);
-  const diffMinutes = eh * 60 + em - (sh * 60 + sm);
+  let diffMinutes = eh * 60 + em - (sh * 60 + sm);
+  if (diffMinutes < 0) diffMinutes += 24 * 60; // handles overnight shifts
+  // Deduct 1 hr lunch if shift spans standard lunch (12:00-13:00) and is >= 5 hrs
+  if (sh <= 12 && eh >= 13 && diffMinutes >= 300) {
+    diffMinutes -= 60;
+  }
   return Math.max(0.5, Math.round((diffMinutes / 60) * 10) / 10);
 }
 

@@ -18,7 +18,7 @@ import {
   type DispatchStatus,
 } from "@/api/technician-dispatches.ts";
 import { useUpdateProjectWorkOrder } from "@/api/project-work-orders.ts";
-import { Clock, Sun, Sunrise, Sunset, UserCheck, Wrench } from "lucide-react";
+import { Clock, Sun, Sunrise, Sunset, UserCheck, Wrench, Moon } from "lucide-react";
 import { cn } from "@/lib/utils.ts";
 
 export function DispatchTechnicianDrawer({
@@ -83,19 +83,34 @@ export function DispatchTechnicianDrawer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editTarget, open]);
 
-  const selectPresetSlot = (type: "morning" | "afternoon" | "full_day") => {
-    setSlotType(type);
+  const selectPresetSlot = (type: "morning" | "afternoon" | "full_day" | "overtime") => {
+    setSlotType(type === "overtime" ? "custom" : type);
     if (type === "morning") {
       setStartTime(WORKING_HOURS.MORNING_START); // 08:00
       setEndTime(WORKING_HOURS.MORNING_END); // 12:00
     } else if (type === "afternoon") {
       setStartTime(WORKING_HOURS.AFTERNOON_START); // 13:00
       setEndTime(WORKING_HOURS.AFTERNOON_END); // 17:00
+    } else if (type === "overtime") {
+      setStartTime("17:00");
+      setEndTime("21:00");
     } else {
       setStartTime(WORKING_HOURS.START); // 08:00
       setEndTime(WORKING_HOURS.END); // 17:00
     }
   };
+
+  const calculatedHours = useMemo(() => {
+    if (!startTime || !endTime || startTime === endTime) return 0;
+    const [sh, sm] = startTime.split(":").map(Number);
+    const [eh, em] = endTime.split(":").map(Number);
+    let diff = eh * 60 + em - (sh * 60 + sm);
+    if (diff < 0) diff += 24 * 60;
+    if (sh <= 12 && eh >= 13 && diff >= 300) {
+      diff -= 60;
+    }
+    return Math.max(0.5, Math.round((diff / 60) * 10) / 10);
+  }, [startTime, endTime]);
 
   const handleCustomTime = (start: string, end: string) => {
     setSlotType("custom");
@@ -196,17 +211,19 @@ export function DispatchTechnicianDrawer({
     >
       <form onSubmit={handleSubmit} className="flex flex-1 flex-col justify-between space-y-6">
         <div className="space-y-5">
-          {/* Working hours banner: 08:00 - 17:00 */}
+          {/* Working hours banner: 08:00 - 17:00 + Flexible custom & overtime hours */}
           <div className="flex items-center gap-2.5 rounded-(--radius-md) border border-accent/30 bg-accent-tint/60 p-3 text-accent">
             <Clock className="h-4 w-4 shrink-0" />
             <div className="text-[12px] leading-tight">
               <span className="font-semibold">
-                {lang === "th" ? "เวลาทำการมาตรฐาน: 08:00 - 17:00 น." : "Standard Working Hours: 08:00 - 17:00"}
-              </span>
-              <span className="block text-[11px] text-ink-muted">
                 {lang === "th"
-                  ? "(เช้า 08:00-12:00 / พักเที่ยง 12:00-13:00 / บ่าย 13:00-17:00)"
-                  : "(Morning 08:00-12:00 / Lunch 12:00-13:00 / Afternoon 13:00-17:00)"}
+                  ? "เวลาทำงานปกติ: 08:00 - 17:00 น. (หรือปรับเลือกเวลานอกกะ / โอทีได้ตามจริง)"
+                  : "Standard Shift: 08:00 - 17:00 (Custom & Overtime hours supported)"}
+              </span>
+              <span className="block text-[11px] text-ink-muted mt-0.5">
+                {lang === "th"
+                  ? "เลือกช่วงเวลากะงานด้านล่าง หรือพิมพ์ระบุเวลาเริ่ม-สิ้นสุดได้อย่างอิสระ"
+                  : "Select a standard preset below or enter any custom working hours"}
               </span>
             </div>
           </div>
@@ -244,91 +261,157 @@ export function DispatchTechnicianDrawer({
             />
           </Field>
 
-          {/* Quick Slot Preset Buttons (08:00 - 17:00) */}
+          {/* Quick Slot Preset Buttons (Normal 08:00-17:00 + Overtime) */}
           <div className="space-y-1.5">
             <label className="text-[12px] font-semibold text-ink">
-              {lang === "th" ? "ช่วงเวลาปฏิบัติงาน (08:00 - 17:00) *" : "Working Time Slot (08:00 - 17:00) *"}
+              {lang === "th" ? "ช่วงเวลากะงาน (เวลาปกติ & ล่วงเวลา) *" : "Working Shift Presets *"}
             </label>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               <button
                 type="button"
                 onClick={() => selectPresetSlot("morning")}
                 className={cn(
-                  "flex flex-col items-center justify-center gap-1 rounded-(--radius-md) border p-2.5 text-center transition",
+                  "flex flex-col items-center justify-center gap-1 rounded-(--radius-md) border p-2 text-center transition cursor-pointer",
                   slotType === "morning"
                     ? "border-accent bg-accent-tint text-accent font-semibold shadow-xs"
                     : "border-line bg-surface text-ink-muted hover:border-accent/40 hover:text-ink",
                 )}
               >
-                <Sunrise className="h-4 w-4" />
-                <span className="text-[12px]">{lang === "th" ? "ช่วงเช้า" : "Morning"}</span>
-                <span className="font-mono text-[11px] text-ink-faint">08:00 - 12:00</span>
-                <span className="text-[10px] text-ink-faint">(4 {t.common.hours})</span>
+                <Sunrise className="h-3.5 w-3.5 text-blue-500" />
+                <span className="text-[11px]">{lang === "th" ? "ช่วงเช้า" : "Morning"}</span>
+                <span className="font-mono text-[10px] text-ink-faint">08:00 - 12:00</span>
+                <span className="text-[9px] text-ink-faint">(4 {t.common.hours})</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => selectPresetSlot("afternoon")}
                 className={cn(
-                  "flex flex-col items-center justify-center gap-1 rounded-(--radius-md) border p-2.5 text-center transition",
+                  "flex flex-col items-center justify-center gap-1 rounded-(--radius-md) border p-2 text-center transition cursor-pointer",
                   slotType === "afternoon"
                     ? "border-accent bg-accent-tint text-accent font-semibold shadow-xs"
                     : "border-line bg-surface text-ink-muted hover:border-accent/40 hover:text-ink",
                 )}
               >
-                <Sunset className="h-4 w-4" />
-                <span className="text-[12px]">{lang === "th" ? "ช่วงบ่าย" : "Afternoon"}</span>
-                <span className="font-mono text-[11px] text-ink-faint">13:00 - 17:00</span>
-                <span className="text-[10px] text-ink-faint">(4 {t.common.hours})</span>
+                <Sunset className="h-3.5 w-3.5 text-emerald-500" />
+                <span className="text-[11px]">{lang === "th" ? "ช่วงบ่าย" : "Afternoon"}</span>
+                <span className="font-mono text-[10px] text-ink-faint">13:00 - 17:00</span>
+                <span className="text-[9px] text-ink-faint">(4 {t.common.hours})</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => selectPresetSlot("full_day")}
                 className={cn(
-                  "flex flex-col items-center justify-center gap-1 rounded-(--radius-md) border p-2.5 text-center transition",
+                  "flex flex-col items-center justify-center gap-1 rounded-(--radius-md) border p-2 text-center transition cursor-pointer",
                   slotType === "full_day"
                     ? "border-accent bg-accent-tint text-accent font-semibold shadow-xs"
                     : "border-line bg-surface text-ink-muted hover:border-accent/40 hover:text-ink",
                 )}
               >
-                <Sun className="h-4 w-4" />
-                <span className="text-[12px]">{lang === "th" ? "เต็มวัน" : "Full Day"}</span>
-                <span className="font-mono text-[11px] text-ink-faint">08:00 - 17:00</span>
-                <span className="text-[10px] text-ink-faint">(8 {t.common.hours})</span>
+                <Sun className="h-3.5 w-3.5 text-amber-500" />
+                <span className="text-[11px]">{lang === "th" ? "เต็มวันปกติ" : "Full Day"}</span>
+                <span className="font-mono text-[10px] text-ink-faint">08:00 - 17:00</span>
+                <span className="text-[9px] text-ink-faint">(8 {t.common.hours})</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => selectPresetSlot("overtime")}
+                className={cn(
+                  "flex flex-col items-center justify-center gap-1 rounded-(--radius-md) border p-2 text-center transition cursor-pointer",
+                  startTime === "17:00" && endTime === "21:00"
+                    ? "border-purple-500 bg-purple-500/10 text-purple-600 font-semibold shadow-xs"
+                    : "border-line bg-surface text-ink-muted hover:border-purple-400 hover:text-ink",
+                )}
+              >
+                <Moon className="h-3.5 w-3.5 text-purple-500" />
+                <span className="text-[11px]">{lang === "th" ? "กะโอที/ค่ำ" : "Overtime"}</span>
+                <span className="font-mono text-[10px] text-ink-faint">17:00 - 21:00</span>
+                <span className="text-[9px] text-ink-faint">(4 {t.common.hours})</span>
               </button>
             </div>
           </div>
 
-          {/* Time Picker Inputs */}
-          <div className="grid grid-cols-2 gap-3">
-            <Field label={lang === "th" ? "เวลาเริ่มงาน" : "Start Time"}>
-              <select
-                value={startTime}
-                onChange={(e) => handleCustomTime(e.target.value, endTime)}
-                className="flex h-9 w-full rounded-(--radius-md) border border-line bg-surface px-3 text-sm text-ink outline-none focus:border-focus-ring font-mono"
-              >
-                {TIME_SLOT_OPTIONS.slice(0, -1).map((tVal) => (
-                  <option key={tVal} value={tVal}>
-                    {tVal} น.
-                  </option>
-                ))}
-              </select>
-            </Field>
+          {/* Time Picker Inputs: Flexible free time selection */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <label className="text-[12px] font-semibold text-ink">
+                {lang === "th" ? "กำหนดเวลาเริ่ม - สิ้นสุด (เลือกหรือพิมพ์เวลาใดก็ได้)" : "Work Hours (Select or enter any time)"}
+              </label>
+              {calculatedHours > 0 && (
+                <span className="text-[11px] font-mono text-accent font-semibold">
+                  {lang === "th" ? `รวม: ${calculatedHours} ชั่วโมง` : `Total: ${calculatedHours} hrs`}
+                </span>
+              )}
+            </div>
 
-            <Field label={lang === "th" ? "เวลาเสร็จงาน" : "End Time"}>
-              <select
-                value={endTime}
-                onChange={(e) => handleCustomTime(startTime, e.target.value)}
-                className="flex h-9 w-full rounded-(--radius-md) border border-line bg-surface px-3 text-sm text-ink outline-none focus:border-focus-ring font-mono"
-              >
-                {TIME_SLOT_OPTIONS.slice(1).map((tVal) => (
-                  <option key={tVal} value={tVal}>
-                    {tVal} น.
-                  </option>
-                ))}
-              </select>
-            </Field>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-[11px] text-ink-muted block mb-1">
+                  {lang === "th" ? "เวลาเริ่มงาน" : "Start Time"}
+                </label>
+                <select
+                  value={startTime}
+                  onChange={(e) => handleCustomTime(e.target.value, endTime)}
+                  className="flex h-9 w-full rounded-(--radius-md) border border-line bg-surface px-3 text-sm text-ink outline-none focus:border-focus-ring font-mono"
+                >
+                  {TIME_SLOT_OPTIONS.slice(0, -1).map((tVal) => (
+                    <option key={tVal} value={tVal}>
+                      {tVal} น.
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="text-[11px] text-ink-muted block mb-1">
+                  {lang === "th" ? "เวลาเสร็จงาน" : "End Time"}
+                </label>
+                <select
+                  value={endTime}
+                  onChange={(e) => handleCustomTime(startTime, e.target.value)}
+                  className="flex h-9 w-full rounded-(--radius-md) border border-line bg-surface px-3 text-sm text-ink outline-none focus:border-focus-ring font-mono"
+                >
+                  {TIME_SLOT_OPTIONS.slice(1).map((tVal) => (
+                    <option key={tVal} value={tVal}>
+                      {tVal} น.
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {/* Quick Time Shortcuts */}
+            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+              <span className="text-[10px] text-ink-faint">{lang === "th" ? "เวลาด่วน:" : "Quick:"}</span>
+              {[
+                { label: "08:00-17:00 (ปกติ)", s: "08:00", e: "17:00", t: "full_day" as const },
+                { label: "08:00-12:00", s: "08:00", e: "12:00", t: "morning" as const },
+                { label: "13:00-17:00", s: "13:00", e: "17:00", t: "afternoon" as const },
+                { label: "17:00-20:00 (OT 3h)", s: "17:00", e: "20:00", t: "custom" as const },
+                { label: "17:00-22:00 (OT 5h)", s: "17:00", e: "22:00", t: "custom" as const },
+                { label: "06:00-15:00 (กะเช้า)", s: "06:00", e: "15:00", t: "custom" as const },
+              ].map((p) => (
+                <button
+                  key={p.label}
+                  type="button"
+                  onClick={() => {
+                    setSlotType(p.t);
+                    setStartTime(p.s);
+                    setEndTime(p.e);
+                  }}
+                  className={cn(
+                    "rounded px-2 py-0.5 text-[10px] font-mono transition border cursor-pointer",
+                    startTime === p.s && endTime === p.e
+                      ? "border-accent bg-accent text-white font-semibold"
+                      : "border-line bg-chrome/60 text-ink-muted hover:border-accent hover:text-ink",
+                  )}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
           </div>
 
           {/* Role */}

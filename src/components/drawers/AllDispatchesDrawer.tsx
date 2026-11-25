@@ -8,6 +8,7 @@ import {
   Sunrise,
   Sunset,
   Sun,
+  Moon,
   User,
   Wrench,
   X,
@@ -230,6 +231,9 @@ export function AllDispatchesDrawer({
                       )}
                       {disp.slotType === "full_day" && (
                         <Sun className="h-3 w-3 text-amber-500" />
+                      )}
+                      {(disp.slotType === "custom" || disp.endTime > "17:00" || disp.startTime < "08:00") && (
+                        <Moon className="h-3 w-3 text-purple-500" />
                       )}
                       <span>
                         {disp.startTime} - {disp.endTime} น.
