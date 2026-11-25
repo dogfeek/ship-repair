@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Users, Building2, Plus, Search, Pencil, Trash2, ShieldAlert, X } from "lucide-react";
+import { Users, Building2, Plus, Search, Pencil, Trash2, ShieldAlert, X, DollarSign, Calendar, User } from "lucide-react";
 import { Button } from "@/components/ui/Button.tsx";
 import { PageHeader } from "@/components/ui/PageHeader.tsx";
 import { Panel } from "@/components/ui/Panel.tsx";
@@ -26,22 +26,30 @@ import {
   PIPELINE_STAGES,
   type Client,
 } from "@/api/clients.ts";
+import { useTeamMembers, type TeamMember } from "@/api/team-members.ts";
 import { ApiError } from "@/api/client.ts";
 
 const PAGE_SIZE = 10;
 
 function ClientRow({
   client,
+  teamMembers,
   onEdit,
   onDelete,
   deleteLoading,
 }: {
   client: Client;
+  teamMembers?: TeamMember[];
   onEdit: () => void;
   onDelete: () => void;
   deleteLoading: boolean;
 }) {
   const update = useUpdateClient(client.id);
+
+  const assignedMember = useMemo(() => {
+    if (!client.assignedTo || !teamMembers) return null;
+    return teamMembers.find((m) => m.id === client.assignedTo)?.name;
+  }, [client.assignedTo, teamMembers]);
 
   const patch = async (field: "status" | "pipelineStage", value: string) => {
     try {
@@ -55,7 +63,7 @@ function ClientRow({
   return (
     <TableRow className="group">
       <TableCell className="pl-5">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 py-1">
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-(--radius-md) border border-accent/20 bg-accent-tint text-accent">
             <Building2 className="h-4 w-4" />
           </span>
@@ -63,11 +71,39 @@ function ClientRow({
             <span className="block truncate text-[14px] font-semibold text-ink">
               {client.name}
             </span>
+            <span className="block truncate text-[11px] text-ink-muted font-mono">
+              {client.email ?? client.phone ?? "—"}
+            </span>
           </div>
         </div>
       </TableCell>
-      <TableCell className="text-ink-muted">{client.companyName ?? "—"}</TableCell>
-      <TableCell className="text-ink-muted font-mono text-[12px]">{client.email ?? client.phone ?? "—"}</TableCell>
+      <TableCell className="text-ink-muted text-[13px]">{client.companyName ?? "—"}</TableCell>
+
+      <TableCell className="font-mono text-[13px] text-ink">
+        {client.dealValue ? (
+          <span className="font-semibold text-accent">฿{Number(client.dealValue).toLocaleString()}</span>
+        ) : (
+          <span className="text-ink-muted">—</span>
+        )}
+      </TableCell>
+
+      <TableCell>
+        {assignedMember ? (
+          <div className="flex items-center gap-1.5 text-[12px] text-ink">
+            <User className="h-3.5 w-3.5 text-accent shrink-0" />
+            <span className="truncate">{assignedMember}</span>
+          </div>
+        ) : (
+          <span className="text-[12px] text-ink-muted">—</span>
+        )}
+        {client.nextFollowUpDate && (
+          <div className="flex items-center gap-1 text-[11px] text-ink-muted mt-0.5">
+            <Calendar className="h-3 w-3 text-ink-faint" />
+            <span>{client.nextFollowUpDate}</span>
+          </div>
+        )}
+      </TableCell>
+
       <TableCell>
         <InlineEnumCell
           kind="client-status"
@@ -119,6 +155,7 @@ function ClientRow({
 
 export default function ClientsPage() {
   const { data: clients, isLoading, isError, error, refetch } = useClients();
+  const { data: teamMembers } = useTeamMembers();
   const deleteClient = useDeleteClient();
 
   const [search, setSearch] = useState("");
@@ -252,12 +289,13 @@ export default function ClientsPage() {
           <Table>
             <TableHeader>
               <TableRow className="hover:bg-transparent">
-                <TableHead className="pl-5 w-[30%]">Client</TableHead>
-                <TableHead className="w-[20%]">Company</TableHead>
-                <TableHead className="w-[20%]">Contact</TableHead>
+                <TableHead className="pl-5 w-[24%]">Client</TableHead>
+                <TableHead className="w-[16%]">Company</TableHead>
+                <TableHead className="w-[14%]">Deal Value</TableHead>
+                <TableHead className="w-[16%]">Assigned / Follow-up</TableHead>
                 <TableHead className="w-[12%]">Status</TableHead>
-                <TableHead className="w-[10%]">Pipeline</TableHead>
-                <TableHead className="w-[8%] pr-4 text-right">
+                <TableHead className="w-[11%]">Pipeline</TableHead>
+                <TableHead className="w-[7%] pr-4 text-right">
                   <span className="sr-only">Actions</span>
                 </TableHead>
               </TableRow>
@@ -267,6 +305,7 @@ export default function ClientsPage() {
                 <ClientRow
                   key={c.id}
                   client={c}
+                  teamMembers={teamMembers}
                   onEdit={() => openEdit(c)}
                   onDelete={() => handleDelete(c)}
                   deleteLoading={deleteClient.isPending}

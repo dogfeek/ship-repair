@@ -10,6 +10,13 @@ import {
   Search,
   X,
   Calendar,
+  CheckCircle2,
+  Clock,
+  DollarSign,
+  Package,
+  ShieldCheck,
+  Wrench,
+  Percent,
 } from "lucide-react";
 import { Breadcrumb } from "@/components/Breadcrumb.tsx";
 import { Button } from "@/components/ui/Button.tsx";
@@ -31,6 +38,7 @@ import { TechnicianCell } from "@/components/TechnicianCell.tsx";
 import { Pagination } from "@/components/ui/Pagination.tsx";
 import { ProjectDrawer } from "@/components/drawers/ProjectDrawer.tsx";
 import { WorkOrderDrawer } from "@/components/drawers/WorkOrderDrawer.tsx";
+import { JobPartDrawer } from "@/components/drawers/JobPartDrawer.tsx";
 import { useVesselProject, useDeleteVesselProject } from "@/api/vessel-projects.ts";
 import { useVessel } from "@/api/vessels.ts";
 import {
@@ -39,16 +47,36 @@ import {
   useDeleteProjectWorkOrder,
   WORK_ORDER_PRIORITIES,
   WORK_ORDER_STATUSES,
+  JOB_SYSTEM_LABELS,
   type ProjectWorkOrder,
+  type JobSystem,
 } from "@/api/project-work-orders.ts";
+import { useWorkTypes } from "@/api/work-types.ts";
 import { useClients } from "@/api/clients.ts";
+import { useProjectJobParts, useDeleteJobPart, JOB_PART_STATUS_LABELS } from "@/api/job-parts.ts";
+import { useProjectQcInspections, useProjectTechnicianReports, QC_STATUS_LABELS, QC_TYPE_LABELS } from "@/api/project-qc.ts";
 import { ApiError } from "@/api/client.ts";
+import { cn } from "@/lib/utils.ts";
 
 const PAGE_SIZE = 10;
 
-function WorkOrderRow({ projectId, workOrder, onEdit }: { projectId: string; workOrder: ProjectWorkOrder; onEdit: () => void }) {
+function WorkOrderRow({
+  projectId,
+  workOrder,
+  onEdit,
+}: {
+  projectId: string;
+  workOrder: ProjectWorkOrder;
+  onEdit: () => void;
+}) {
   const update = useUpdateProjectWorkOrder(projectId, workOrder.id);
   const del = useDeleteProjectWorkOrder(projectId);
+  const { data: workTypes } = useWorkTypes();
+
+  const workTypeName = useMemo(() => {
+    if (!workOrder.workTypeId || !workTypes) return null;
+    return workTypes.find((wt) => wt.id === workOrder.workTypeId)?.name;
+  }, [workOrder.workTypeId, workTypes]);
 
   const patch = async (field: "status" | "priority", value: string) => {
     try {
@@ -67,39 +95,106 @@ function WorkOrderRow({ projectId, workOrder, onEdit }: { projectId: string; wor
     }
   };
 
+  const jobSys = workOrder.jobSystem as JobSystem | undefined;
+  const jobSystemLabel = jobSys && JOB_SYSTEM_LABELS[jobSys] ? JOB_SYSTEM_LABELS[jobSys].th : null;
+  const progressVal = workOrder.progress ?? (workOrder.status === "completed" ? 100 : workOrder.status === "in_progress" ? 50 : 0);
+
   return (
     <TableRow className="group">
       <TableCell className="pl-5">
-        <div className="flex items-center gap-3">
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-(--radius-md) border border-accent/20 bg-accent-tint text-accent">
+        <div className="flex items-start gap-3 py-1">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-(--radius-md) border border-accent/20 bg-accent-tint text-accent mt-0.5">
             <ClipboardList className="h-4 w-4" />
           </span>
-          <div className="min-w-0">
-            <button
-              onClick={onEdit}
-              className="block truncate text-[14px] font-semibold text-ink hover:text-accent hover:underline text-left"
-            >
-              {workOrder.title}
-            </button>
-            <span className="font-mono text-[11px] text-ink-muted">#{workOrder.number}</span>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                onClick={onEdit}
+                className="block truncate text-[14px] font-semibold text-ink hover:text-accent hover:underline text-left"
+              >
+                {workOrder.title}
+              </button>
+              {workOrder.billable && (
+                <span className="inline-flex items-center px-1.5 py-0.2 rounded text-[10px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-300/40">
+                  Billable
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2 mt-1 text-[11px] text-ink-muted flex-wrap">
+              <span className="font-mono text-ink-faint">#{workOrder.number}</span>
+              {jobSystemLabel && (
+                <span className="inline-flex items-center px-1.5 py-0.2 rounded bg-accent-tint text-accent font-medium text-[10px]">
+                  {jobSystemLabel}
+                </span>
+              )}
+              {workTypeName && (
+                <span className="text-ink-muted">· {workTypeName}</span>
+              )}
+            </div>
           </div>
         </div>
       </TableCell>
+
       <TableCell>
-        <InlineEnumCell kind="status" value={workOrder.status} options={WORK_ORDER_STATUSES} onChange={(v) => patch("status", v)} disabled={update.isPending} />
+        <div className="w-28 space-y-1">
+          <div className="flex items-center justify-between text-[11px] font-mono">
+            <span className="text-ink-muted">ความคืบหน้า</span>
+            <span className="font-semibold text-ink">{progressVal}%</span>
+          </div>
+          <div className="h-1.5 w-full overflow-hidden rounded-full bg-chrome">
+            <div
+              className={cn(
+                "h-full transition-all duration-300",
+                progressVal === 100 ? "bg-emerald-500" : "bg-accent",
+              )}
+              style={{ width: `${Math.min(100, Math.max(0, progressVal))}%` }}
+            />
+          </div>
+        </div>
       </TableCell>
+
       <TableCell>
-        <InlineEnumCell kind="priority" value={workOrder.priority} options={WORK_ORDER_PRIORITIES} onChange={(v) => patch("priority", v)} disabled={update.isPending} />
+        <InlineEnumCell
+          kind="status"
+          value={workOrder.status}
+          options={WORK_ORDER_STATUSES}
+          onChange={(v) => patch("status", v)}
+          disabled={update.isPending}
+        />
       </TableCell>
+
+      <TableCell>
+        <InlineEnumCell
+          kind="priority"
+          value={workOrder.priority}
+          options={WORK_ORDER_PRIORITIES}
+          onChange={(v) => patch("priority", v)}
+          disabled={update.isPending}
+        />
+      </TableCell>
+
       <TableCell className="font-mono text-[12px] text-ink-muted">
         <div className="flex items-center gap-1.5">
           <Calendar className="h-3.5 w-3.5 text-ink-faint" />
-          <span>{workOrder.scheduleStart} → {workOrder.scheduleEnd}</span>
+          <span>
+            {workOrder.scheduleStart} → {workOrder.scheduleEnd}
+          </span>
         </div>
+        {(workOrder.estimatedHours || workOrder.actualHours) && (
+          <div className="mt-1 flex items-center gap-1 text-[11px] text-ink-faint">
+            <Clock className="h-3 w-3" />
+            <span>
+              {workOrder.actualHours ?? "0"}h / {workOrder.estimatedHours ?? "—"}h
+            </span>
+          </div>
+        )}
       </TableCell>
+
       <TableCell>
         <TechnicianCell projectId={projectId} workOrder={workOrder} />
       </TableCell>
+
       <TableCell className="pr-4 text-right">
         <div className="flex items-center justify-end gap-1">
           <button
@@ -143,15 +238,56 @@ export default function ProjectDetailPage() {
     error: workOrdersErrorObj,
     refetch: refetchWorkOrders,
   } = useProjectWorkOrders(projectId);
+  const { data: jobParts } = useProjectJobParts(projectId);
+  const { data: qcInspections } = useProjectQcInspections(projectId);
+  const { data: techReports } = useProjectTechnicianReports(projectId);
+  const deletePart = useDeleteJobPart(projectId ?? "");
   const deleteProject = useDeleteVesselProject(vesselId ?? "");
 
+  const [activeTab, setActiveTab] = useState<"orders" | "parts" | "qc">("orders");
   const [woSearch, setWoSearch] = useState("");
   const [woPage, setWoPage] = useState(1);
+  const [partsSearch, setPartsSearch] = useState("");
+  const [partsPage, setPartsPage] = useState(1);
+
   const [editProjectOpen, setEditProjectOpen] = useState(false);
-  const [workOrderDrawer, setWorkOrderDrawer] = useState<{ open: boolean; workOrder: ProjectWorkOrder | null }>({ open: false, workOrder: null });
+  const [workOrderDrawer, setWorkOrderDrawer] = useState<{ open: boolean; workOrder: ProjectWorkOrder | null }>({
+    open: false,
+    workOrder: null,
+  });
+  const [partDrawerOpen, setPartDrawerOpen] = useState(false);
 
   const client = useMemo(() => clients?.find((c) => c.id === project?.clientId), [clients, project]);
 
+  // Project statistics calculation
+  const stats = useMemo(() => {
+    const list = workOrders ?? [];
+    const totalCount = list.length;
+    const completedCount = list.filter((w) => w.status === "completed").length;
+    const totalProgress = totalCount > 0
+      ? Math.round(
+          list.reduce((acc, w) => {
+            const p = w.progress ?? (w.status === "completed" ? 100 : w.status === "in_progress" ? 50 : 0);
+            return acc + p;
+          }, 0) / totalCount,
+        )
+      : 0;
+
+    const totalEstHours = list.reduce((sum, w) => sum + (Number(w.estimatedHours) || 0), 0);
+    const totalActHours = list.reduce((sum, w) => sum + (Number(w.actualHours) || 0), 0);
+    const totalPartsCost = (jobParts ?? []).reduce((sum, p) => sum + (p.totalCost || 0), 0);
+
+    return {
+      totalCount,
+      completedCount,
+      totalProgress,
+      totalEstHours,
+      totalActHours,
+      totalPartsCost,
+    };
+  }, [workOrders, jobParts]);
+
+  // Work orders filtering
   const filteredWorkOrders = useMemo(() => {
     if (!workOrders) return [];
     const q = woSearch.trim().toLowerCase();
@@ -162,6 +298,7 @@ export default function ProjectDetailPage() {
         w.number.toLowerCase().includes(q) ||
         w.status.toLowerCase().includes(q) ||
         w.priority.toLowerCase().includes(q) ||
+        w.jobSystem?.toLowerCase().includes(q) ||
         w.technicians.some((t) => t.name.toLowerCase().includes(q)),
     );
   }, [workOrders, woSearch]);
@@ -173,10 +310,24 @@ export default function ProjectDetailPage() {
     return filteredWorkOrders.slice(start, start + PAGE_SIZE);
   }, [filteredWorkOrders, woPage]);
 
-  const handleWoSearchChange = (val: string) => {
-    setWoSearch(val);
-    setWoPage(1);
-  };
+  // Job parts filtering
+  const filteredParts = useMemo(() => {
+    if (!jobParts) return [];
+    const q = partsSearch.trim().toLowerCase();
+    if (!q) return jobParts;
+    return jobParts.filter(
+      (p) =>
+        p.partName.toLowerCase().includes(q) ||
+        (p.partNo && p.partNo.toLowerCase().includes(q)) ||
+        p.source.toLowerCase().includes(q),
+    );
+  }, [jobParts, partsSearch]);
+
+  const partsTotalPages = Math.ceil(filteredParts.length / PAGE_SIZE) || 1;
+  const paginatedParts = useMemo(() => {
+    const start = (partsPage - 1) * PAGE_SIZE;
+    return filteredParts.slice(start, start + PAGE_SIZE);
+  }, [filteredParts, partsPage]);
 
   const handleDeleteProject = async () => {
     if (!project) return;
@@ -186,6 +337,15 @@ export default function ProjectDetailPage() {
       navigate(`/vessels/${vesselId}`);
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Failed to delete project");
+    }
+  };
+
+  const handleDeletePart = async (partId: string) => {
+    try {
+      await deletePart.mutateAsync(partId);
+      toast.success("ลบรายการอะไหล่เรียบร้อย");
+    } catch {
+      toast.error("ไม่สามารถลบอะไหล่ได้");
     }
   };
 
@@ -214,7 +374,7 @@ export default function ProjectDetailPage() {
     { label: "Berth Arrival", value: project.berthArrivalDate },
     { label: "Berth Departure", value: project.berthDepartureDate },
     { label: "Client", value: client?.name },
-    { label: "Budget", value: project.budget ? `$${Number(project.budget).toLocaleString()}` : undefined },
+    { label: "Budget", value: project.budget ? `฿${Number(project.budget).toLocaleString()}` : undefined },
   ].filter((f) => f.value);
 
   return (
@@ -227,7 +387,7 @@ export default function ProjectDetailPage() {
         ]}
       />
 
-      <div className="mx-auto max-w-[1040px] px-5 py-6">
+      <div className="mx-auto max-w-[1080px] px-5 py-6">
         <PageHeader
           title={project.name}
           leading={<span className="h-3.5 w-3.5 shrink-0 rounded-full" style={{ backgroundColor: project.color }} />}
@@ -281,98 +441,500 @@ export default function ProjectDetailPage() {
 
         {project.description && <p className="mb-5 text-[13px] text-ink-muted">{project.description}</p>}
 
-        <div className="mb-4 mt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2 className="font-label text-[14px] font-medium uppercase tracking-[0.12em] text-ink">
-              Work Orders
-            </h2>
+        {/* Top KPI Metrics Banner */}
+        <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="rounded-(--radius-lg) border border-line bg-surface p-3.5 shadow-xs">
+            <div className="flex items-center gap-2 text-ink-muted">
+              <ClipboardList className="h-4 w-4 text-accent" />
+              <span className="text-[12px] font-medium">ใบสั่งงาน (Work Orders)</span>
+            </div>
+            <div className="mt-2 flex items-baseline gap-2">
+              <span className="text-xl font-bold text-ink">{stats.totalCount}</span>
+              <span className="text-[11px] text-ink-muted">
+                เสร็จแล้ว {stats.completedCount}
+              </span>
+            </div>
           </div>
-          <div className="flex items-center gap-3">
-            <div className="relative w-64">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-faint" />
-              <Input
-                className="h-8 pl-8 pr-7 text-xs"
-                placeholder="Search orders or tech…"
-                value={woSearch}
-                onChange={(e) => handleWoSearchChange(e.target.value)}
-              />
-              {woSearch && (
-                <button
-                  type="button"
-                  onClick={() => handleWoSearchChange("")}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-ink-faint hover:text-ink"
-                  aria-label="Clear search"
-                >
-                  <X className="h-3 w-3" />
-                </button>
+
+          <div className="rounded-(--radius-lg) border border-line bg-surface p-3.5 shadow-xs">
+            <div className="flex items-center gap-2 text-ink-muted">
+              <Percent className="h-4 w-4 text-accent" />
+              <span className="text-[12px] font-medium">ความคืบหน้ารวม</span>
+            </div>
+            <div className="mt-2 flex items-center justify-between">
+              <span className="text-xl font-bold text-ink">{stats.totalProgress}%</span>
+              <div className="h-2 w-16 overflow-hidden rounded-full bg-chrome">
+                <div
+                  className="h-full bg-accent transition-all duration-500"
+                  style={{ width: `${stats.totalProgress}%` }}
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="rounded-(--radius-lg) border border-line bg-surface p-3.5 shadow-xs">
+            <div className="flex items-center gap-2 text-ink-muted">
+              <Clock className="h-4 w-4 text-accent" />
+              <span className="text-[12px] font-medium">ชั่วโมงทำงาน (ชม.)</span>
+            </div>
+            <div className="mt-2 flex items-baseline gap-1.5">
+              <span className="text-xl font-bold text-ink">{stats.totalActHours}</span>
+              <span className="text-[11px] text-ink-muted">/ ประมาณการ {stats.totalEstHours}</span>
+            </div>
+          </div>
+
+          <div className="rounded-(--radius-lg) border border-line bg-surface p-3.5 shadow-xs">
+            <div className="flex items-center gap-2 text-ink-muted">
+              <DollarSign className="h-4 w-4 text-accent" />
+              <span className="text-[12px] font-medium">งบประมาณ / ค่าอะไหล่</span>
+            </div>
+            <div className="mt-2 flex items-baseline gap-1.5 truncate">
+              <span className="text-lg font-bold text-ink">
+                {project.budget ? `฿${Number(project.budget).toLocaleString()}` : "—"}
+              </span>
+              {stats.totalPartsCost > 0 && (
+                <span className="text-[10px] text-ink-faint truncate">
+                  (อะไหล่ ฿{stats.totalPartsCost.toLocaleString()})
+                </span>
               )}
             </div>
-            <Button size="sm" variant="primary" onClick={() => setWorkOrderDrawer({ open: true, workOrder: null })}>
-              <Plus className="h-4 w-4" />
-              New Work Order
-            </Button>
           </div>
         </div>
 
-        {workOrdersLoading ? (
-          <div className="h-32 animate-pulse rounded-(--radius-lg) bg-chrome" />
-        ) : workOrdersError ? (
-          <Panel>
-            <EmptyState
-              icon={AlertTriangle}
-              title="Couldn't load work orders"
-              description={workOrdersErrorObj instanceof ApiError ? workOrdersErrorObj.message : "Check the backend connection."}
-              action={
-                <Button size="sm" variant="secondary" onClick={() => refetchWorkOrders()}>
-                  Try again
+        {/* Tab Switcher Navigation */}
+        <div className="mb-5 flex border-b border-line">
+          <button
+            onClick={() => setActiveTab("orders")}
+            className={cn(
+              "flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 transition -mb-px",
+              activeTab === "orders"
+                ? "border-accent text-accent"
+                : "border-transparent text-ink-muted hover:text-ink",
+            )}
+          >
+            <ClipboardList className="h-4 w-4" />
+            <span>ใบสั่งงาน (Work Orders)</span>
+            <span className="rounded-full bg-chrome px-2 py-0.5 text-[11px] font-mono text-ink-muted">
+              {workOrders?.length ?? 0}
+            </span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab("parts")}
+            className={cn(
+              "flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 transition -mb-px",
+              activeTab === "parts"
+                ? "border-accent text-accent"
+                : "border-transparent text-ink-muted hover:text-ink",
+            )}
+          >
+            <Package className="h-4 w-4" />
+            <span>รายการอะไหล่ & อุปกรณ์ (Job Parts)</span>
+            <span className="rounded-full bg-chrome px-2 py-0.5 text-[11px] font-mono text-ink-muted">
+              {jobParts?.length ?? 0}
+            </span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab("qc")}
+            className={cn(
+              "flex items-center gap-2 px-4 py-2.5 text-sm font-semibold border-b-2 transition -mb-px",
+              activeTab === "qc"
+                ? "border-accent text-accent"
+                : "border-transparent text-ink-muted hover:text-ink",
+            )}
+          >
+            <ShieldCheck className="h-4 w-4" />
+            <span>รายงานช่าง & ตรวจ QC (Tech Reports & QC)</span>
+            <span className="rounded-full bg-chrome px-2 py-0.5 text-[11px] font-mono text-ink-muted">
+              {(qcInspections?.length ?? 0) + (techReports?.length ?? 0)}
+            </span>
+          </button>
+        </div>
+
+        {/* TAB 1: WORK ORDERS */}
+        {activeTab === "orders" && (
+          <div>
+            <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h2 className="font-label text-[13px] font-medium uppercase tracking-[0.12em] text-ink">
+                  Work Orders ({filteredWorkOrders.length})
+                </h2>
+              </div>
+              <div className="flex items-center gap-3">
+                <div className="relative w-64">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-faint" />
+                  <Input
+                    className="h-8 pl-8 pr-7 text-xs"
+                    placeholder="Search orders, system or tech…"
+                    value={woSearch}
+                    onChange={(e) => {
+                      setWoSearch(e.target.value);
+                      setWoPage(1);
+                    }}
+                  />
+                  {woSearch && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setWoSearch("");
+                        setWoPage(1);
+                      }}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-ink-faint hover:text-ink"
+                      aria-label="Clear search"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  )}
+                </div>
+                <Button size="sm" variant="primary" onClick={() => setWorkOrderDrawer({ open: true, workOrder: null })}>
+                  <Plus className="h-4 w-4" />
+                  New Work Order
                 </Button>
-              }
-            />
-          </Panel>
-        ) : filteredWorkOrders.length === 0 ? (
-          <Panel>
-            <EmptyState
-              icon={ClipboardList}
-              title={woSearch ? "No matching work orders" : "No work orders yet"}
-              description={woSearch ? "Try searching with a different keyword." : "Create this project's first work order."}
-              action={
-                !woSearch && (
-                  <Button size="sm" variant="primary" onClick={() => setWorkOrderDrawer({ open: true, workOrder: null })}>
-                    <Plus className="h-4 w-4" />
-                    New Work Order
-                  </Button>
-                )
-              }
-            />
-          </Panel>
-        ) : (
-          <div className="overflow-hidden rounded-(--radius-lg) border border-line bg-surface shadow-sm">
-            <Table>
-              <TableHeader>
-                <TableRow className="hover:bg-transparent">
-                  <TableHead className="pl-5 w-[32%]">Work Order</TableHead>
-                  <TableHead className="w-[14%]">Status</TableHead>
-                  <TableHead className="w-[12%]">Priority</TableHead>
-                  <TableHead className="w-[18%]">Schedule</TableHead>
-                  <TableHead className="w-[16%]">Technicians</TableHead>
-                  <TableHead className="w-[8%] pr-4 text-right">
-                    <span className="sr-only">Actions</span>
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {paginatedWorkOrders.map((w) => (
-                  <WorkOrderRow key={w.id} projectId={projectId!} workOrder={w} onEdit={() => setWorkOrderDrawer({ open: true, workOrder: w })} />
+              </div>
+            </div>
+
+            {workOrdersLoading ? (
+              <div className="h-32 animate-pulse rounded-(--radius-lg) bg-chrome" />
+            ) : workOrdersError ? (
+              <Panel>
+                <EmptyState
+                  icon={AlertTriangle}
+                  title="Couldn't load work orders"
+                  description={workOrdersErrorObj instanceof ApiError ? workOrdersErrorObj.message : "Check the backend connection."}
+                  action={
+                    <Button size="sm" variant="secondary" onClick={() => refetchWorkOrders()}>
+                      Try again
+                    </Button>
+                  }
+                />
+              </Panel>
+            ) : filteredWorkOrders.length === 0 ? (
+              <Panel>
+                <EmptyState
+                  icon={ClipboardList}
+                  title={woSearch ? "No matching work orders" : "No work orders yet"}
+                  description={woSearch ? "Try searching with a different keyword." : "Create this project's first work order."}
+                  action={
+                    !woSearch && (
+                      <Button size="sm" variant="primary" onClick={() => setWorkOrderDrawer({ open: true, workOrder: null })}>
+                        <Plus className="h-4 w-4" />
+                        New Work Order
+                      </Button>
+                    )
+                  }
+                />
+              </Panel>
+            ) : (
+              <div className="overflow-hidden rounded-(--radius-lg) border border-line bg-surface shadow-sm">
+                <Table>
+                  <TableHeader>
+                    <TableRow className="hover:bg-transparent">
+                      <TableHead className="pl-5 w-[28%]">Work Order / System</TableHead>
+                      <TableHead className="w-[14%]">Progress</TableHead>
+                      <TableHead className="w-[12%]">Status</TableHead>
+                      <TableHead className="w-[11%]">Priority</TableHead>
+                      <TableHead className="w-[16%]">Schedule & Hours</TableHead>
+                      <TableHead className="w-[12%]">Technicians</TableHead>
+                      <TableHead className="w-[7%] pr-4 text-right">
+                        <span className="sr-only">Actions</span>
+                      </TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {paginatedWorkOrders.map((w) => (
+                      <WorkOrderRow
+                        key={w.id}
+                        projectId={projectId!}
+                        workOrder={w}
+                        onEdit={() => setWorkOrderDrawer({ open: true, workOrder: w })}
+                      />
+                    ))}
+                  </TableBody>
+                </Table>
+                <Pagination
+                  currentPage={woPage}
+                  totalPages={totalPages}
+                  totalItems={filteredWorkOrders.length}
+                  pageSize={PAGE_SIZE}
+                  onPageChange={setWoPage}
+                />
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* TAB 2: JOB PARTS & MATERIALS */}
+        {activeTab === "parts" && (
+          <div>
+            <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h2 className="font-label text-[13px] font-medium uppercase tracking-[0.12em] text-ink">
+                  Job Parts & Materials ({filteredParts.length})
+                </h2>
+              </div>
+              <div className="flex items-center gap-3">
+                <div className="relative w-64">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-faint" />
+                  <Input
+                    className="h-8 pl-8 pr-7 text-xs"
+                    placeholder="ค้นหาชื่ออะไหล่ หรือรหัส…"
+                    value={partsSearch}
+                    onChange={(e) => {
+                      setPartsSearch(e.target.value);
+                      setPartsPage(1);
+                    }}
+                  />
+                  {partsSearch && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPartsSearch("");
+                        setPartsPage(1);
+                      }}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-ink-faint hover:text-ink"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  )}
+                </div>
+                <Button size="sm" variant="primary" onClick={() => setPartDrawerOpen(true)}>
+                  <Plus className="h-4 w-4" />
+                  เพิ่มรายการอะไหล่
+                </Button>
+              </div>
+            </div>
+
+            {filteredParts.length === 0 ? (
+              <Panel>
+                <EmptyState
+                  icon={Package}
+                  title="ไม่มีรายการอะไหล่"
+                  description="ยังไม่มีการบันทึกรายการอะไหล่สำหรับโครงการนี้"
+                  action={
+                    <Button size="sm" variant="primary" onClick={() => setPartDrawerOpen(true)}>
+                      <Plus className="h-4 w-4" />
+                      เพิ่มรายการอะไหล่
+                    </Button>
+                  }
+                />
+              </Panel>
+            ) : (
+              <div className="overflow-hidden rounded-(--radius-lg) border border-line bg-surface shadow-sm">
+                <Table>
+                  <TableHeader>
+                    <TableRow className="hover:bg-transparent">
+                      <TableHead className="pl-5 w-[32%]">ชื่อรายการอะไหล่ / รหัส</TableHead>
+                      <TableHead className="w-[12%]">สถานะ</TableHead>
+                      <TableHead className="w-[15%]">จำนวน (ขอ / ใช้จริง)</TableHead>
+                      <TableHead className="w-[14%] text-right">ต้นทุน / หน่วย</TableHead>
+                      <TableHead className="w-[17%] text-right">รวมมูลค่า (ต้นทุน/ขาย)</TableHead>
+                      <TableHead className="w-[10%] pr-4 text-right">
+                        <span className="sr-only">Actions</span>
+                      </TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {paginatedParts.map((part) => (
+                      <TableRow key={part.id} className="group">
+                        <TableCell className="pl-5">
+                          <div className="py-1">
+                            <span className="font-semibold text-ink text-[14px] block">
+                              {part.partName}
+                            </span>
+                            <div className="flex items-center gap-2 mt-0.5 text-[11px] text-ink-muted">
+                              {part.partNo && <span className="font-mono text-ink-faint">{part.partNo}</span>}
+                              <span>· {part.source}</span>
+                            </div>
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          <span
+                            className={cn(
+                              "inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium border",
+                              JOB_PART_STATUS_LABELS[part.status]?.color ?? "bg-slate-100 text-slate-800",
+                            )}
+                          >
+                            {JOB_PART_STATUS_LABELS[part.status]?.th ?? part.status}
+                          </span>
+                        </TableCell>
+                        <TableCell className="font-mono text-[13px] text-ink">
+                          <span>
+                            {part.quantityRequested} /{" "}
+                            <span className="font-bold text-accent">{part.quantityUsed}</span> {part.unit}
+                          </span>
+                        </TableCell>
+                        <TableCell className="font-mono text-[13px] text-right text-ink">
+                          ฿{part.unitCost.toLocaleString()}
+                        </TableCell>
+                        <TableCell className="font-mono text-[13px] text-right">
+                          <div className="font-bold text-ink">฿{part.totalCost.toLocaleString()}</div>
+                          {part.totalCustomerPrice > 0 && (
+                            <div className="text-[11px] text-emerald-600 dark:text-emerald-400">
+                              (ขาย ฿{part.totalCustomerPrice.toLocaleString()})
+                            </div>
+                          )}
+                        </TableCell>
+                        <TableCell className="pr-4 text-right">
+                          <ConfirmPopover
+                            trigger={
+                              <button
+                                className="rounded-(--radius-sm) p-1.5 text-ink-faint transition hover:bg-danger-tint hover:text-danger active:scale-90"
+                                aria-label="Delete part"
+                                title="ลบอะไหล่"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </button>
+                            }
+                            title={`ลบรายการ ${part.partName}?`}
+                            loading={deletePart.isPending}
+                            onConfirm={() => handleDeletePart(part.id)}
+                          />
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+                <Pagination
+                  currentPage={partsPage}
+                  totalPages={partsTotalPages}
+                  totalItems={filteredParts.length}
+                  pageSize={PAGE_SIZE}
+                  onPageChange={setPartsPage}
+                />
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* TAB 3: TECHNICIAN REPORTS & QC INSPECTIONS */}
+        {activeTab === "qc" && (
+          <div className="space-y-6">
+            {/* QC Inspections Section */}
+            <div>
+              <div className="mb-3 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <ShieldCheck className="h-5 w-5 text-accent" />
+                  <h3 className="font-semibold text-ink text-[15px]">
+                    ผลการตรวจสอบคุณภาพเรือ (QC Inspections & Checklists)
+                  </h3>
+                </div>
+                <span className="text-xs font-mono text-ink-muted">
+                  ตรวจแล้ว {qcInspections?.filter((q) => q.status === "passed").length ?? 0} /{" "}
+                  {qcInspections?.length ?? 0} รายการ
+                </span>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-1">
+                {(qcInspections ?? []).map((qc) => (
+                  <div
+                    key={qc.id}
+                    className="rounded-(--radius-lg) border border-line bg-surface p-4 shadow-xs"
+                  >
+                    <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                      <div className="flex items-center gap-2.5">
+                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-accent-tint text-accent">
+                          <CheckCircle2 className="h-4 w-4" />
+                        </span>
+                        <div>
+                          <div className="font-semibold text-ink text-[14px]">{qc.title}</div>
+                          <div className="flex items-center gap-2 text-[11px] text-ink-muted mt-0.5">
+                            <span className="font-mono text-ink-faint">#{qc.inspectionNumber}</span>
+                            <span>· {QC_TYPE_LABELS[qc.type] ?? qc.type}</span>
+                            <span>· ผู้ตรวจ: {qc.inspectorName}</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-3">
+                        {qc.overallScore !== null && (
+                          <div className="text-right">
+                            <div className="text-[10px] text-ink-faint font-medium">คะแนนทดสอบ</div>
+                            <div className="text-[15px] font-bold font-mono text-accent">
+                              {qc.overallScore}%
+                            </div>
+                          </div>
+                        )}
+                        <span
+                          className={cn(
+                            "inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-medium border",
+                            QC_STATUS_LABELS[qc.status]?.color ?? "bg-slate-100 text-slate-700",
+                          )}
+                        >
+                          {QC_STATUS_LABELS[qc.status]?.th ?? qc.status}
+                        </span>
+                      </div>
+                    </div>
+
+                    {(qc.findings || qc.correctiveActions) && (
+                      <div className="mt-3 pt-3 border-t border-line/60 grid sm:grid-cols-2 gap-3 text-[12px]">
+                        {qc.findings && (
+                          <div className="rounded bg-chrome/60 p-2.5">
+                            <div className="font-semibold text-ink mb-0.5">สิ่งที่ตรวจพบ (Findings):</div>
+                            <div className="text-ink-muted">{qc.findings}</div>
+                          </div>
+                        )}
+                        {qc.correctiveActions && (
+                          <div className="rounded bg-chrome/60 p-2.5">
+                            <div className="font-semibold text-ink mb-0.5">การแก้ไข / ข้อสั่งการ:</div>
+                            <div className="text-ink-muted">{qc.correctiveActions}</div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 ))}
-              </TableBody>
-            </Table>
-            <Pagination
-              currentPage={woPage}
-              totalPages={totalPages}
-              totalItems={filteredWorkOrders.length}
-              pageSize={PAGE_SIZE}
-              onPageChange={setWoPage}
-            />
+              </div>
+            </div>
+
+            {/* Technician Reports Section */}
+            <div className="pt-2">
+              <div className="mb-3 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Wrench className="h-5 w-5 text-accent" />
+                  <h3 className="font-semibold text-ink text-[15px]">
+                    รายงานการปฏิบัติงานช่างซ่อมบำรุง (Technician Field Reports)
+                  </h3>
+                </div>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                {(techReports ?? []).map((tr) => (
+                  <div
+                    key={tr.id}
+                    className="rounded-(--radius-lg) border border-line bg-surface p-4 shadow-xs flex flex-col justify-between"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-2 mb-1.5">
+                        <span className="font-mono text-[11px] font-semibold text-accent">
+                          #{tr.reportNumber}
+                        </span>
+                        <span className="text-[11px] text-ink-muted flex items-center gap-1">
+                          <Calendar className="h-3 w-3 text-ink-faint" />
+                          {tr.date}
+                        </span>
+                      </div>
+                      <div className="font-semibold text-ink text-[13px]">{tr.technicianName}</div>
+                      <p className="mt-2 text-[12px] text-ink-muted line-clamp-3">
+                        {tr.workDescription}
+                      </p>
+                    </div>
+
+                    <div className="mt-3 pt-2.5 border-t border-line/60 flex items-center justify-between text-[11px]">
+                      <div className="flex items-center gap-1.5 text-ink-muted font-mono">
+                        <Clock className="h-3.5 w-3.5 text-ink-faint" />
+                        <span>
+                          {tr.hoursWorked} ชม. {tr.overtimeHours > 0 ? `(OT ${tr.overtimeHours} ชม.)` : ""}
+                        </span>
+                      </div>
+                      <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
+                        อนุมัติแล้ว (Approved)
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
         )}
       </div>
@@ -384,6 +946,7 @@ export default function ProjectDetailPage() {
         projectId={projectId!}
         workOrder={workOrderDrawer.workOrder}
       />
+      <JobPartDrawer open={partDrawerOpen} onOpenChange={setPartDrawerOpen} projectId={projectId!} />
     </div>
   );
 }

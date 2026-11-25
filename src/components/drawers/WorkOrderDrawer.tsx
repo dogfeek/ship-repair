@@ -17,21 +17,43 @@ import {
   useUpdateProjectWorkOrder,
   WORK_ORDER_PRIORITIES,
   WORK_ORDER_STATUSES,
+  JOB_SYSTEMS,
+  JOB_SYSTEM_LABELS,
+  WORK_NATURES,
+  WORK_NATURE_LABELS,
   type ProjectWorkOrder,
+  type JobSystem,
+  type WorkNature,
 } from "@/api/project-work-orders.ts";
 import { useWorkTypes } from "@/api/work-types.ts";
 import { ApiError } from "@/api/client.ts";
 
 const NO_TYPE = "__none__";
+const NO_SYSTEM = "__none__";
+const NO_NATURE = "__none__";
 
 const baseSchema = z.object({
   title: z.string().trim().min(1, "Title is required"),
   description: z.string().optional(),
   workTypeId: z.string(),
+  jobSystem: z.string().optional(),
+  workNature: z.string().optional(),
   priority: z.enum(WORK_ORDER_PRIORITIES),
   status: z.enum(WORK_ORDER_STATUSES),
   scheduleStart: z.string().min(1, "Schedule start date is required"),
   scheduleEnd: z.string().min(1, "Schedule end date is required"),
+  progress: z.preprocess(
+    (v) => (v === "" || v === undefined ? 0 : Number(v)),
+    z.number().min(0, "Min 0%").max(100, "Max 100%").optional(),
+  ),
+  estimatedHours: z.preprocess(
+    (v) => (v === "" || v === undefined ? undefined : Number(v)),
+    z.number().min(0, "Hours cannot be negative").optional(),
+  ),
+  estimatedCost: z.preprocess(
+    (v) => (v === "" || v === undefined ? undefined : Number(v)),
+    z.number().min(0, "Cost cannot be negative").optional(),
+  ),
   billable: z.boolean(),
   notes: z.string().optional(),
   technicianIds: z.array(z.string()),
@@ -55,10 +77,15 @@ const DEFAULTS: FormValues = {
   title: "",
   description: "",
   workTypeId: NO_TYPE,
+  jobSystem: NO_SYSTEM,
+  workNature: NO_NATURE,
   priority: "medium",
   status: "open",
   scheduleStart: "",
   scheduleEnd: "",
+  progress: 0,
+  estimatedHours: undefined,
+  estimatedCost: undefined,
   billable: false,
   notes: "",
   technicianIds: [],
@@ -96,10 +123,15 @@ export function WorkOrderDrawer({
             title: workOrder.title,
             description: workOrder.description ?? "",
             workTypeId: workOrder.workTypeId ?? NO_TYPE,
+            jobSystem: (workOrder.jobSystem as string) ?? NO_SYSTEM,
+            workNature: (workOrder.workNature as string) ?? NO_NATURE,
             priority: workOrder.priority,
             status: workOrder.status,
             scheduleStart: workOrder.scheduleStart,
             scheduleEnd: workOrder.scheduleEnd,
+            progress: workOrder.progress ?? 0,
+            estimatedHours: workOrder.estimatedHours ? Number(workOrder.estimatedHours) : undefined,
+            estimatedCost: workOrder.estimatedCost ? Number(workOrder.estimatedCost) : undefined,
             billable: workOrder.billable,
             notes: workOrder.notes ?? "",
             technicianIds: workOrder.technicians.map((t) => t.id),
@@ -111,7 +143,12 @@ export function WorkOrderDrawer({
   const isPending = createWorkOrder.isPending || updateWorkOrder.isPending;
 
   const onSubmit = async (values: FormValues) => {
-    const payload = { ...values, workTypeId: values.workTypeId === NO_TYPE ? undefined : values.workTypeId };
+    const payload = {
+      ...values,
+      workTypeId: values.workTypeId === NO_TYPE ? undefined : values.workTypeId,
+      jobSystem: values.jobSystem === NO_SYSTEM || !values.jobSystem ? undefined : (values.jobSystem as JobSystem),
+      workNature: values.workNature === NO_NATURE || !values.workNature ? undefined : (values.workNature as WorkNature),
+    };
     setFormError(null);
     try {
       if (isEditing) {
@@ -157,22 +194,70 @@ export function WorkOrderDrawer({
           <Input autoFocus {...register("title")} />
         </Field>
 
-        <Field label="Work Type">
-          <Controller
-            control={control}
-            name="workTypeId"
-            render={({ field }) => (
-              <Select value={field.value} onValueChange={field.onChange} placeholder="None">
-                <SelectOption value={NO_TYPE}>None</SelectOption>
-                {(workTypes ?? []).map((wt) => (
-                  <SelectOption key={wt.id} value={wt.id}>
-                    {wt.name}
-                  </SelectOption>
-                ))}
-              </Select>
-            )}
-          />
-        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Work Type">
+            <Controller
+              control={control}
+              name="workTypeId"
+              render={({ field }) => (
+                <Select value={field.value} onValueChange={field.onChange} placeholder="None">
+                  <SelectOption value={NO_TYPE}>None</SelectOption>
+                  {(workTypes ?? []).map((wt) => (
+                    <SelectOption key={wt.id} value={wt.id}>
+                      {wt.name}
+                    </SelectOption>
+                  ))}
+                </Select>
+              )}
+            />
+          </Field>
+
+          <Field label="Job System (ระบบเรือ)">
+            <Controller
+              control={control}
+              name="jobSystem"
+              render={({ field }) => (
+                <Select value={field.value ?? NO_SYSTEM} onValueChange={field.onChange} placeholder="Select system">
+                  <SelectOption value={NO_SYSTEM}>— ระบุระบบเรือ —</SelectOption>
+                  {JOB_SYSTEMS.map((sys) => (
+                    <SelectOption key={sys} value={sys}>
+                      {JOB_SYSTEM_LABELS[sys].th}
+                    </SelectOption>
+                  ))}
+                </Select>
+              )}
+            />
+          </Field>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Work Nature (ลักษณะงาน)">
+            <Controller
+              control={control}
+              name="workNature"
+              render={({ field }) => (
+                <Select value={field.value ?? NO_NATURE} onValueChange={field.onChange} placeholder="Select nature">
+                  <SelectOption value={NO_NATURE}>— เลือกลักษณะงาน —</SelectOption>
+                  {WORK_NATURES.map((wn) => (
+                    <SelectOption key={wn} value={wn}>
+                      {WORK_NATURE_LABELS[wn].th}
+                    </SelectOption>
+                  ))}
+                </Select>
+              )}
+            />
+          </Field>
+
+          <Field label="Progress (ความคืบหน้า %)">
+            <Input
+              type="number"
+              min="0"
+              max="100"
+              placeholder="0 - 100"
+              {...register("progress")}
+            />
+          </Field>
+        </div>
 
         <div className="grid grid-cols-2 gap-3">
           <Field label="Priority">
@@ -203,6 +288,25 @@ export function WorkOrderDrawer({
                   ))}
                 </Select>
               )}
+            />
+          </Field>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Est. Hours (ชม. ประมาณการ)">
+            <Input
+              type="number"
+              step="0.5"
+              placeholder="e.g. 12"
+              {...register("estimatedHours")}
+            />
+          </Field>
+          <Field label="Est. Cost (ค่าใช้จ่ายประมาณการ)">
+            <Input
+              type="number"
+              step="100"
+              placeholder="e.g. 5000"
+              {...register("estimatedCost")}
             />
           </Field>
         </div>

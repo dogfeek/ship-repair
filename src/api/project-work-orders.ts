@@ -13,13 +13,54 @@ export type WorkOrderPriority = (typeof WORK_ORDER_PRIORITIES)[number];
 export const WORK_ORDER_STATUSES = ["open", "in_progress", "on_hold", "completed", "cancelled"] as const;
 export type WorkOrderStatus = (typeof WORK_ORDER_STATUSES)[number];
 
+export const JOB_SYSTEMS = [
+  "electrical_electronic",
+  "generator_power",
+  "engine_room_pumps_auxiliary",
+  "cooling",
+  "water_maker",
+  "plumbing",
+  "cleaning",
+  "others",
+] as const;
+export type JobSystem = (typeof JOB_SYSTEMS)[number];
+
+export const JOB_SYSTEM_LABELS: Record<JobSystem, { th: string; en: string }> = {
+  electrical_electronic: { th: "ระบบไฟฟ้า & อิเล็กทรอนิกส์", en: "Electrical & Electronic" },
+  generator_power: { th: "เครื่องกำเนิดไฟฟ้า & กำลังไฟ", en: "Generator & Power" },
+  engine_room_pumps_auxiliary: { th: "ห้องเครื่อง & ปั๊ม", en: "Engine Room & Pumps" },
+  cooling: { th: "ระบบทำความเย็น / แอร์", en: "Cooling & HVAC" },
+  water_maker: { th: "ระบบผลิตน้ำจืด (Water Maker)", en: "Water Maker" },
+  plumbing: { th: "ระบบท่อ & สุขาภิบาล", en: "Plumbing" },
+  cleaning: { th: "งานทำความสะอาด & ขัดพ่นสี", en: "Cleaning & Coating" },
+  others: { th: "ระบบอื่นๆ", en: "Others" },
+};
+
+export const WORK_NATURES = [
+  "service",
+  "repair",
+  "new_installation",
+  "rebuild",
+  "additional_work",
+] as const;
+export type WorkNature = (typeof WORK_NATURES)[number];
+
+export const WORK_NATURE_LABELS: Record<WorkNature, { th: string; en: string }> = {
+  service: { th: "ตรวจเช็คตามระยะ (Service)", en: "Service" },
+  repair: { th: "งานซ่อมแซม (Repair)", en: "Repair" },
+  new_installation: { th: "ติดตั้งใหม่ (New Installation)", en: "New Installation" },
+  rebuild: { th: "โอเวอร์ฮอล / ยกเครื่อง (Rebuild)", en: "Rebuild" },
+  additional_work: { th: "งานเพิ่มเติม (Additional)", en: "Additional Work" },
+};
+
 export type ProjectWorkOrder = {
   id: string;
   number: string;
   title: string;
   description: string | null;
   type: string;
-  jobSystem: string | null;
+  jobSystem: JobSystem | string | null;
+  workNature?: WorkNature | string | null;
   workTypeId: string | null;
   priority: WorkOrderPriority;
   status: WorkOrderStatus;
@@ -31,10 +72,10 @@ export type ProjectWorkOrder = {
   scheduleEnd: string;
   billable: boolean;
   completedDate: string | null;
-  estimatedHours: string | null;
-  actualHours: string | null;
-  estimatedCost: string | null;
-  actualCost: string | null;
+  estimatedHours: string | number | null;
+  actualHours: string | number | null;
+  estimatedCost: string | number | null;
+  actualCost: string | number | null;
   notes: string | null;
   createdAt: string;
   updatedAt: string;
@@ -47,10 +88,17 @@ export type CreateProjectWorkOrderInput = {
   title: string;
   description?: string;
   workTypeId?: string;
+  jobSystem?: JobSystem | null;
+  workNature?: WorkNature | null;
   priority?: WorkOrderPriority;
   status?: WorkOrderStatus;
   scheduleStart: string;
   scheduleEnd: string;
+  progress?: number | null;
+  estimatedHours?: number | null;
+  actualHours?: number | null;
+  estimatedCost?: number | null;
+  actualCost?: number | null;
   billable?: boolean;
   notes?: string;
   technicianIds?: string[];

@@ -11,6 +11,9 @@ import {
   Search,
   X,
   Calendar,
+  Building2,
+  DollarSign,
+  Clock,
 } from "lucide-react";
 import { Breadcrumb } from "@/components/Breadcrumb.tsx";
 import { Button } from "@/components/ui/Button.tsx";
@@ -40,15 +43,26 @@ import {
   PROJECT_PRIORITIES,
   type VesselProject,
 } from "@/api/vessel-projects.ts";
+import { useClients, type Client } from "@/api/clients.ts";
 import { ApiError } from "@/api/client.ts";
 
 const PAGE_SIZE = 10;
 
-function ProjectRow({ vesselId, project }: { vesselId: string; project: VesselProject }) {
+function ProjectRow({
+  vesselId,
+  project,
+  clients,
+}: {
+  vesselId: string;
+  project: VesselProject;
+  clients?: Client[];
+}) {
   const update = useUpdateVesselProject(vesselId, project.id);
   const del = useDeleteVesselProject(vesselId);
   const navigate = useNavigate();
   const [editOpen, setEditOpen] = useState(false);
+
+  const client = useMemo(() => clients?.find((c) => c.id === project.clientId), [clients, project.clientId]);
 
   const patch = async (field: "status" | "priority", value: string) => {
     try {
@@ -89,9 +103,30 @@ function ProjectRow({ vesselId, project }: { vesselId: string; project: VesselPr
             <span className="block truncate text-[14px] font-semibold text-ink group-hover/btn:text-accent group-hover/btn:underline">
               {project.name}
             </span>
+            {project.portName && (
+              <span className="block text-[11px] text-ink-muted truncate font-mono">
+                ท่าเรือ: {project.portName}
+              </span>
+            )}
           </div>
         </button>
       </TableCell>
+
+      <TableCell>
+        {client ? (
+          <div className="flex items-center gap-1.5 min-w-0">
+            <Building2 className="h-3.5 w-3.5 text-accent shrink-0" />
+            <span className="text-[13px] font-medium text-ink truncate" title={client.name}>
+              {client.name}
+            </span>
+          </div>
+        ) : (
+          <span className="text-ink-muted text-[13px] truncate">
+            {project.ownerName || "—"}
+          </span>
+        )}
+      </TableCell>
+
       <TableCell>
         <InlineEnumCell
           kind="status"
@@ -116,7 +151,11 @@ function ProjectRow({ vesselId, project }: { vesselId: string; project: VesselPr
           <span>{project.berthArrivalDate ?? "—"} → {project.berthDepartureDate ?? "—"}</span>
         </div>
       </TableCell>
-      <TableCell className="text-ink-muted">{project.portName ?? "—"}</TableCell>
+
+      <TableCell className="font-mono text-[13px] text-ink">
+        {project.budget ? `฿${Number(project.budget).toLocaleString()}` : "—"}
+      </TableCell>
+
       <TableCell className="pr-4 text-right">
         <div className="flex items-center justify-end gap-1">
           <button
@@ -168,12 +207,21 @@ export default function VesselDetailPage() {
     error: projectsErrorObj,
     refetch: refetchProjects,
   } = useVesselProjects(vesselId);
+  const { data: clients } = useClients();
   const deleteVessel = useDeleteVessel();
 
   const [projectSearch, setProjectSearch] = useState("");
   const [projectPage, setProjectPage] = useState(1);
   const [editVesselOpen, setEditVesselOpen] = useState(false);
   const [newProjectOpen, setNewProjectOpen] = useState(false);
+
+  const vesselStats = useMemo(() => {
+    const list = projects ?? [];
+    const total = list.length;
+    const active = list.filter((p) => p.status === "active" || p.status === "planning").length;
+    const totalBudget = list.reduce((sum, p) => sum + (Number(p.budget) || 0), 0);
+    return { total, active, totalBudget };
+  }, [projects]);
 
   const filteredProjects = useMemo(() => {
     if (!projects) return [];
@@ -302,6 +350,31 @@ export default function VesselDetailPage() {
           }
         />
 
+        {/* Vessel KPI Metrics */}
+        <div className="mt-5 grid grid-cols-3 gap-3">
+          <div className="rounded-(--radius-lg) border border-line bg-surface p-3.5 shadow-xs">
+            <div className="flex items-center gap-2 text-ink-muted">
+              <FolderKanban className="h-4 w-4 text-accent" />
+              <span className="text-[12px] font-medium">โครงการทั้งหมด</span>
+            </div>
+            <div className="mt-1 text-xl font-bold text-ink">{vesselStats.total} รายการ</div>
+          </div>
+          <div className="rounded-(--radius-lg) border border-line bg-surface p-3.5 shadow-xs">
+            <div className="flex items-center gap-2 text-ink-muted">
+              <Clock className="h-4 w-4 text-accent" />
+              <span className="text-[12px] font-medium">กำลังดำเนินการ</span>
+            </div>
+            <div className="mt-1 text-xl font-bold text-ink">{vesselStats.active} โครงการ</div>
+          </div>
+          <div className="rounded-(--radius-lg) border border-line bg-surface p-3.5 shadow-xs">
+            <div className="flex items-center gap-2 text-ink-muted">
+              <DollarSign className="h-4 w-4 text-accent" />
+              <span className="text-[12px] font-medium">งบประมาณรวม</span>
+            </div>
+            <div className="mt-1 text-xl font-bold text-ink">฿{vesselStats.totalBudget.toLocaleString()}</div>
+          </div>
+        </div>
+
         {projectsLoading ? (
           <div className="mt-5 h-32 animate-pulse rounded-(--radius-lg) bg-chrome" />
         ) : projectsError ? (
@@ -338,19 +411,20 @@ export default function VesselDetailPage() {
             <Table>
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
-                  <TableHead className="pl-5 w-[35%]">Project Name</TableHead>
-                  <TableHead className="w-[14%]">Status</TableHead>
-                  <TableHead className="w-[13%]">Priority</TableHead>
-                  <TableHead className="w-[18%]">Berth Schedule</TableHead>
-                  <TableHead className="w-[10%]">Port</TableHead>
-                  <TableHead className="w-[10%] pr-4 text-right">
+                  <TableHead className="pl-5 w-[28%]">Project Name</TableHead>
+                  <TableHead className="w-[18%]">Client / Owner</TableHead>
+                  <TableHead className="w-[12%]">Status</TableHead>
+                  <TableHead className="w-[11%]">Priority</TableHead>
+                  <TableHead className="w-[15%]">Berth Schedule</TableHead>
+                  <TableHead className="w-[10%]">Budget</TableHead>
+                  <TableHead className="w-[6%] pr-4 text-right">
                     <span className="sr-only">Actions</span>
                   </TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {paginatedProjects.map((p) => (
-                  <ProjectRow key={p.id} vesselId={vesselId!} project={p} />
+                  <ProjectRow key={p.id} vesselId={vesselId!} project={p} clients={clients} />
                 ))}
               </TableBody>
             </Table>

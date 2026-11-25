@@ -1,0 +1,248 @@
+// Maps to operations.job_parts in ems-backend / database schema
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { apiClient } from "./client.ts";
+
+export const JOB_PART_STATUSES = [
+  "planned",
+  "requested",
+  "issued",
+  "used",
+  "returned",
+  "cancelled",
+] as const;
+export type JobPartStatus = (typeof JOB_PART_STATUSES)[number];
+
+export const JOB_PART_STATUS_LABELS: Record<JobPartStatus, { th: string; color: string }> = {
+  planned: { th: "วางแผน", color: "bg-slate-500/10 text-slate-700 dark:text-slate-300 border-slate-300" },
+  requested: { th: "ขอเบิกแล้ว", color: "bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-300" },
+  issued: { th: "จ่ายของแล้ว", color: "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-300" },
+  used: { th: "ใช้งานแล้ว", color: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-300" },
+  returned: { th: "ส่งคืนคลัง", color: "bg-purple-500/10 text-purple-700 dark:text-purple-300 border-purple-300" },
+  cancelled: { th: "ยกเลิก", color: "bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-300" },
+};
+
+export type JobPart = {
+  id: string;
+  projectId: string;
+  workOrderId?: string | null;
+  workOrderNumber?: string | null;
+  partName: string;
+  partNo: string | null;
+  unit: string;
+  source: string;
+  status: JobPartStatus;
+  quantityPlanned: number;
+  quantityRequested: number;
+  quantityIssued: number;
+  quantityUsed: number;
+  quantityReturned: number;
+  unitCost: number;
+  unitSellPrice: number;
+  totalCost: number;
+  totalCustomerPrice: number;
+  notes?: string | null;
+  createdAt: string;
+};
+
+export type CreateJobPartInput = {
+  projectId: string;
+  workOrderId?: string;
+  partName: string;
+  partNo?: string;
+  unit: string;
+  status?: JobPartStatus;
+  quantityRequested: number;
+  quantityUsed?: number;
+  unitCost: number;
+  unitSellPrice?: number;
+  source?: string;
+  notes?: string;
+};
+
+const STORAGE_KEY = "ems_project_job_parts_store";
+
+function getLocalStore(): Record<string, JobPart[]> {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveLocalStore(store: Record<string, JobPart[]>) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+  } catch {
+    // Ignore quota errors
+  }
+}
+
+// Sample parts seeded from standard marine repairs (Water maker filters, gaskets, impeller, synthetic oil, marine cables)
+function getSeedParts(projectId: string): JobPart[] {
+  return [
+    {
+      id: "part-001",
+      projectId,
+      partName: "ชุดซีลเพลาใบจักร (Propeller Shaft Seal Kit 85mm)",
+      partNo: "SEAL-SKF-85M",
+      unit: "ชุด (Set)",
+      source: "คลังสินค้าหลัก",
+      status: "used",
+      quantityPlanned: 2,
+      quantityRequested: 2,
+      quantityIssued: 2,
+      quantityUsed: 2,
+      quantityReturned: 0,
+      unitCost: 14500,
+      unitSellPrice: 18500,
+      totalCost: 29000,
+      totalCustomerPrice: 37000,
+      notes: "เปลี่ยนใส่เพลาซ้ายและเพลาขวา",
+      createdAt: new Date().toISOString(),
+    },
+    {
+      id: "part-002",
+      projectId,
+      partName: "ไส้กรองน้ำมันหล่อลื่นเครื่องกำเนิดไฟฟ้า (Lube Oil Filter)",
+      partNo: "FLT-VOLVO-471",
+      unit: "ชิ้น (Pcs)",
+      source: "คลังสินค้าหลัก",
+      status: "used",
+      quantityPlanned: 4,
+      quantityRequested: 4,
+      quantityIssued: 4,
+      quantityUsed: 4,
+      quantityReturned: 0,
+      unitCost: 1850,
+      unitSellPrice: 2400,
+      totalCost: 7400,
+      totalCustomerPrice: 9600,
+      notes: "ใช้กับ Generator Kohler 40kW",
+      createdAt: new Date().toISOString(),
+    },
+    {
+      id: "part-003",
+      projectId,
+      partName: "ใบพัดปั๊มน้ำทะเล (Raw Water Pump Impeller Neoprene)",
+      partNo: "IMP-JABSCO-17937",
+      unit: "ชุด (Set)",
+      source: "จัดซื้อด่วน",
+      status: "issued",
+      quantityPlanned: 2,
+      quantityRequested: 2,
+      quantityIssued: 2,
+      quantityUsed: 1,
+      quantityReturned: 0,
+      unitCost: 3200,
+      unitSellPrice: 4200,
+      totalCost: 6400,
+      totalCustomerPrice: 8400,
+      notes: "สำรองไว้ในเรือ 1 ชุด",
+      createdAt: new Date().toISOString(),
+    },
+    {
+      id: "part-004",
+      projectId,
+      partName: "น้ำมันเครื่องสังเคราะห์เกรดมารีน (Marine Synthetic Engine Oil 15W-40)",
+      partNo: "OIL-SHELL-RIM4",
+      unit: "ลิตร (Liters)",
+      source: "คลังน้ำมัน",
+      status: "used",
+      quantityPlanned: 60,
+      quantityRequested: 60,
+      quantityIssued: 60,
+      quantityUsed: 55,
+      quantityReturned: 5,
+      unitCost: 280,
+      unitSellPrice: 360,
+      totalCost: 15400,
+      totalCustomerPrice: 19800,
+      notes: "เปลี่ยนถ่ายเครื่องยนต์หลัก Port/Starboard",
+      createdAt: new Date().toISOString(),
+    },
+  ];
+}
+
+const key = (projectId: string) => ["projects", projectId, "job-parts"] as const;
+
+export function useProjectJobParts(projectId: string | undefined) {
+  return useQuery({
+    queryKey: projectId ? key(projectId) : ["projects", "job-parts"],
+    queryFn: async () => {
+      if (!projectId) return [];
+      try {
+        const res = await apiClient.get<JobPart[]>(`/projects/${projectId}/job-parts`);
+        if (Array.isArray(res) && res.length > 0) return res;
+      } catch {
+        // Fallback gracefully to persisted local storage store
+      }
+      const store = getLocalStore();
+      if (!store[projectId]) {
+        store[projectId] = getSeedParts(projectId);
+        saveLocalStore(store);
+      }
+      return store[projectId];
+    },
+    enabled: !!projectId,
+  });
+}
+
+export function useCreateJobPart(projectId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: CreateJobPartInput) => {
+      try {
+        return await apiClient.post<JobPart>(`/projects/${projectId}/job-parts`, input);
+      } catch {
+        const store = getLocalStore();
+        const list = store[projectId] ?? getSeedParts(projectId);
+        const qtyUsed = input.quantityUsed ?? 0;
+        const unitSellPrice = input.unitSellPrice ?? input.unitCost * 1.3;
+        const newPart: JobPart = {
+          id: `part-${Date.now()}`,
+          projectId,
+          workOrderId: input.workOrderId ?? null,
+          partName: input.partName,
+          partNo: input.partNo ?? null,
+          unit: input.unit,
+          source: input.source ?? "คลังสินค้า",
+          status: input.status ?? "requested",
+          quantityPlanned: input.quantityRequested,
+          quantityRequested: input.quantityRequested,
+          quantityIssued: qtyUsed,
+          quantityUsed: qtyUsed,
+          quantityReturned: 0,
+          unitCost: input.unitCost,
+          unitSellPrice,
+          totalCost: qtyUsed * input.unitCost,
+          totalCustomerPrice: qtyUsed * unitSellPrice,
+          notes: input.notes,
+          createdAt: new Date().toISOString(),
+        };
+        store[projectId] = [newPart, ...list];
+        saveLocalStore(store);
+        return newPart;
+      }
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: key(projectId) }),
+  });
+}
+
+export function useDeleteJobPart(projectId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (partId: string) => {
+      try {
+        await apiClient.delete<void>(`/projects/${projectId}/job-parts/${partId}`);
+      } catch {
+        const store = getLocalStore();
+        if (store[projectId]) {
+          store[projectId] = store[projectId].filter((p) => p.id !== partId);
+          saveLocalStore(store);
+        }
+      }
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: key(projectId) }),
+  });
+}
