@@ -18,7 +18,7 @@ import {
   type DispatchStatus,
 } from "@/api/technician-dispatches.ts";
 import { useUpdateProjectWorkOrder } from "@/api/project-work-orders.ts";
-import { Clock, Sun, Sunrise, Sunset, UserCheck, Wrench, Moon } from "lucide-react";
+import { Clock, Sun, Sunrise, Sunset, UserCheck, Wrench } from "lucide-react";
 import { cn } from "@/lib/utils.ts";
 
 export function DispatchTechnicianDrawer({
@@ -83,17 +83,14 @@ export function DispatchTechnicianDrawer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editTarget, open]);
 
-  const selectPresetSlot = (type: "morning" | "afternoon" | "full_day" | "overtime") => {
-    setSlotType(type === "overtime" ? "custom" : type);
+  const selectPresetSlot = (type: "morning" | "afternoon" | "full_day") => {
+    setSlotType(type);
     if (type === "morning") {
       setStartTime(WORKING_HOURS.MORNING_START); // 08:00
       setEndTime(WORKING_HOURS.MORNING_END); // 12:00
     } else if (type === "afternoon") {
       setStartTime(WORKING_HOURS.AFTERNOON_START); // 13:00
       setEndTime(WORKING_HOURS.AFTERNOON_END); // 17:00
-    } else if (type === "overtime") {
-      setStartTime("17:00");
-      setEndTime("21:00");
     } else {
       setStartTime(WORKING_HOURS.START); // 08:00
       setEndTime(WORKING_HOURS.END); // 17:00
@@ -131,8 +128,8 @@ export function DispatchTechnicianDrawer({
       return;
     }
 
-    if (startTime >= endTime) {
-      toast.error(lang === "th" ? "เวลาสิ้นสุดต้องมากกว่าเวลาเริ่มต้น" : "End time must be after start time");
+    if (startTime === endTime) {
+      toast.error(lang === "th" ? "เวลาเริ่มต้นและเวลาสิ้นสุดต้องไม่ตรงกัน" : "Start time and end time cannot be the same");
       return;
     }
 
@@ -261,12 +258,12 @@ export function DispatchTechnicianDrawer({
             />
           </Field>
 
-          {/* Quick Slot Preset Buttons (Normal 08:00-17:00 + Overtime) */}
+          {/* Working Shift Presets (Standard 3 shifts) */}
           <div className="space-y-1.5">
             <label className="text-[12px] font-semibold text-ink">
-              {lang === "th" ? "ช่วงเวลากะงาน (เวลาปกติ & ล่วงเวลา) *" : "Working Shift Presets *"}
+              {lang === "th" ? "ช่วงเวลากะงานมาตรฐาน *" : "Standard Working Shift Presets *"}
             </label>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <div className="grid grid-cols-3 gap-2">
               <button
                 type="button"
                 onClick={() => selectPresetSlot("morning")}
@@ -314,30 +311,14 @@ export function DispatchTechnicianDrawer({
                 <span className="font-mono text-[10px] text-ink-faint">08:00 - 17:00</span>
                 <span className="text-[9px] text-ink-faint">(8 {t.common.hours})</span>
               </button>
-
-              <button
-                type="button"
-                onClick={() => selectPresetSlot("overtime")}
-                className={cn(
-                  "flex flex-col items-center justify-center gap-1 rounded-(--radius-md) border p-2 text-center transition cursor-pointer",
-                  startTime === "17:00" && endTime === "21:00"
-                    ? "border-purple-500 bg-purple-500/10 text-purple-600 font-semibold shadow-xs"
-                    : "border-line bg-surface text-ink-muted hover:border-purple-400 hover:text-ink",
-                )}
-              >
-                <Moon className="h-3.5 w-3.5 text-purple-500" />
-                <span className="text-[11px]">{lang === "th" ? "กะโอที/ค่ำ" : "Overtime"}</span>
-                <span className="font-mono text-[10px] text-ink-faint">17:00 - 21:00</span>
-                <span className="text-[9px] text-ink-faint">(4 {t.common.hours})</span>
-              </button>
             </div>
           </div>
 
-          {/* Time Picker Inputs: Flexible free time selection */}
+          {/* Time Picker Inputs: 24-Hour Selection */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <label className="text-[12px] font-semibold text-ink">
-                {lang === "th" ? "กำหนดเวลาเริ่ม - สิ้นสุด (เลือกหรือพิมพ์เวลาใดก็ได้)" : "Work Hours (Select or enter any time)"}
+                {lang === "th" ? "กำหนดเวลาเริ่ม - สิ้นสุด (เลือกได้ตลอด 24 ชม.)" : "Work Hours (24-Hour Selection)"}
               </label>
               {calculatedHours > 0 && (
                 <span className="text-[11px] font-mono text-accent font-semibold">
@@ -380,37 +361,6 @@ export function DispatchTechnicianDrawer({
                   ))}
                 </select>
               </div>
-            </div>
-
-            {/* Quick Time Shortcuts */}
-            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-              <span className="text-[10px] text-ink-faint">{lang === "th" ? "เวลาด่วน:" : "Quick:"}</span>
-              {[
-                { label: "08:00-17:00 (ปกติ)", s: "08:00", e: "17:00", t: "full_day" as const },
-                { label: "08:00-12:00", s: "08:00", e: "12:00", t: "morning" as const },
-                { label: "13:00-17:00", s: "13:00", e: "17:00", t: "afternoon" as const },
-                { label: "17:00-20:00 (OT 3h)", s: "17:00", e: "20:00", t: "custom" as const },
-                { label: "17:00-22:00 (OT 5h)", s: "17:00", e: "22:00", t: "custom" as const },
-                { label: "06:00-15:00 (กะเช้า)", s: "06:00", e: "15:00", t: "custom" as const },
-              ].map((p) => (
-                <button
-                  key={p.label}
-                  type="button"
-                  onClick={() => {
-                    setSlotType(p.t);
-                    setStartTime(p.s);
-                    setEndTime(p.e);
-                  }}
-                  className={cn(
-                    "rounded px-2 py-0.5 text-[10px] font-mono transition border cursor-pointer",
-                    startTime === p.s && endTime === p.e
-                      ? "border-accent bg-accent text-white font-semibold"
-                      : "border-line bg-chrome/60 text-ink-muted hover:border-accent hover:text-ink",
-                  )}
-                >
-                  {p.label}
-                </button>
-              ))}
             </div>
           </div>
 
