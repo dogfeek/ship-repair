@@ -339,7 +339,7 @@ export function DispatchTechnicianDrawer({
                 >
                   {TIME_SLOT_OPTIONS.slice(0, -1).map((tVal) => (
                     <option key={tVal} value={tVal}>
-                      {tVal} น.
+                      {tVal}{lang === "th" ? " น." : ""}
                     </option>
                   ))}
                 </select>
@@ -356,7 +356,7 @@ export function DispatchTechnicianDrawer({
                 >
                   {TIME_SLOT_OPTIONS.slice(1).map((tVal) => (
                     <option key={tVal} value={tVal}>
-                      {tVal} น.
+                      {tVal}{lang === "th" ? " น." : ""}
                     </option>
                   ))}
                 </select>
@@ -401,10 +401,10 @@ export function DispatchTechnicianDrawer({
               onChange={(e) => setStatus(e.target.value as DispatchStatus)}
               className="flex h-9 w-full rounded-(--radius-md) border border-line bg-surface px-3 text-sm text-ink outline-none focus:border-focus-ring"
             >
-              <option value="scheduled">{lang === "th" ? "ตามกำหนดการ (Scheduled)" : "Scheduled"}</option>
-              <option value="in_progress">{lang === "th" ? "กำลังปฏิบัติงาน (In Progress)" : "In Progress"}</option>
-              <option value="completed">{lang === "th" ? "เสร็จสิ้น (Completed)" : "Completed"}</option>
-              <option value="cancelled">{lang === "th" ? "ยกเลิก (Cancelled)" : "Cancelled"}</option>
+              <option value="scheduled">{lang === "th" ? "ตามกำหนดการ" : "Scheduled"}</option>
+              <option value="in_progress">{lang === "th" ? "กำลังปฏิบัติงาน" : "In Progress"}</option>
+              <option value="completed">{lang === "th" ? "เสร็จสิ้น" : "Completed"}</option>
+              <option value="cancelled">{lang === "th" ? "ยกเลิก" : "Cancelled"}</option>
             </select>
           </Field>
         </div>

@@ -5,25 +5,25 @@ import { apiClient } from "./client.ts";
 export const QC_STATUSES = ["scheduled", "in_progress", "passed", "failed", "conditional", "cancelled"] as const;
 export type QcStatus = (typeof QC_STATUSES)[number];
 
-export const QC_STATUS_LABELS: Record<QcStatus, { th: string; color: string }> = {
-  scheduled: { th: "นัดหมายตรวจ", color: "bg-slate-500/10 text-slate-700 dark:text-slate-300 border-slate-300" },
-  in_progress: { th: "กำลังตรวจสอบ", color: "bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-300" },
-  passed: { th: "ผ่านการทดสอบ (Pass)", color: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-300" },
-  failed: { th: "ไม่ผ่าน (Failed)", color: "bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-300" },
-  conditional: { th: "ผ่านมีเงื่อนไข", color: "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-300" },
-  cancelled: { th: "ยกเลิก", color: "bg-slate-500/10 text-slate-700 dark:text-slate-300 border-slate-300" },
+export const QC_STATUS_LABELS: Record<QcStatus, { th: string; en: string; color: string }> = {
+  scheduled: { th: "นัดหมายตรวจ", en: "Scheduled", color: "bg-slate-500/10 text-slate-700 dark:text-slate-300 border-slate-300" },
+  in_progress: { th: "กำลังตรวจสอบ", en: "In Progress", color: "bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-300" },
+  passed: { th: "ผ่านการทดสอบ", en: "Passed", color: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-300" },
+  failed: { th: "ไม่ผ่านการทดสอบ", en: "Failed", color: "bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-300" },
+  conditional: { th: "ผ่านมีเงื่อนไข", en: "Conditional Pass", color: "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-300" },
+  cancelled: { th: "ยกเลิก", en: "Cancelled", color: "bg-slate-500/10 text-slate-700 dark:text-slate-300 border-slate-300" },
 };
 
 export const QC_TYPES = ["incoming", "process", "final", "safety", "audit", "product"] as const;
 export type QcType = (typeof QC_TYPES)[number];
 
-export const QC_TYPE_LABELS: Record<QcType, string> = {
-  incoming: "ตรวจรับชิ้นส่วน (Incoming)",
-  process: "ตรวจระหว่างขั้นตอน (In-Process)",
-  final: "ตรวจรับรองส่งมอบ (Final Inspection)",
-  safety: "ตรวจมาตรฐานความปลอดภัย (Safety Check)",
-  audit: "การตรวจสอบระบบ (Audit)",
-  product: "ตรวจสมรรถนะเครื่อง (Product / Trial)",
+export const QC_TYPE_LABELS: Record<QcType, { th: string; en: string }> = {
+  incoming: { th: "ตรวจรับชิ้นส่วน", en: "Incoming Inspection" },
+  process: { th: "ตรวจระหว่างขั้นตอน", en: "In-Process Check" },
+  final: { th: "ตรวจรับรองส่งมอบ", en: "Final Inspection" },
+  safety: { th: "ตรวจมาตรฐานความปลอดภัย", en: "Safety Audit" },
+  audit: { th: "การตรวจสอบระบบ", en: "System Audit" },
+  product: { th: "ตรวจสมรรถนะเครื่อง", en: "Performance Trial" },
 };
 
 export type QcInspection = {

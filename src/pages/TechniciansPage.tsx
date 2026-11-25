@@ -316,7 +316,7 @@ export default function TechniciansPage() {
                   {profile?.skills && profile.skills.length > 0 && (
                     <div className="mt-3.5 space-y-1.5">
                       <p className="text-[11px] font-medium text-ink-muted">
-                        {lang === "th" ? "ทักษะและความสามารถ (Skills):" : "Skills:"}
+                        {lang === "th" ? "ทักษะและความเชี่ยวชาญ:" : "Skills:"}
                       </p>
                       <div className="flex flex-wrap gap-1">
                         {profile.skills.map((skill) => (

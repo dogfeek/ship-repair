@@ -46,13 +46,13 @@ export const DISPATCH_ROLES = [
 export type DispatchRole = (typeof DISPATCH_ROLES)[number];
 
 export const DISPATCH_ROLE_LABELS: Record<DispatchRole, { th: string; en: string }> = {
-  lead: { th: "หัวหน้าชุดช่าง (Lead Technician)", en: "Lead Technician" },
-  mechanical: { th: "ช่างเครื่องกลเรือ (Marine Mechanical)", en: "Marine Mechanical" },
-  electrical: { th: "ช่างไฟและอิเล็กทรอนิกส์ (Marine Electrical)", en: "Marine Electrical" },
-  hydraulic: { th: "ช่างระบบไฮดรอลิก & หางเสือ (Hydraulics & Steering)", en: "Hydraulics & Steering" },
-  hull_welder: { th: "ช่างตัวเรือและงานเชื่อม (Hull & Welding)", en: "Hull & Welding" },
-  inspector: { th: "ช่างตรวจสอบคุณภาพ (QC Inspector)", en: "QC Inspector" },
-  assistant: { th: "ช่างผู้ช่วย (Assistant)", en: "Assistant" },
+  lead: { th: "หัวหน้าชุดช่าง", en: "Lead Technician" },
+  mechanical: { th: "ช่างเครื่องกลเรือ", en: "Marine Mechanical" },
+  electrical: { th: "ช่างไฟและอิเล็กทรอนิกส์", en: "Marine Electrical" },
+  hydraulic: { th: "ช่างระบบไฮดรอลิกและหางเสือ", en: "Hydraulics & Steering" },
+  hull_welder: { th: "ช่างตัวเรือและงานเชื่อม", en: "Hull & Welding" },
+  inspector: { th: "ช่างตรวจสอบคุณภาพ", en: "QC Inspector" },
+  assistant: { th: "ช่างผู้ช่วย", en: "Assistant" },
 };
 
 export type TechnicianDispatch = {

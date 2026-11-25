@@ -33,7 +33,7 @@ type FormValues = z.infer<typeof schema>;
 const DEFAULTS: FormValues = {
   partName: "",
   partNo: "",
-  unit: "ชิ้น (Pcs)",
+  unit: "ชิ้น",
   source: "คลังสินค้าหลัก",
   status: "requested",
   quantityRequested: 1,

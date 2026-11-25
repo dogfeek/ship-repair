@@ -30,7 +30,7 @@ export const JOB_SYSTEM_LABELS: Record<JobSystem, { th: string; en: string }> = 
   generator_power: { th: "เครื่องกำเนิดไฟฟ้า & กำลังไฟ", en: "Generator & Power" },
   engine_room_pumps_auxiliary: { th: "ห้องเครื่อง & ปั๊ม", en: "Engine Room & Pumps" },
   cooling: { th: "ระบบทำความเย็น / แอร์", en: "Cooling & HVAC" },
-  water_maker: { th: "ระบบผลิตน้ำจืด (Water Maker)", en: "Water Maker" },
+  water_maker: { th: "ระบบผลิตน้ำจืด", en: "Water Maker" },
   plumbing: { th: "ระบบท่อ & สุขาภิบาล", en: "Plumbing" },
   cleaning: { th: "งานทำความสะอาด & ขัดพ่นสี", en: "Cleaning & Coating" },
   others: { th: "ระบบอื่นๆ", en: "Others" },
@@ -46,11 +46,11 @@ export const WORK_NATURES = [
 export type WorkNature = (typeof WORK_NATURES)[number];
 
 export const WORK_NATURE_LABELS: Record<WorkNature, { th: string; en: string }> = {
-  service: { th: "ตรวจเช็คตามระยะ (Service)", en: "Service" },
-  repair: { th: "งานซ่อมแซม (Repair)", en: "Repair" },
-  new_installation: { th: "ติดตั้งใหม่ (New Installation)", en: "New Installation" },
-  rebuild: { th: "โอเวอร์ฮอล / ยกเครื่อง (Rebuild)", en: "Rebuild" },
-  additional_work: { th: "งานเพิ่มเติม (Additional)", en: "Additional Work" },
+  service: { th: "ตรวจเช็คตามระยะ", en: "Service" },
+  repair: { th: "งานซ่อมแซม", en: "Repair" },
+  new_installation: { th: "ติดตั้งใหม่", en: "New Installation" },
+  rebuild: { th: "โอเวอร์ฮอล / ยกเครื่อง", en: "Rebuild" },
+  additional_work: { th: "งานเพิ่มเติม", en: "Additional Work" },
 };
 
 export type ProjectWorkOrder = {

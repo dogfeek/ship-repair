@@ -212,7 +212,7 @@ function WorkOrderRow({
             to={workOrderDetailPath}
             className="rounded-(--radius-sm) p-1.5 text-ink-faint transition hover:bg-surface hover:text-accent active:scale-90"
             aria-label={lang === "th" ? "ดูรายละเอียดและจัดเวลาช่าง" : "View Details & Dispatch"}
-            title={lang === "th" ? "ดูรายละเอียดและจัดเวลาช่าง (08:00 - 17:00)" : "View Details & Dispatch"}
+            title={lang === "th" ? "ดูรายละเอียดและจัดเวลาช่าง" : "View Details & Dispatch"}
           >
             <ExternalLink className="h-4 w-4" />
           </Link>
@@ -356,12 +356,12 @@ export default function ProjectDetailPage() {
   const currencySymbol = lang === "th" ? "฿" : "$";
 
   const facts: { label: string; value: React.ReactNode }[] = [
-    { label: lang === "th" ? "เจ้าของเรือ (Owner)" : "Owner", value: project.ownerName },
-    { label: lang === "th" ? "ท่าเรือ (Port)" : "Port", value: project.portName },
-    { label: lang === "th" ? "วันเข้าเทียบ (Berth Arrival)" : "Berth Arrival", value: project.berthArrivalDate },
-    { label: lang === "th" ? "วันออกเทียบ (Berth Departure)" : "Berth Departure", value: project.berthDepartureDate },
-    { label: lang === "th" ? "ลูกค้า (Client)" : "Client", value: client?.name },
-    { label: lang === "th" ? "งบประมาณ (Budget)" : "Budget", value: project.budget ? `${currencySymbol}${Number(project.budget).toLocaleString()}` : undefined },
+    { label: lang === "th" ? "เจ้าของเรือ" : "Owner", value: project.ownerName },
+    { label: lang === "th" ? "ท่าเรือ" : "Port", value: project.portName },
+    { label: lang === "th" ? "วันเข้าเทียบ" : "Berth Arrival", value: project.berthArrivalDate },
+    { label: lang === "th" ? "วันออกเทียบ" : "Berth Departure", value: project.berthDepartureDate },
+    { label: lang === "th" ? "ลูกค้า" : "Client", value: client?.name },
+    { label: lang === "th" ? "งบประมาณ" : "Budget", value: project.budget ? `${currencySymbol}${Number(project.budget).toLocaleString()}` : undefined },
   ].filter((f) => f.value);
 
   return (

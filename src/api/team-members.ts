@@ -32,7 +32,7 @@ export const TECHNICIAN_METADATA: Record<string, TechnicianProfile> = {
   "80882333-58a6-492c-8b04-e26d4e8ad3be": {
     employeeCode: "2609261",
     roleTitle: { th: "หัวหน้าช่างเครื่องกลเรือ", en: "Lead Marine Mechanical" },
-    specialization: { th: "ระบบขับเคลื่อน & เครื่องยนต์เรือ (Propulsion & Engines)", en: "Propulsion & Marine Engines" },
+    specialization: { th: "ระบบขับเคลื่อนและเครื่องยนต์เรือ", en: "Propulsion & Marine Engines" },
     skills: ["Shaft Alignment", "Engine Overhaul", "Propeller Seal", "Stern Tube Inspection"],
     phone: "+66 81 445 2819",
     email: "m.technician@cirrus.local",
@@ -80,7 +80,7 @@ export const TECHNICIAN_METADATA: Record<string, TechnicianProfile> = {
   "95bed314-8681-40aa-ac53-d37134d2567f": {
     employeeCode: "26060601",
     roleTitle: { th: "ช่างเชื่อมโครงสร้าง & ตัวเรือ", en: "Marine Hull & Coded Welder" },
-    specialization: { th: "งานเชื่อมเหล็กและอะลูมิเนียมเรือ (Steel & Aluminum)", en: "Steel & Aluminum Hull Fabrication" },
+    specialization: { th: "งานเชื่อมเหล็กและอะลูมิเนียมเรือ", en: "Steel & Aluminum Hull Fabrication" },
     skills: ["SMAW/TIG Welding", "Plate Renewal", "Zinc Anode Fitting", "Ultrasonic Prep"],
     phone: "+66 82 334 1188",
     email: "touch@cirrus.local",

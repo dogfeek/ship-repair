@@ -139,7 +139,7 @@ export default function WorkOrderDetailPage() {
       setWarehouseSynced(true);
       toast.success(
         lang === "th"
-          ? `ส่งคำขอเบิกพัสดุสำหรับใบสั่งงาน #${workOrder?.number ?? ""} ไปยังระบบเว็บคลังสินค้าภายนอกเรียบร้อยแล้ว (Payload Synced)`
+          ? `ส่งคำขอเบิกพัสดุสำหรับใบสั่งงาน #${workOrder?.number ?? ""} ไปยังระบบเว็บคลังสินค้าภายนอกเรียบร้อยแล้ว`
           : `Requisition slip for #${workOrder?.number ?? ""} transmitted to external warehouse web portal successfully`,
       );
     }, 800);
@@ -227,7 +227,7 @@ export default function WorkOrderDetailPage() {
               className="gap-2 bg-accent text-white shadow-xs hover:bg-accent/90"
             >
               <Plus className="h-4 w-4" />
-              {lang === "th" ? "กระจายงานให้ช่าง (08:00 - 17:00)" : "Dispatch Technician"}
+              {lang === "th" ? "กระจายงานให้ช่าง" : "Dispatch Technician"}
             </Button>
 
             <Button
@@ -343,7 +343,7 @@ export default function WorkOrderDetailPage() {
             )}
           >
             <Clock className="h-4 w-4" />
-            <span>{lang === "th" ? "การกระจายงานให้ช่าง (08:00 - 17:00)" : "Technician Dispatches (08:00 - 17:00)"}</span>
+            <span>{lang === "th" ? "การกระจายงานให้ช่าง" : "Technician Dispatches"}</span>
             <span className="rounded-full bg-accent-tint px-2 py-0.5 text-[11px] font-mono text-accent">
               {dispatches.length}
             </span>
@@ -372,7 +372,7 @@ export default function WorkOrderDetailPage() {
             )}
           >
             <Package className="h-4 w-4" />
-            <span>{lang === "th" ? "อะไหล่ & อุปกรณ์" : "Job Parts & Materials"}</span>
+            <span>{lang === "th" ? "อะไหล่และอุปกรณ์" : "Job Parts & Materials"}</span>
             <span className="rounded-full bg-chrome px-2 py-0.5 text-[11px] font-mono text-ink-muted">
               {relatedParts.length}
             </span>
@@ -388,7 +388,7 @@ export default function WorkOrderDetailPage() {
             )}
           >
             <ShieldCheck className="h-4 w-4" />
-            <span>{lang === "th" ? "รายงานช่าง & ตรวจ QC" : "Tech Reports & QC"}</span>
+            <span>{lang === "th" ? "รายงานช่าง & ตรวจสอบคุณภาพ" : "Tech Reports & QC"}</span>
           </button>
         </div>
 
@@ -403,14 +403,14 @@ export default function WorkOrderDetailPage() {
                     <Sun className="h-5 w-5 text-amber-500" />
                     <span>
                       {lang === "th"
-                        ? "ตารางเวลาการกระจายงานช่างซ่อมบำรุง (เวลาปกติ 08:00 - 17:00 น. & กะล่วงเวลา/นอกเวลา)"
-                        : "Technician Working Schedule (Standard 08:00 - 17:00 & Overtime)"}
+                        ? "ตารางเวลาการกระจายงานช่างซ่อมบำรุง"
+                        : "Technician Working Schedule"}
                     </span>
                   </h3>
                   <p className="mt-1 text-[13px] text-ink-muted">
                     {lang === "th"
-                      ? "กำหนดช่างผู้รับผิดชอบ, วันที่ และช่วงเวลา (รอบปกติ 08:00-17:00 น. หรือเลือกเวลานอกกะ / โอทีได้ตามจริง)"
-                      : "Assign technicians, working dates, and hours (Standard 08:00-17:00 or flexible overtime/custom shifts)"}
+                      ? "กำหนดช่างผู้รับผิดชอบ, วันที่ และช่วงเวลา (รอบกะปกติ 08:00-17:00 น. หรือเลือกเวลานอกกะได้ตามจริง)"
+                      : "Assign technicians, working dates, and hours (Standard 08:00-17:00 or flexible shifts)"}
                   </p>
                 </div>
 
@@ -427,13 +427,15 @@ export default function WorkOrderDetailPage() {
               <div className="mt-5 rounded-(--radius-md) border border-line bg-surface p-4">
                 <div className="flex items-center justify-between text-[11px] font-semibold text-ink-muted">
                   <span className="flex items-center gap-1 text-accent">
-                    <Sunrise className="h-3.5 w-3.5" /> 08:00 น. เริ่มงาน
+                    <Sunrise className="h-3.5 w-3.5" /> {lang === "th" ? "08:00 น. เริ่มงาน" : "08:00 Shift Start"}
                   </span>
-                  <span className="text-ink-faint">10:00 น.</span>
-                  <span className="rounded bg-amber-500/10 px-1.5 py-0.5 text-amber-600 font-mono">12:00 - 13:00 พักเที่ยง</span>
-                  <span className="text-ink-faint">15:00 น.</span>
+                  <span className="text-ink-faint">{lang === "th" ? "10:00 น." : "10:00"}</span>
+                  <span className="rounded bg-amber-500/10 px-1.5 py-0.5 text-amber-600 font-mono">
+                    {lang === "th" ? "12:00 - 13:00 พักเที่ยง" : "12:00 - 13:00 Lunch"}
+                  </span>
+                  <span className="text-ink-faint">{lang === "th" ? "15:00 น." : "15:00"}</span>
                   <span className="flex items-center gap-1 text-rose-500">
-                    <Sunset className="h-3.5 w-3.5" /> 17:00 น. เลิกงาน
+                    <Sunset className="h-3.5 w-3.5" /> {lang === "th" ? "17:00 น. เลิกงาน" : "17:00 Shift End"}
                   </span>
                 </div>
                 <div className="mt-2 grid grid-cols-2 gap-2">
@@ -516,7 +518,7 @@ export default function WorkOrderDetailPage() {
                         <div className="mt-3.5 flex items-center gap-2">
                           <div className="inline-flex items-center gap-1.5 rounded-(--radius-sm) border border-line bg-chrome px-2.5 py-1 text-[12px] font-mono font-semibold text-ink">
                             <Clock className="h-3.5 w-3.5 text-accent" />
-                            <span>{disp.startTime} - {disp.endTime} น.</span>
+                            <span>{disp.startTime} - {disp.endTime}{lang === "th" ? " น." : ""}</span>
                             <span className="text-[11px] font-normal text-ink-muted">({disp.hours} {t.common.hours})</span>
                           </div>
 
@@ -537,7 +539,7 @@ export default function WorkOrderDetailPage() {
                           )}
                           {(disp.slotType === "custom" || disp.endTime > "17:00" || disp.startTime < "08:00") && (
                             <span className="inline-flex items-center gap-1 rounded bg-purple-500/10 px-2 py-0.5 text-[11px] font-medium text-purple-700 dark:text-purple-300">
-                              <Moon className="h-3 w-3" /> {disp.endTime > "17:00" ? (lang === "th" ? "ล่วงเวลา (OT)" : "Overtime") : (lang === "th" ? "กะพิเศษ" : "Custom")}
+                              <Moon className="h-3 w-3" /> {disp.endTime > "17:00" ? (lang === "th" ? "ล่วงเวลา" : "Overtime") : (lang === "th" ? "กะพิเศษ" : "Custom")}
                             </span>
                           )}
                         </div>
@@ -613,7 +615,7 @@ export default function WorkOrderDetailPage() {
               <div className="space-y-4">
                 <div>
                   <label className="text-[11px] font-medium uppercase tracking-wider text-ink-muted">
-                    {lang === "th" ? "ระบบของเรือ (Ship System)" : "Ship System"}
+                    {lang === "th" ? "ระบบของเรือ" : "Ship System"}
                   </label>
                   <p className="mt-1 text-[14px] font-semibold text-ink">
                     {jobSystemLabel ?? (lang === "th" ? "ไม่ได้ระบุ" : "Not specified")}
@@ -622,7 +624,7 @@ export default function WorkOrderDetailPage() {
 
                 <div>
                   <label className="text-[11px] font-medium uppercase tracking-wider text-ink-muted">
-                    {lang === "th" ? "ลักษณะงาน (Work Nature)" : "Work Nature"}
+                    {lang === "th" ? "ลักษณะงาน" : "Work Nature"}
                   </label>
                   <p className="mt-1 text-[14px] font-semibold text-ink">
                     {workNatureLabel ?? (lang === "th" ? "ไม่ได้ระบุ" : "Not specified")}
@@ -631,7 +633,7 @@ export default function WorkOrderDetailPage() {
 
                 <div>
                   <label className="text-[11px] font-medium uppercase tracking-wider text-ink-muted">
-                    {lang === "th" ? "ประเภทงาน (Work Type)" : "Work Type"}
+                    {lang === "th" ? "ประเภทงาน" : "Work Type"}
                   </label>
                   <p className="mt-1 text-[14px] font-semibold text-ink">
                     {workTypeName ?? (lang === "th" ? "งานซ่อมทั่วไป" : "Standard Work Type")}
@@ -642,7 +644,7 @@ export default function WorkOrderDetailPage() {
               <div className="space-y-4">
                 <div>
                   <label className="text-[11px] font-medium uppercase tracking-wider text-ink-muted">
-                    {lang === "th" ? "คำอธิบายงาน (Description)" : "Description"}
+                    {lang === "th" ? "คำอธิบายงาน" : "Description"}
                   </label>
                   <p className="mt-1 text-[13px] text-ink-muted whitespace-pre-wrap leading-relaxed">
                     {workOrder.description || (lang === "th" ? "ไม่มีคำอธิบายเพิ่มเติม" : "No description provided.")}
@@ -674,7 +676,7 @@ export default function WorkOrderDetailPage() {
                       <Globe className="h-3 w-3" />
                       {warehouseSynced
                         ? (lang === "th" ? "🟢 ซิงค์กับเว็บคลังสินค้าภายนอกสำเร็จ" : "🟢 Synced with Warehouse Web")
-                        : (lang === "th" ? "🟢 พร้อมเชื่อมต่อเว็บคลังสินค้าภายนอก (API Ready)" : "🟢 External Warehouse Integration Ready")}
+                        : (lang === "th" ? "🟢 พร้อมเชื่อมต่อเว็บคลังสินค้าภายนอก" : "🟢 External Warehouse Integration Ready")}
                     </span>
                     <span className="font-mono text-[11px] text-ink-muted">
                       REQ-NO: <strong className="text-ink">REQ-WO-{workOrder.number}</strong>
@@ -737,7 +739,7 @@ export default function WorkOrderDetailPage() {
               {/* 4-Stage Requisition Workflow */}
               <div className="mt-5 rounded-(--radius-md) border border-line bg-surface p-4">
                 <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
-                  {lang === "th" ? "ขั้นตอนการเบิกจ่ายพัสดุ (Requisition Lifecycle)" : "Requisition Fulfillment Steps"}
+                  {lang === "th" ? "ขั้นตอนการเบิกจ่ายพัสดุ" : "Requisition Fulfillment Steps"}
                 </div>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
                   <div className="flex items-center gap-2 rounded bg-chrome p-2.5 border border-line/60">
@@ -756,7 +758,7 @@ export default function WorkOrderDetailPage() {
                     <div>
                       <div className="text-[12px] font-semibold text-ink">{lang === "th" ? "ส่งเข้าเว็บคลังสินค้า" : "2. Warehouse Web"}</div>
                       <div className="text-[10px] font-medium text-ink-muted">
-                        {warehouseSynced ? (lang === "th" ? "ส่งคำขอแล้ว" : "Payload Sent") : (lang === "th" ? "พร้อมเชื่อมต่อ API" : "Integration Ready")}
+                        {warehouseSynced ? (lang === "th" ? "ส่งคำขอแล้ว" : "Payload Sent") : (lang === "th" ? "พร้อมเชื่อมต่อระบบ" : "Integration Ready")}
                       </div>
                     </div>
                   </div>
@@ -898,7 +900,11 @@ export default function WorkOrderDetailPage() {
                                 : "bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-300/40",
                             )}
                           >
-                            {p.status}
+                            {p.status === "used"
+                              ? (lang === "th" ? "ใช้งานแล้ว" : "Used")
+                              : p.status === "issued"
+                              ? (lang === "th" ? "จ่ายพัสดุแล้ว" : "Issued")
+                              : (lang === "th" ? "ขอเบิกแล้ว" : "Requested")}
                           </span>
                         </td>
                         <td className="px-4 py-3">
@@ -921,11 +927,11 @@ export default function WorkOrderDetailPage() {
           <div className="space-y-4">
             <div>
               <h3 className="font-display text-[18px] font-semibold text-ink">
-                {lang === "th" ? "การตรวจสอบคุณภาพและการรับรองงาน (QC & Inspection Approval)" : "QC Inspections & Sign-off Hierarchy"}
+                {lang === "th" ? "การตรวจสอบคุณภาพและการรับรองงาน" : "QC Inspections & Sign-off Hierarchy"}
               </h3>
               <p className="mt-1 text-[13px] text-ink-muted">
                 {lang === "th"
-                  ? "ลำดับการอนุมัติ 3 ระดับ: 1) หัวหน้าชุดช่างลงชื่อปิดงาน 2) วิศวกร QC ตรวจรับรองผล 3) ผู้จัดการอู่เรือ & เจ้าของเรือลงนามอนุมัติส่งมอบขั้นสุดท้าย"
+                  ? "ลำดับการอนุมัติ 3 ระดับ: 1) หัวหน้าชุดช่างลงชื่อปิดงาน 2) วิศวกร QC ตรวจรับรองผล 3) ผู้จัดการอู่เรือและเจ้าของเรือลงนามอนุมัติส่งมอบขั้นสุดท้าย"
                   : "3-tier approval hierarchy: 1) Lead Technician sign-off 2) QC Inspector verification 3) Yard Superintendent & Customer final approval"}
               </p>
             </div>
@@ -939,7 +945,9 @@ export default function WorkOrderDetailPage() {
                       <ShieldCheck className="h-4 w-4 text-emerald-500" />
                       <span>{lang === "th" ? "1. ผลตรวจ QC อู่เรือ" : "1. QC Inspection"}</span>
                     </h4>
-                    <span className="rounded bg-emerald-500/10 px-2 py-0.5 text-[11px] font-bold text-emerald-600">PASS</span>
+                    <span className="rounded bg-emerald-500/10 px-2 py-0.5 text-[11px] font-bold text-emerald-600">
+                      {lang === "th" ? "ผ่านเกณฑ์" : "PASS"}
+                    </span>
                   </div>
                   <p className="mt-1 text-[11px] text-ink-muted">
                     {lang === "th" ? "ผู้ตรวจสอบ: วิศวกร QC อู่เรือ" : "Inspector: Yard QC Officer"}
@@ -947,20 +955,20 @@ export default function WorkOrderDetailPage() {
                   <div className="mt-3.5 space-y-2 text-[12px]">
                     <div className="flex items-center justify-between rounded bg-chrome p-2">
                       <span>{lang === "th" ? "ทดสอบแรงดันระบบ & รอยรั่ว" : "Pressure & Leak Test"}</span>
-                      <span className="font-semibold text-emerald-600">PASS</span>
+                      <span className="font-semibold text-emerald-600">{lang === "th" ? "ผ่าน" : "PASS"}</span>
                     </div>
                     <div className="flex items-center justify-between rounded bg-chrome p-2">
-                      <span>{lang === "th" ? "ตั้งศูนย์เพลาใบจักร (Alignment)" : "Shaft Alignment"}</span>
+                      <span>{lang === "th" ? "ตั้งศูนย์เพลาใบจักร" : "Shaft Alignment"}</span>
                       <span className="font-semibold text-emerald-600">0.02 mm</span>
                     </div>
                     <div className="flex items-center justify-between rounded bg-chrome p-2">
                       <span>{lang === "th" ? "ขันแน่นทอร์กน็อตหน้าแปลน" : "Bolt Torque Verification"}</span>
-                      <span className="font-semibold text-emerald-600">PASS</span>
+                      <span className="font-semibold text-emerald-600">{lang === "th" ? "ผ่าน" : "PASS"}</span>
                     </div>
                   </div>
                 </div>
                 <div className="mt-4 border-t border-line pt-2.5 text-[11px] text-ink-faint">
-                  {lang === "th" ? "รับรองผลเมื่อ:" : "Verified on:"} 2026-11-25 10:30 น.
+                  {lang === "th" ? "รับรองผลเมื่อ:" : "Verified on:"} 2026-11-25 10:30{lang === "th" ? " น." : ""}
                 </div>
               </div>
 
@@ -972,10 +980,12 @@ export default function WorkOrderDetailPage() {
                       <CheckCircle2 className="h-4 w-4 text-accent" />
                       <span>{lang === "th" ? "2. ลงชื่อช่างผู้ปฏิบัติงาน" : "2. Technician Sign-off"}</span>
                     </h4>
-                    <span className="rounded bg-blue-500/10 px-2 py-0.5 text-[11px] font-bold text-blue-600">SIGNED</span>
+                    <span className="rounded bg-blue-500/10 px-2 py-0.5 text-[11px] font-bold text-blue-600">
+                      {lang === "th" ? "ลงนามแล้ว" : "SIGNED"}
+                    </span>
                   </div>
                   <p className="mt-1 text-[11px] text-ink-muted">
-                    {lang === "th" ? "ผู้จัดทำ: หัวหน้าชุดช่าง (Lead Technician)" : "Submitted by: Lead Technician"}
+                    {lang === "th" ? "ผู้จัดทำ: หัวหน้าชุดช่าง" : "Submitted by: Lead Technician"}
                   </p>
                   <p className="mt-3 text-[12px] text-ink-muted leading-relaxed rounded bg-chrome/50 p-2.5">
                     {lang === "th"
@@ -997,16 +1007,20 @@ export default function WorkOrderDetailPage() {
                       <CheckCircle2 className="h-4 w-4 text-emerald-600" />
                       <span>{lang === "th" ? "3. ผู้อนุมัติขั้นสุดท้าย" : "3. Final Approver"}</span>
                     </h4>
-                    <span className="rounded bg-emerald-500/20 px-2 py-0.5 text-[11px] font-bold text-emerald-700">APPROVED</span>
+                    <span className="rounded bg-emerald-500/20 px-2 py-0.5 text-[11px] font-bold text-emerald-700">
+                      {lang === "th" ? "อนุมัติแล้ว" : "APPROVED"}
+                    </span>
                   </div>
                   <p className="mt-1 text-[11px] text-ink-muted">
-                    {lang === "th" ? "ผู้มีอำนาจอนุมัติส่งมอบงาน (Shipyard Management & Owner)" : "Authorized Approvers"}
+                    {lang === "th" ? "ผู้มีอำนาจอนุมัติส่งมอบงาน" : "Authorized Approvers"}
                   </p>
                   <div className="mt-3.5 space-y-2 text-[12px]">
                     <div className="rounded border border-line bg-surface p-2.5">
                       <div className="flex items-center justify-between text-ink font-semibold">
                         <span>{lang === "th" ? "ผู้จัดการโครงการ / อู่เรือ" : "Project Superintendent"}</span>
-                        <span className="text-[11px] text-emerald-600 font-bold">✓ อนุมัติแล้ว</span>
+                        <span className="text-[11px] text-emerald-600 font-bold">
+                          {lang === "th" ? "✓ อนุมัติแล้ว" : "✓ Approved"}
+                        </span>
                       </div>
                       <p className="text-[11px] text-ink-faint mt-0.5">Owen (Yard Admin / Superintendent)</p>
                     </div>
@@ -1014,15 +1028,19 @@ export default function WorkOrderDetailPage() {
                     <div className="rounded border border-line bg-surface p-2.5">
                       <div className="flex items-center justify-between text-ink font-semibold">
                         <span>{lang === "th" ? "ตัวแทนเจ้าของเรือ / กัปตัน" : "Vessel Owner / Captain"}</span>
-                        <span className="text-[11px] text-emerald-600 font-bold">✓ ลงนามรับมอบ</span>
+                        <span className="text-[11px] text-emerald-600 font-bold">
+                          {lang === "th" ? "✓ ลงนามรับมอบ" : "✓ Accepted"}
+                        </span>
                       </div>
                       <p className="text-[11px] text-ink-faint mt-0.5">Capt. Ian Hewett (Vessel Representative)</p>
                     </div>
                   </div>
                 </div>
                 <div className="mt-4 border-t border-line/60 pt-2.5 text-[11px] text-ink-muted flex items-center justify-between">
-                  <span>{lang === "th" ? "สถานะ:" : "Status:"} ปิดจ็อบพร้อม Sea Trial</span>
-                  <span className="font-mono text-emerald-600 font-bold">APPROVED</span>
+                  <span>{lang === "th" ? "สถานะ: ปิดจ็อบพร้อมทดสอบเรือ" : "Status: Ready for Sea Trial"}</span>
+                  <span className="font-mono text-emerald-600 font-bold">
+                    {lang === "th" ? "อนุมัติแล้ว" : "APPROVED"}
+                  </span>
                 </div>
               </div>
             </div>

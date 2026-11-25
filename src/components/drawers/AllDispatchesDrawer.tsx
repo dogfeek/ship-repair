@@ -206,7 +206,7 @@ export function AllDispatchesDrawer({
                         statusInfo.color,
                       )}
                     >
-                      {lang === "th" ? statusInfo.th : disp.status}
+                      {statusInfo[lang]}
                     </span>
                   </div>
 
@@ -236,7 +236,7 @@ export function AllDispatchesDrawer({
                         <Moon className="h-3 w-3 text-purple-500" />
                       )}
                       <span>
-                        {disp.startTime} - {disp.endTime} น.
+                        {disp.startTime} - {disp.endTime}{lang === "th" ? " น." : ""}
                       </span>
                       <span className="text-ink-faint font-normal">
                         ({disp.hours} {t.common.hours})
