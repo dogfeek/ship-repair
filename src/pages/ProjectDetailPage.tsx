@@ -377,6 +377,8 @@ export default function ProjectDetailPage() {
       <div className="mx-auto max-w-[1080px] px-5 py-6">
         <PageHeader
           title={project.name}
+          backTo={`/vessels/${vesselId}`}
+          backTitle={lang === "th" ? "กลับไปหน้ารายละเอียดเรือ" : "Back to vessel"}
           leading={<span className="h-3.5 w-3.5 shrink-0 rounded-full" style={{ backgroundColor: project.color }} />}
           actions={
             <>

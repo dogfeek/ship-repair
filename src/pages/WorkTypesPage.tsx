@@ -18,11 +18,13 @@ import {
 import { Pagination } from "@/components/ui/Pagination.tsx";
 import { WorkTypeDrawer } from "@/components/drawers/WorkTypeDrawer.tsx";
 import { useWorkTypes, useDeleteWorkType, type WorkType } from "@/api/work-types.ts";
+import { useLanguage } from "@/contexts/language.tsx";
 import { ApiError } from "@/api/client.ts";
 
 const PAGE_SIZE = 10;
 
 export default function WorkTypesPage() {
+  const { lang } = useLanguage();
   const { data: workTypes, isLoading, isError, error, refetch } = useWorkTypes();
   const deleteWorkType = useDeleteWorkType();
 
@@ -73,12 +75,15 @@ export default function WorkTypesPage() {
   return (
     <div className="mx-auto max-w-[800px] px-5 py-8">
       <PageHeader
-        title="Work Types"
-        description="Standardized trade classifications and service categories"
+        title={lang === "th" ? "หมวดหมู่งานซ่อมบำรุง" : "Work Types"}
+        showBack
+        backTo="/vessels"
+        backTitle={lang === "th" ? "กลับไปหน้าหลัก" : "Back to main"}
+        description={lang === "th" ? "หมวดหมู่งานซ่อมบำรุงและประเภทงานบริการมาตรฐาน" : "Standardized trade classifications and service categories"}
         actions={
           <Button variant="primary" size="sm" onClick={() => setDrawerOpen(true)}>
             <Plus className="h-4 w-4" />
-            New Work Type
+            {lang === "th" ? "เพิ่มหมวดหมู่งาน" : "New Work Type"}
           </Button>
         }
       />

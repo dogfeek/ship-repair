@@ -221,6 +221,9 @@ export default function ClientsPage() {
       <PageHeader
         title={t.clients.title}
         description={t.clients.subtitle}
+        showBack
+        backTo="/vessels"
+        backTitle={lang === "th" ? "กลับไปหน้าหลัก" : "Back to main"}
         actions={
           <Button variant="primary" size="sm" onClick={() => setDrawerOpen(true)}>
             <Plus className="h-4 w-4" />

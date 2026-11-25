@@ -287,12 +287,14 @@ export default function VesselDetailPage() {
 
   return (
     <div>
-      <Breadcrumb items={[{ label: "Vessels", to: "/vessels" }, { label: vessel.name }]} />
+      <Breadcrumb items={[{ label: lang === "th" ? "รายชื่อเรือ" : "Vessels", to: "/vessels" }, { label: vessel.name }]} />
 
       <div className="mx-auto max-w-[1040px] px-5 py-6">
         <PageHeader
           title={vessel.name}
-          description="Repair projects & maintenance visits"
+          backTo="/vessels"
+          backTitle={lang === "th" ? "กลับไปหน้ารายชื่อเรือ" : "Back to vessels"}
+          description={lang === "th" ? "โครงการซ่อมบำรุงและประวัติการเข้าอู่เรือ" : "Repair projects & maintenance visits"}
           actions={
             <div className="flex flex-wrap items-center gap-2.5">
               <div className="relative w-48 sm:w-60">

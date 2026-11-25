@@ -195,9 +195,11 @@ export default function WorkOrderDetailPage() {
         <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <button
+              type="button"
               onClick={() => navigate(`/vessels/${vesselId}/projects/${projectId}`)}
-              className="flex h-9 w-9 items-center justify-center rounded-(--radius-md) border border-line bg-surface text-ink-muted transition hover:bg-chrome hover:text-ink"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-(--radius-md) border border-line bg-surface text-ink-muted transition hover:border-focus-ring/60 hover:bg-chrome hover:text-ink cursor-pointer shadow-2xs"
               title={lang === "th" ? "กลับไปหน้าโครงการ" : "Back to project"}
+              aria-label={lang === "th" ? "กลับไปหน้าโครงการ" : "Back to project"}
             >
               <ArrowLeft className="h-4 w-4" />
             </button>
