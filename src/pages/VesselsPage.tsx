@@ -29,11 +29,13 @@ import {
 import { Pagination } from "@/components/ui/Pagination.tsx";
 import { VesselDrawer } from "@/components/drawers/VesselDrawer.tsx";
 import { useVessels, useDeleteVessel, type Vessel } from "@/api/vessels.ts";
+import { useLanguage } from "@/contexts/language.tsx";
 import { ApiError } from "@/api/client.ts";
 
 const PAGE_SIZE = 10;
 
 export default function VesselsPage() {
+  const { lang, t } = useLanguage();
   const { data: vessels, isLoading, isError, error, refetch } = useVessels();
   const deleteVessel = useDeleteVessel();
 
@@ -81,12 +83,12 @@ export default function VesselsPage() {
   return (
     <div className="mx-auto max-w-[980px] px-5 py-8">
       <PageHeader
-        title="Vessels"
-        description="Registered fleet and shipyard maintenance visits"
+        title={t.vessels.title}
+        description={t.vessels.subtitle}
         actions={
           <Button variant="primary" size="sm" onClick={() => setDrawerOpen(true)}>
             <Plus className="h-4 w-4" />
-            New Vessel
+            {t.vessels.newVessel}
           </Button>
         }
       />
@@ -96,7 +98,7 @@ export default function VesselsPage() {
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-faint" />
           <Input
             className="pl-9 pr-8"
-            placeholder="Search vessels by name…"
+            placeholder={t.vessels.searchVessels}
             value={search}
             onChange={(e) => handleSearchChange(e.target.value)}
           />
@@ -105,7 +107,7 @@ export default function VesselsPage() {
               type="button"
               onClick={() => handleSearchChange("")}
               className="absolute right-2.5 top-1/2 -translate-y-1/2 text-ink-faint hover:text-ink"
-              aria-label="Clear search"
+              aria-label={t.common.clearSearch}
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -113,8 +115,8 @@ export default function VesselsPage() {
         </div>
         {vessels && (
           <div className="font-mono text-[12px] text-ink-muted">
-            Showing <span className="font-semibold text-ink">{filtered.length}</span> of{" "}
-            <span className="font-semibold text-ink">{vessels.length}</span> vessels
+            {t.common.showing} <span className="font-semibold text-ink">{filtered.length}</span> {t.common.of}{" "}
+            <span className="font-semibold text-ink">{vessels.length}</span> {t.common.items}
           </div>
         )}
       </div>
@@ -136,11 +138,11 @@ export default function VesselsPage() {
         <Panel>
           <EmptyState
             icon={AlertTriangle}
-            title="Couldn't load vessels"
+            title={lang === "th" ? "ไม่สามารถโหลดข้อมูลเรือได้" : "Couldn't load vessels"}
             description={error instanceof ApiError ? error.message : "Check the backend connection."}
             action={
               <Button size="sm" variant="secondary" onClick={() => refetch()}>
-                Try again
+                {t.common.tryAgain}
               </Button>
             }
           />
@@ -149,17 +151,17 @@ export default function VesselsPage() {
         <Panel>
           <EmptyState
             icon={Ship}
-            title={search ? "No matching vessels" : "No vessels yet"}
+            title={search ? (lang === "th" ? "ไม่พบเรือที่ค้นหา" : "No matching vessels") : t.vessels.noVessels}
             description={
               search
-                ? "Try searching with a different keyword."
-                : "Add your first vessel to start tracking its projects."
+                ? (lang === "th" ? "ลองค้นหาด้วยคำอื่น" : "Try searching with a different keyword.")
+                : t.vessels.noVesselsDesc
             }
             action={
               !search && (
                 <Button size="sm" variant="primary" onClick={() => setDrawerOpen(true)}>
                   <Plus className="h-4 w-4" />
-                  New Vessel
+                  {t.vessels.newVessel}
                 </Button>
               )
             }
@@ -170,10 +172,10 @@ export default function VesselsPage() {
           <Table>
             <TableHeader>
               <TableRow className="hover:bg-transparent">
-                <TableHead className="pl-5 w-[55%]">Vessel Name</TableHead>
-                <TableHead className="w-[25%]">Registered Date</TableHead>
+                <TableHead className="pl-5 w-[55%]">{t.vessels.vesselName}</TableHead>
+                <TableHead className="w-[25%]">{t.common.schedule}</TableHead>
                 <TableHead className="w-[20%] pr-4 text-right">
-                  <span className="sr-only">Actions</span>
+                  <span className="sr-only">{t.common.actions}</span>
                 </TableHead>
               </TableRow>
             </TableHeader>

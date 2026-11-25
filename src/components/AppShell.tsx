@@ -1,23 +1,21 @@
 import { Outlet, Link, NavLink, useNavigate } from "react-router-dom";
 import { LogOut } from "lucide-react";
 import { useCurrentUser } from "@/contexts/current-user.tsx";
+import { useLanguage } from "@/contexts/language.tsx";
+import { LanguageToggle } from "@/components/ui/LanguageToggle.tsx";
 import { cn } from "@/lib/utils.ts";
 import { BrandLogo } from "@/components/ui/BrandLogo.tsx";
-
-// New structural choice: a top bar, not a persistent left sidebar --
-// with only three top-level destinations (Vessels, Clients, Settings)
-// and a drill-down hierarchy underneath Vessels, a sidebar would mostly
-// be empty chrome. The hierarchy itself is shown per-page as a
-// breadcrumb, not duplicated in the nav.
-const NAV = [
-  { label: "Vessels", to: "/vessels" },
-  { label: "Clients", to: "/clients" },
-  { label: "Settings", to: "/settings" },
-];
 
 export function AppShell() {
   const navigate = useNavigate();
   const { user, logout } = useCurrentUser();
+  const { t } = useLanguage();
+
+  const navItems = [
+    { label: t.nav.vessels, to: "/vessels" },
+    { label: t.nav.clients, to: "/clients" },
+    { label: t.nav.settings, to: "/settings" },
+  ];
 
   const handleLogout = async () => {
     await logout();
@@ -32,7 +30,7 @@ export function AppShell() {
         </Link>
 
         <nav className="flex items-center gap-5">
-          {NAV.map((item) => (
+          {navItems.map((item) => (
             <NavLink
               key={item.to}
               to={item.to}
@@ -49,12 +47,14 @@ export function AppShell() {
         </nav>
 
         <div className="ml-auto flex items-center gap-3">
+          <LanguageToggle />
           {user && <span className="text-[13px] font-medium text-white/70">{user.name ?? user.username}</span>}
           <button
             type="button"
             onClick={handleLogout}
             className="flex h-8 w-8 items-center justify-center rounded-(--radius-md) text-white/60 hover:bg-white/10 hover:text-white"
-            aria-label="Log out"
+            aria-label={t.nav.logout}
+            title={t.nav.logout}
           >
             <LogOut className="h-4 w-4" />
           </button>
@@ -67,8 +67,8 @@ export function AppShell() {
 
       <footer className="border-t border-line/80 bg-surface/70">
         <div className="mx-auto flex h-11 max-w-[1400px] items-center justify-between px-5 text-[11px] text-ink-faint">
-          <span>Ship Repair Management</span>
-          <span className="hidden font-mono text-[10px] tracking-[0.08em] sm:inline">OPS PORTAL</span>
+          <span>{t.nav.appTitle}</span>
+          <span className="hidden font-mono text-[10px] tracking-[0.08em] sm:inline">{t.nav.portal}</span>
         </div>
       </footer>
     </div>

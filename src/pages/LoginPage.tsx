@@ -17,6 +17,8 @@ import { Button } from "@/components/ui/Button.tsx";
 import { Input } from "@/components/ui/Input.tsx";
 import { Field } from "@/components/ui/Field.tsx";
 import { useCurrentUser } from "@/contexts/current-user.tsx";
+import { useLanguage } from "@/contexts/language.tsx";
+import { LanguageToggleLight } from "@/components/ui/LanguageToggle.tsx";
 import { ApiError } from "@/api/client.ts";
 import { BrandLogo } from "@/components/ui/BrandLogo.tsx";
 import loginCruiseImage from "@/assets/login-cruise.jpg";
@@ -27,16 +29,21 @@ const schema = z.object({
 });
 type FormValues = z.infer<typeof schema>;
 
-const HIGHLIGHTS = [
-  "Vessel & repair project tracking",
-  "Work order & technician task management",
-  "Client records & work type categories",
-];
-
 export default function LoginPage() {
+  const { lang } = useLanguage();
   const { login, isAuthenticated, isLoading } = useCurrentUser();
   const navigate = useNavigate();
   const [showPassword, setShowPassword] = useState(false);
+
+  const HIGHLIGHTS = lang === "th" ? [
+    "ติดตามและบันทึกประวัติการซ่อมบำรุงเรือ",
+    "จัดการใบสั่งงานและช่างผู้รับผิดชอบ",
+    "ประวัติลูกค้าและหมวดหมู่งานซ่อมบำรุง",
+  ] : [
+    "Vessel & repair project tracking",
+    "Work order & technician task management",
+    "Client records & work type categories",
+  ];
 
   const { register, handleSubmit, formState } = useForm<FormValues>({
     resolver: zodResolver(schema),
@@ -64,26 +71,29 @@ export default function LoginPage() {
     <div className="grid min-h-screen bg-canvas lg:grid-cols-[1.02fr_0.98fr]">
       {/* Form side -- 60% off-white canvas, navy ink, turquoise accents. */}
       <div className="flex min-h-screen flex-col px-6 py-7 sm:px-10 lg:px-16">
-        <header>
+        <header className="flex items-center justify-between">
           <BrandLogo size="md" />
+          <LanguageToggleLight />
         </header>
 
         <main className="flex flex-1 items-center justify-center py-10">
           <div className="w-full max-w-[400px]">
             <span className="inline-flex items-center gap-2 rounded-full border border-accent/20 bg-accent-tint px-3 py-1 font-label text-[10px] font-medium uppercase tracking-[0.16em] text-accent">
               <span className="h-1.5 w-1.5 rounded-full bg-focus-ring" />
-              Ship Repair System
+              {lang === "th" ? "ระบบจัดการงานซ่อมเรือ" : "Ship Repair System"}
             </span>
 
-            <h1 className="mt-4 font-display text-[52px] font-normal leading-[0.94] tracking-[0.01em] text-ink sm:text-[62px]">
-              Welcome back
+            <h1 className="mt-4 font-display text-[46px] sm:text-[54px] font-normal leading-[0.96] tracking-[0.01em] text-ink">
+              {lang === "th" ? "ยินดีต้อนรับ" : "Welcome back"}
             </h1>
             <p className="mt-3 max-w-[340px] text-sm leading-relaxed text-ink-muted">
-              Sign in to manage vessels, repair projects, and work orders.
+              {lang === "th"
+                ? "เข้าสู่ระบบเพื่อจัดการข้อมูลเรือ โครงการซ่อม และใบสั่งงาน"
+                : "Sign in to manage vessels, repair projects, and work orders."}
             </p>
 
             <form className="mt-8 space-y-4" onSubmit={handleSubmit(onSubmit)} noValidate>
-              <Field label="Username" error={formState.errors.username?.message}>
+              <Field label={lang === "th" ? "ชื่อผู้ใช้งาน" : "Username"} error={formState.errors.username?.message}>
                 <div className="relative">
                   <UserRound
                     className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-faint"
@@ -95,13 +105,13 @@ export default function LoginPage() {
                     aria-label="Username"
                     aria-invalid={Boolean(formState.errors.username)}
                     className="h-12 rounded-full border-line-strong bg-surface pl-11 pr-4"
-                    placeholder="Your username"
+                    placeholder={lang === "th" ? "กรอกชื่อผู้ใช้งาน" : "Your username"}
                     {...register("username")}
                   />
                 </div>
               </Field>
 
-              <Field label="Password" error={formState.errors.password?.message}>
+              <Field label={lang === "th" ? "รหัสผ่าน" : "Password"} error={formState.errors.password?.message}>
                 <div className="relative">
                   <LockKeyhole
                     className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-faint"
@@ -113,7 +123,7 @@ export default function LoginPage() {
                     aria-label="Password"
                     aria-invalid={Boolean(formState.errors.password)}
                     className="h-12 rounded-full border-line-strong bg-surface pl-11 pr-12"
-                    placeholder="Your password"
+                    placeholder={lang === "th" ? "กรอกรหัสผ่าน" : "Your password"}
                     {...register("password")}
                   />
                   <button
@@ -137,13 +147,17 @@ export default function LoginPage() {
                 className="mt-2 h-12 w-full rounded-full text-sm"
                 disabled={formState.isSubmitting || isLoading}
               >
-                {isLoading ? "Checking session…" : formState.isSubmitting ? "Signing in…" : "Sign in"}
+                {isLoading
+                  ? (lang === "th" ? "กำลังตรวจสอบเซสชัน…" : "Checking session…")
+                  : formState.isSubmitting
+                  ? (lang === "th" ? "กำลังเข้าสู่ระบบ…" : "Signing in…")
+                  : (lang === "th" ? "เข้าสู่ระบบ" : "Sign in")}
                 {!formState.isSubmitting && !isLoading && <ArrowRight className="h-4 w-4" aria-hidden="true" />}
               </Button>
             </form>
 
             <p className="mt-6 text-center text-xs leading-relaxed text-ink-faint">
-              Need access? Contact your system administrator.
+              {lang === "th" ? "ต้องการสิทธิ์ใช้งาน? ติดต่อผู้ดูแลระบบ" : "Need access? Contact your system administrator."}
             </p>
           </div>
         </main>

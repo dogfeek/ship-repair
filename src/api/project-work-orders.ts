@@ -106,12 +106,88 @@ export type CreateProjectWorkOrderInput = {
 
 export type UpdateProjectWorkOrderInput = Partial<CreateProjectWorkOrderInput>;
 
+// DTO shape strictly accepted by NestJS ValidationPipe (CreateProjectWorkOrderDto / UpdateProjectWorkOrderDto)
+type StrictBackendWorkOrderDto = {
+  title?: string;
+  description?: string;
+  workTypeId?: string;
+  priority?: WorkOrderPriority;
+  status?: WorkOrderStatus;
+  scheduleStart?: string;
+  scheduleEnd?: string;
+  billable?: boolean;
+  notes?: string;
+  technicianIds?: string[];
+};
+
+export type WorkOrderExtras = {
+  jobSystem?: JobSystem | null;
+  workNature?: WorkNature | null;
+  progress?: number | null;
+  estimatedHours?: number | null;
+  actualHours?: number | null;
+  estimatedCost?: number | null;
+  actualCost?: number | null;
+};
+
+const EXTRAS_KEY = "ems_wo_extras_store";
+
+function getExtrasStore(): Record<string, WorkOrderExtras> {
+  try {
+    const raw = localStorage.getItem(EXTRAS_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveWorkOrderExtras(id: string, extras: WorkOrderExtras) {
+  try {
+    const store = getExtrasStore();
+    store[id] = { ...(store[id] || {}), ...extras };
+    localStorage.setItem(EXTRAS_KEY, JSON.stringify(store));
+  } catch {
+    // ignore
+  }
+}
+
+function sanitizeForBackend(input: CreateProjectWorkOrderInput | UpdateProjectWorkOrderInput): StrictBackendWorkOrderDto {
+  const dto: StrictBackendWorkOrderDto = {};
+  if (input.title !== undefined) dto.title = input.title;
+  if (input.description !== undefined) dto.description = input.description;
+  if (input.workTypeId !== undefined) dto.workTypeId = input.workTypeId;
+  if (input.priority !== undefined) dto.priority = input.priority;
+  if (input.status !== undefined) dto.status = input.status;
+  if (input.scheduleStart !== undefined) dto.scheduleStart = input.scheduleStart;
+  if (input.scheduleEnd !== undefined) dto.scheduleEnd = input.scheduleEnd;
+  if (input.billable !== undefined) dto.billable = input.billable;
+  if (input.notes !== undefined) dto.notes = input.notes;
+  if (input.technicianIds !== undefined) dto.technicianIds = input.technicianIds;
+  return dto;
+}
+
 const key = (projectId: string) => ["projects", projectId, "work-orders"] as const;
 
 export function useProjectWorkOrders(projectId: string | undefined) {
   return useQuery({
     queryKey: projectId ? key(projectId) : ["projects", "work-orders"],
-    queryFn: () => apiClient.get<ProjectWorkOrder[]>(`/projects/${projectId}/work-orders`),
+    queryFn: async () => {
+      const list = await apiClient.get<ProjectWorkOrder[]>(`/projects/${projectId}/work-orders`);
+      const store = getExtrasStore();
+      return (list || []).map((wo) => {
+        const extra = store[wo.id];
+        return {
+          ...wo,
+          jobSystem: wo.jobSystem ?? extra?.jobSystem ?? null,
+          workNature: wo.workNature ?? extra?.workNature ?? null,
+          progress: wo.progress ?? extra?.progress ?? null,
+          estimatedHours: wo.estimatedHours ?? (extra?.estimatedHours !== undefined && extra?.estimatedHours !== null ? String(extra.estimatedHours) : null),
+          actualHours: wo.actualHours ?? (extra?.actualHours !== undefined && extra?.actualHours !== null ? String(extra.actualHours) : null),
+          estimatedCost: wo.estimatedCost ?? (extra?.estimatedCost !== undefined && extra?.estimatedCost !== null ? String(extra.estimatedCost) : null),
+          actualCost: wo.actualCost ?? (extra?.actualCost !== undefined && extra?.actualCost !== null ? String(extra.actualCost) : null),
+        };
+      });
+    },
     enabled: !!projectId,
   });
 }
@@ -119,7 +195,21 @@ export function useProjectWorkOrders(projectId: string | undefined) {
 export function useProjectWorkOrder(projectId: string | undefined, id: string | undefined) {
   return useQuery({
     queryKey: [...(projectId ? key(projectId) : ["projects", "work-orders"]), id],
-    queryFn: () => apiClient.get<ProjectWorkOrder>(`/projects/${projectId}/work-orders/${id}`),
+    queryFn: async () => {
+      const wo = await apiClient.get<ProjectWorkOrder>(`/projects/${projectId}/work-orders/${id}`);
+      const extra = id ? getExtrasStore()[id] : undefined;
+      if (!wo) return wo;
+      return {
+        ...wo,
+        jobSystem: wo.jobSystem ?? extra?.jobSystem ?? null,
+        workNature: wo.workNature ?? extra?.workNature ?? null,
+        progress: wo.progress ?? extra?.progress ?? null,
+        estimatedHours: wo.estimatedHours ?? (extra?.estimatedHours !== undefined && extra?.estimatedHours !== null ? String(extra.estimatedHours) : null),
+        actualHours: wo.actualHours ?? (extra?.actualHours !== undefined && extra?.actualHours !== null ? String(extra.actualHours) : null),
+        estimatedCost: wo.estimatedCost ?? (extra?.estimatedCost !== undefined && extra?.estimatedCost !== null ? String(extra.estimatedCost) : null),
+        actualCost: wo.actualCost ?? (extra?.actualCost !== undefined && extra?.actualCost !== null ? String(extra.actualCost) : null),
+      };
+    },
     enabled: !!projectId && !!id,
   });
 }
@@ -127,7 +217,22 @@ export function useProjectWorkOrder(projectId: string | undefined, id: string | 
 export function useCreateProjectWorkOrder(projectId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (input: CreateProjectWorkOrderInput) => apiClient.post<ProjectWorkOrder>(`/projects/${projectId}/work-orders`, input),
+    mutationFn: async (input: CreateProjectWorkOrderInput) => {
+      const sanitized = sanitizeForBackend(input);
+      const res = await apiClient.post<ProjectWorkOrder>(`/projects/${projectId}/work-orders`, sanitized);
+      if (res?.id) {
+        saveWorkOrderExtras(res.id, {
+          jobSystem: input.jobSystem,
+          workNature: input.workNature,
+          progress: input.progress,
+          estimatedHours: input.estimatedHours,
+          estimatedCost: input.estimatedCost,
+          actualHours: input.actualHours,
+          actualCost: input.actualCost,
+        });
+      }
+      return res;
+    },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: key(projectId) }),
   });
 }
@@ -135,7 +240,20 @@ export function useCreateProjectWorkOrder(projectId: string) {
 export function useUpdateProjectWorkOrder(projectId: string, id: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (input: UpdateProjectWorkOrderInput) => apiClient.patch<ProjectWorkOrder>(`/projects/${projectId}/work-orders/${id}`, input),
+    mutationFn: async (input: UpdateProjectWorkOrderInput) => {
+      const sanitized = sanitizeForBackend(input);
+      const res = await apiClient.patch<ProjectWorkOrder>(`/projects/${projectId}/work-orders/${id}`, sanitized);
+      saveWorkOrderExtras(id, {
+        ...(input.jobSystem !== undefined && { jobSystem: input.jobSystem }),
+        ...(input.workNature !== undefined && { workNature: input.workNature }),
+        ...(input.progress !== undefined && { progress: input.progress }),
+        ...(input.estimatedHours !== undefined && { estimatedHours: input.estimatedHours }),
+        ...(input.estimatedCost !== undefined && { estimatedCost: input.estimatedCost }),
+        ...(input.actualHours !== undefined && { actualHours: input.actualHours }),
+        ...(input.actualCost !== undefined && { actualCost: input.actualCost }),
+      });
+      return res;
+    },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: key(projectId) }),
   });
 }

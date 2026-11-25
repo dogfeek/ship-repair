@@ -44,6 +44,7 @@ import {
   type VesselProject,
 } from "@/api/vessel-projects.ts";
 import { useClients, type Client } from "@/api/clients.ts";
+import { useLanguage } from "@/contexts/language.tsx";
 import { ApiError } from "@/api/client.ts";
 
 const PAGE_SIZE = 10;
@@ -197,6 +198,7 @@ function ProjectRow({
 }
 
 export default function VesselDetailPage() {
+  const { lang, t } = useLanguage();
   const { vesselId } = useParams<{ vesselId: string }>();
   const navigate = useNavigate();
   const { data: vessel, isLoading, isError, error, refetch } = useVessel(vesselId);
@@ -222,6 +224,8 @@ export default function VesselDetailPage() {
     const totalBudget = list.reduce((sum, p) => sum + (Number(p.budget) || 0), 0);
     return { total, active, totalBudget };
   }, [projects]);
+
+  const currencySymbol = lang === "th" ? "฿" : "$";
 
   const filteredProjects = useMemo(() => {
     if (!projects) return [];
@@ -355,23 +359,23 @@ export default function VesselDetailPage() {
           <div className="rounded-(--radius-lg) border border-line bg-surface p-3.5 shadow-xs">
             <div className="flex items-center gap-2 text-ink-muted">
               <FolderKanban className="h-4 w-4 text-accent" />
-              <span className="text-[12px] font-medium">โครงการทั้งหมด</span>
+              <span className="text-[12px] font-medium">{t.vesselDetail.totalProjects}</span>
             </div>
-            <div className="mt-1 text-xl font-bold text-ink">{vesselStats.total} รายการ</div>
+            <div className="mt-1 text-xl font-bold text-ink">{vesselStats.total} {t.common.items}</div>
           </div>
           <div className="rounded-(--radius-lg) border border-line bg-surface p-3.5 shadow-xs">
             <div className="flex items-center gap-2 text-ink-muted">
               <Clock className="h-4 w-4 text-accent" />
-              <span className="text-[12px] font-medium">กำลังดำเนินการ</span>
+              <span className="text-[12px] font-medium">{t.vesselDetail.activeProjects}</span>
             </div>
-            <div className="mt-1 text-xl font-bold text-ink">{vesselStats.active} โครงการ</div>
+            <div className="mt-1 text-xl font-bold text-ink">{vesselStats.active} {t.common.items}</div>
           </div>
           <div className="rounded-(--radius-lg) border border-line bg-surface p-3.5 shadow-xs">
             <div className="flex items-center gap-2 text-ink-muted">
               <DollarSign className="h-4 w-4 text-accent" />
-              <span className="text-[12px] font-medium">งบประมาณรวม</span>
+              <span className="text-[12px] font-medium">{t.vesselDetail.totalBudget}</span>
             </div>
-            <div className="mt-1 text-xl font-bold text-ink">฿{vesselStats.totalBudget.toLocaleString()}</div>
+            <div className="mt-1 text-xl font-bold text-ink">{currencySymbol}{vesselStats.totalBudget.toLocaleString()}</div>
           </div>
         </div>
 
@@ -385,7 +389,7 @@ export default function VesselDetailPage() {
               description={projectsErrorObj instanceof ApiError ? projectsErrorObj.message : "Check the backend connection."}
               action={
                 <Button size="sm" variant="secondary" onClick={() => refetchProjects()}>
-                  Try again
+                  {t.common.tryAgain}
                 </Button>
               }
             />
@@ -394,13 +398,13 @@ export default function VesselDetailPage() {
           <Panel className="mt-5">
             <EmptyState
               icon={FolderKanban}
-              title={projectSearch ? "No matching projects" : "No projects yet"}
-              description={projectSearch ? "Try searching with a different keyword." : "Create this vessel's first visit."}
+              title={projectSearch ? "No matching projects" : t.vesselDetail.noProjects}
+              description={projectSearch ? "Try searching with a different keyword." : t.vesselDetail.noProjectsDesc}
               action={
                 !projectSearch && (
                   <Button size="sm" variant="primary" onClick={() => setNewProjectOpen(true)}>
                     <Plus className="h-4 w-4" />
-                    New Project
+                    {t.vesselDetail.newProject}
                   </Button>
                 )
               }
@@ -411,14 +415,14 @@ export default function VesselDetailPage() {
             <Table>
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
-                  <TableHead className="pl-5 w-[28%]">Project Name</TableHead>
-                  <TableHead className="w-[18%]">Client / Owner</TableHead>
-                  <TableHead className="w-[12%]">Status</TableHead>
-                  <TableHead className="w-[11%]">Priority</TableHead>
-                  <TableHead className="w-[15%]">Berth Schedule</TableHead>
-                  <TableHead className="w-[10%]">Budget</TableHead>
+                  <TableHead className="pl-5 w-[28%]">{t.vesselDetail.projectName}</TableHead>
+                  <TableHead className="w-[18%]">{t.vesselDetail.clientOwner}</TableHead>
+                  <TableHead className="w-[12%]">{t.common.status}</TableHead>
+                  <TableHead className="w-[11%]">{t.common.priority}</TableHead>
+                  <TableHead className="w-[15%]">{t.vesselDetail.berthSchedule}</TableHead>
+                  <TableHead className="w-[10%]">{t.vesselDetail.budget}</TableHead>
                   <TableHead className="w-[6%] pr-4 text-right">
-                    <span className="sr-only">Actions</span>
+                    <span className="sr-only">{t.common.actions}</span>
                   </TableHead>
                 </TableRow>
               </TableHeader>

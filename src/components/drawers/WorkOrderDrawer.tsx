@@ -26,6 +26,7 @@ import {
   type WorkNature,
 } from "@/api/project-work-orders.ts";
 import { useWorkTypes } from "@/api/work-types.ts";
+import { useLanguage } from "@/contexts/language.tsx";
 import { ApiError } from "@/api/client.ts";
 
 const NO_TYPE = "__none__";
@@ -102,6 +103,7 @@ export function WorkOrderDrawer({
   projectId: string;
   workOrder?: ProjectWorkOrder | null;
 }) {
+  const { lang, t } = useLanguage();
   const { data: workTypes } = useWorkTypes();
   const createWorkOrder = useCreateProjectWorkOrder(projectId);
   const updateWorkOrder = useUpdateProjectWorkOrder(projectId, workOrder?.id ?? "");
@@ -173,35 +175,35 @@ export function WorkOrderDrawer({
     <Drawer
       open={open}
       onOpenChange={onOpenChange}
-      title={isEditing ? workOrder!.number : "New Work Order"}
+      title={isEditing ? workOrder!.number : t.drawers.newWorkOrder}
       subtitle={isEditing ? "The number is assigned by the system." : "A number will be assigned automatically."}
       width="460px"
       dirty={formState.isDirty}
       footer={({ requestClose }) => (
         <>
           <Button variant="ghost" onClick={requestClose} disabled={isPending}>
-            Cancel
+            {t.common.cancel}
           </Button>
           <Button variant="primary" onClick={handleSubmit(onSubmit)} disabled={isPending}>
-            {isPending ? "Saving…" : isEditing ? "Save" : "Create"}
+            {isPending ? t.common.saving : isEditing ? t.common.save : t.common.new}
           </Button>
         </>
       )}
     >
       <form className="space-y-5" onSubmit={handleSubmit(onSubmit)}>
         <FormAlert message={formError} />
-        <Field label="Title" required error={formState.errors.title?.message}>
+        <Field label={t.projectDetail.orders.orderTitle} required error={formState.errors.title?.message}>
           <Input autoFocus {...register("title")} />
         </Field>
 
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Work Type">
+          <Field label={t.drawers.workType}>
             <Controller
               control={control}
               name="workTypeId"
               render={({ field }) => (
-                <Select value={field.value} onValueChange={field.onChange} placeholder="None">
-                  <SelectOption value={NO_TYPE}>None</SelectOption>
+                <Select value={field.value} onValueChange={field.onChange} placeholder={t.common.none}>
+                  <SelectOption value={NO_TYPE}>{t.common.none}</SelectOption>
                   {(workTypes ?? []).map((wt) => (
                     <SelectOption key={wt.id} value={wt.id}>
                       {wt.name}
@@ -212,16 +214,16 @@ export function WorkOrderDrawer({
             />
           </Field>
 
-          <Field label="Job System (ระบบเรือ)">
+          <Field label={t.drawers.jobSystem}>
             <Controller
               control={control}
               name="jobSystem"
               render={({ field }) => (
-                <Select value={field.value ?? NO_SYSTEM} onValueChange={field.onChange} placeholder="Select system">
-                  <SelectOption value={NO_SYSTEM}>— ระบุระบบเรือ —</SelectOption>
+                <Select value={field.value ?? NO_SYSTEM} onValueChange={field.onChange} placeholder={t.drawers.selectJobSystem}>
+                  <SelectOption value={NO_SYSTEM}>{t.drawers.selectJobSystem}</SelectOption>
                   {JOB_SYSTEMS.map((sys) => (
                     <SelectOption key={sys} value={sys}>
-                      {JOB_SYSTEM_LABELS[sys].th}
+                      {JOB_SYSTEM_LABELS[sys][lang]}
                     </SelectOption>
                   ))}
                 </Select>
@@ -231,16 +233,16 @@ export function WorkOrderDrawer({
         </div>
 
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Work Nature (ลักษณะงาน)">
+          <Field label={t.drawers.workNature}>
             <Controller
               control={control}
               name="workNature"
               render={({ field }) => (
-                <Select value={field.value ?? NO_NATURE} onValueChange={field.onChange} placeholder="Select nature">
-                  <SelectOption value={NO_NATURE}>— เลือกลักษณะงาน —</SelectOption>
+                <Select value={field.value ?? NO_NATURE} onValueChange={field.onChange} placeholder={t.drawers.selectWorkNature}>
+                  <SelectOption value={NO_NATURE}>{t.drawers.selectWorkNature}</SelectOption>
                   {WORK_NATURES.map((wn) => (
                     <SelectOption key={wn} value={wn}>
-                      {WORK_NATURE_LABELS[wn].th}
+                      {WORK_NATURE_LABELS[wn][lang]}
                     </SelectOption>
                   ))}
                 </Select>
@@ -248,7 +250,7 @@ export function WorkOrderDrawer({
             />
           </Field>
 
-          <Field label="Progress (ความคืบหน้า %)">
+          <Field label={t.drawers.progressPercent}>
             <Input
               type="number"
               min="0"
@@ -260,7 +262,7 @@ export function WorkOrderDrawer({
         </div>
 
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Priority">
+          <Field label={t.common.priority}>
             <Controller
               control={control}
               name="priority"
@@ -275,7 +277,7 @@ export function WorkOrderDrawer({
               )}
             />
           </Field>
-          <Field label="Status">
+          <Field label={t.common.status}>
             <Controller
               control={control}
               name="status"
@@ -293,7 +295,7 @@ export function WorkOrderDrawer({
         </div>
 
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Est. Hours (ชม. ประมาณการ)">
+          <Field label={t.drawers.estHours}>
             <Input
               type="number"
               step="0.5"
@@ -301,7 +303,7 @@ export function WorkOrderDrawer({
               {...register("estimatedHours")}
             />
           </Field>
-          <Field label="Est. Cost (ค่าใช้จ่ายประมาณการ)">
+          <Field label={t.drawers.estCost}>
             <Input
               type="number"
               step="100"
@@ -312,10 +314,10 @@ export function WorkOrderDrawer({
         </div>
 
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Schedule Start" required error={formState.errors.scheduleStart?.message}>
+          <Field label={t.drawers.scheduleStart} required error={formState.errors.scheduleStart?.message}>
             <Input type="date" {...register("scheduleStart")} />
           </Field>
-          <Field label="Schedule End" required error={formState.errors.scheduleEnd?.message}>
+          <Field label={t.drawers.scheduleEnd} required error={formState.errors.scheduleEnd?.message}>
             <Input type="date" {...register("scheduleEnd")} />
           </Field>
         </div>
@@ -326,16 +328,16 @@ export function WorkOrderDrawer({
           render={({ field }) => (
             <label className="flex items-center gap-2.5 text-sm font-medium text-ink">
               <Checkbox checked={field.value} onCheckedChange={field.onChange} />
-              Billable
+              {t.drawers.billable}
             </label>
           )}
         />
 
-        <Field label="Notes">
+        <Field label={t.common.notes}>
           <Textarea rows={2} {...register("notes")} />
         </Field>
 
-        <Field label="Technicians">
+        <Field label={t.drawers.technicians}>
           <Controller control={control} name="technicianIds" render={({ field }) => <TechnicianPicker value={field.value} onChange={field.onChange} />} />
         </Field>
       </form>

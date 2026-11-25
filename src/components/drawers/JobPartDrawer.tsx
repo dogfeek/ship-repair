@@ -9,11 +9,11 @@ import { Input, Textarea } from "@/components/ui/Input.tsx";
 import { Field } from "@/components/ui/Field.tsx";
 import { FormAlert } from "@/components/ui/FormAlert.tsx";
 import { Select, SelectOption } from "@/components/ui/Select.tsx";
+import { useLanguage } from "@/contexts/language.tsx";
 import {
   useCreateJobPart,
   JOB_PART_STATUSES,
   JOB_PART_STATUS_LABELS,
-  type JobPartStatus,
 } from "@/api/job-parts.ts";
 
 const schema = z.object({
@@ -52,6 +52,7 @@ export function JobPartDrawer({
   onOpenChange: (open: boolean) => void;
   projectId: string;
 }) {
+  const { lang, t } = useLanguage();
   const createPart = useCreateJobPart(projectId);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -74,10 +75,10 @@ export function JobPartDrawer({
         projectId,
         ...values,
       });
-      toast.success("บันทึกรายการอะไหล่เรียบร้อย");
+      toast.success(lang === "th" ? "บันทึกรายการอะไหล่เรียบร้อย" : "Job part saved");
       onOpenChange(false);
     } catch {
-      toast.error("ไม่สามารถบันทึกรายการอะไหล่ได้");
+      toast.error(lang === "th" ? "ไม่สามารถบันทึกรายการอะไหล่ได้" : "Failed to save job part");
     }
   };
 
@@ -85,17 +86,17 @@ export function JobPartDrawer({
     <Drawer
       open={open}
       onOpenChange={onOpenChange}
-      title="เพิ่มรายการอะไหล่ / อุปกรณ์"
-      subtitle="บันทึกอะไหล่ที่ต้องการเบิกใช้งานสำหรับโครงการนี้"
+      title={t.drawers.newJobPart}
+      subtitle={lang === "th" ? "บันทึกอะไหล่ที่ต้องการเบิกใช้งานสำหรับโครงการนี้" : "Record parts or materials requested for this project"}
       width="460px"
       dirty={formState.isDirty}
       footer={({ requestClose }) => (
         <>
           <Button variant="ghost" onClick={requestClose} disabled={createPart.isPending}>
-            ยกเลิก
+            {t.common.cancel}
           </Button>
           <Button variant="primary" onClick={handleSubmit(onSubmit)} disabled={createPart.isPending}>
-            {createPart.isPending ? "กำลังบันทึก…" : "บันทึกอะไหล่"}
+            {createPart.isPending ? t.common.saving : t.common.save}
           </Button>
         </>
       )}
@@ -103,53 +104,53 @@ export function JobPartDrawer({
       <form className="space-y-4" onSubmit={handleSubmit(onSubmit)}>
         <FormAlert message={formError} />
 
-        <Field label="ชื่ออะไหล่ / วัสดุอุปกรณ์" required error={formState.errors.partName?.message}>
-          <Input placeholder="เช่น กรองน้ำมันเครื่อง, โอริงซีลเพลา" autoFocus {...register("partName")} />
+        <Field label={t.drawers.partName} required error={formState.errors.partName?.message}>
+          <Input placeholder={lang === "th" ? "เช่น กรองน้ำมันเครื่อง, โอริงซีลเพลา" : "e.g. Oil Filter, Shaft Seal"} autoFocus {...register("partName")} />
         </Field>
 
         <div className="grid grid-cols-2 gap-3">
-          <Field label="รหัสอะไหล่ (Part No.)">
+          <Field label={t.drawers.partNo}>
             <Input placeholder="เช่น FLT-VLV-471" {...register("partNo")} />
           </Field>
-          <Field label="หน่วยนับ (Unit)" required error={formState.errors.unit?.message}>
-            <Input placeholder="ชิ้น, ชุด, ลิตร, เมตร" {...register("unit")} />
+          <Field label={t.drawers.unit} required error={formState.errors.unit?.message}>
+            <Input placeholder={lang === "th" ? "ชิ้น, ชุด, ลิตร, เมตร" : "Pcs, Set, Liters"} {...register("unit")} />
           </Field>
         </div>
 
         <div className="grid grid-cols-2 gap-3">
-          <Field label="จำนวนที่ขอเบิก" required error={formState.errors.quantityRequested?.message}>
+          <Field label={t.drawers.qtyReq} required error={formState.errors.quantityRequested?.message}>
             <Input type="number" step="0.5" {...register("quantityRequested")} />
           </Field>
-          <Field label="จำนวนใช้งานจริง">
+          <Field label={t.drawers.qtyUsed}>
             <Input type="number" step="0.5" {...register("quantityUsed")} />
           </Field>
         </div>
 
         <div className="grid grid-cols-2 gap-3">
-          <Field label="ราคาต้นทุน / หน่วย (฿)" required error={formState.errors.unitCost?.message}>
+          <Field label={t.drawers.unitCost} required error={formState.errors.unitCost?.message}>
             <Input type="number" step="50" {...register("unitCost")} />
           </Field>
-          <Field label="ราคาขายลูกค้า / หน่วย (฿)">
+          <Field label={t.drawers.unitSell}>
             <Input type="number" step="50" {...register("unitSellPrice")} />
           </Field>
         </div>
 
         <div className="grid grid-cols-2 gap-3">
-          <Field label="แหล่งที่มา">
+          <Field label={t.drawers.source}>
             <Controller
               control={control}
               name="source"
               render={({ field }) => (
                 <Select value={field.value ?? "คลังสินค้าหลัก"} onValueChange={field.onChange}>
-                  <SelectOption value="คลังสินค้าหลัก">คลังสินค้าหลัก (Main Warehouse)</SelectOption>
-                  <SelectOption value="จัดซื้อด่วน">จัดซื้อด่วน (Urgent Purchase)</SelectOption>
-                  <SelectOption value="ลูกค้าจัดหา">ลูกค้าจัดหา (Customer Supplied)</SelectOption>
+                  <SelectOption value="คลังสินค้าหลัก">{lang === "th" ? "คลังสินค้าหลัก" : "Main Warehouse"}</SelectOption>
+                  <SelectOption value="จัดซื้อด่วน">{lang === "th" ? "จัดซื้อด่วน" : "Urgent Purchase"}</SelectOption>
+                  <SelectOption value="ลูกค้าจัดหา">{lang === "th" ? "ลูกค้าจัดหา" : "Customer Supplied"}</SelectOption>
                 </Select>
               )}
             />
           </Field>
 
-          <Field label="สถานะ">
+          <Field label={t.common.status}>
             <Controller
               control={control}
               name="status"
@@ -157,7 +158,7 @@ export function JobPartDrawer({
                 <Select value={field.value} onValueChange={field.onChange}>
                   {JOB_PART_STATUSES.map((st) => (
                     <SelectOption key={st} value={st}>
-                      {JOB_PART_STATUS_LABELS[st].th}
+                      {lang === "th" ? JOB_PART_STATUS_LABELS[st].th : st}
                     </SelectOption>
                   ))}
                 </Select>
@@ -166,8 +167,8 @@ export function JobPartDrawer({
           </Field>
         </div>
 
-        <Field label="หมายเหตุ">
-          <Textarea rows={2} placeholder="เช่น ตำแหน่งที่ติดตั้ง หรือสาเหตุการเปลี่ยน" {...register("notes")} />
+        <Field label={t.common.notes}>
+          <Textarea rows={2} placeholder={lang === "th" ? "เช่น ตำแหน่งที่ติดตั้ง หรือสาเหตุการเปลี่ยน" : "Notes or installation position"} {...register("notes")} />
         </Field>
       </form>
     </Drawer>

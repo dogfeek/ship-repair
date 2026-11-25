@@ -27,6 +27,7 @@ import {
   type Client,
 } from "@/api/clients.ts";
 import { useTeamMembers, type TeamMember } from "@/api/team-members.ts";
+import { useLanguage } from "@/contexts/language.tsx";
 import { ApiError } from "@/api/client.ts";
 
 const PAGE_SIZE = 10;
@@ -44,7 +45,9 @@ function ClientRow({
   onDelete: () => void;
   deleteLoading: boolean;
 }) {
+  const { lang, t } = useLanguage();
   const update = useUpdateClient(client.id);
+  const currencySymbol = lang === "th" ? "฿" : "$";
 
   const assignedMember = useMemo(() => {
     if (!client.assignedTo || !teamMembers) return null;
@@ -54,7 +57,7 @@ function ClientRow({
   const patch = async (field: "status" | "pipelineStage", value: string) => {
     try {
       await update.mutateAsync({ [field]: value } as never);
-      toast.success(`Updated ${field === "status" ? "status" : "pipeline"}`);
+      toast.success(lang === "th" ? `อัปเดต ${field === "status" ? "สถานะ" : "ขั้นตอนขาย"} เรียบร้อย` : `Updated ${field === "status" ? "status" : "pipeline"}`);
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Failed to update");
     }
@@ -81,7 +84,7 @@ function ClientRow({
 
       <TableCell className="font-mono text-[13px] text-ink">
         {client.dealValue ? (
-          <span className="font-semibold text-accent">฿{Number(client.dealValue).toLocaleString()}</span>
+          <span className="font-semibold text-accent">{currencySymbol}{Number(client.dealValue).toLocaleString()}</span>
         ) : (
           <span className="text-ink-muted">—</span>
         )}
@@ -127,8 +130,8 @@ function ClientRow({
           <button
             onClick={onEdit}
             className="rounded-(--radius-sm) p-1.5 text-ink-faint transition hover:bg-surface hover:text-ink active:scale-90"
-            aria-label="Edit client"
-            title="Edit client"
+            aria-label={t.common.edit}
+            title={t.common.edit}
           >
             <Pencil className="h-4 w-4" />
           </button>
@@ -136,13 +139,13 @@ function ClientRow({
             trigger={
               <button
                 className="rounded-(--radius-sm) p-1.5 text-ink-faint transition hover:bg-danger-tint hover:text-danger active:scale-90"
-                aria-label="Delete client"
-                title="Delete client"
+                aria-label={t.common.delete}
+                title={t.common.delete}
               >
                 <Trash2 className="h-4 w-4" />
               </button>
             }
-            title={`Delete ${client.name}?`}
+            title={`${t.common.delete} ${client.name}?`}
             description="This permanently deletes the client record. Projects linked to it keep their own data but lose the client link. Its contacts, interaction history, client feedback, and portal access tokens are deleted with it and can't be recovered."
             loading={deleteLoading}
             onConfirm={onDelete}
@@ -154,6 +157,7 @@ function ClientRow({
 }
 
 export default function ClientsPage() {
+  const { lang, t } = useLanguage();
   const { data: clients, isLoading, isError, error, refetch } = useClients();
   const { data: teamMembers } = useTeamMembers();
   const deleteClient = useDeleteClient();
@@ -215,12 +219,12 @@ export default function ClientsPage() {
   return (
     <div className="mx-auto max-w-[980px] px-5 py-8">
       <PageHeader
-        title="Clients"
-        description="Shipowners, fleet operators and commercial partners"
+        title={t.clients.title}
+        description={t.clients.subtitle}
         actions={
           <Button variant="primary" size="sm" onClick={() => setDrawerOpen(true)}>
             <Plus className="h-4 w-4" />
-            New Client
+            {t.clients.newClient}
           </Button>
         }
       />
@@ -230,7 +234,7 @@ export default function ClientsPage() {
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-faint" />
           <Input
             className="pl-9 pr-8"
-            placeholder="Search by name or company…"
+            placeholder={t.clients.searchClients}
             value={search}
             onChange={(e) => handleSearchChange(e.target.value)}
           />
@@ -239,7 +243,7 @@ export default function ClientsPage() {
               type="button"
               onClick={() => handleSearchChange("")}
               className="absolute right-2.5 top-1/2 -translate-y-1/2 text-ink-faint hover:text-ink"
-              aria-label="Clear search"
+              aria-label={t.common.clearSearch}
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -247,8 +251,8 @@ export default function ClientsPage() {
         </div>
         {clients && (
           <div className="font-mono text-[12px] text-ink-muted">
-            Showing <span className="font-semibold text-ink">{filtered.length}</span> of{" "}
-            <span className="font-semibold text-ink">{clients.length}</span> clients
+            {t.common.showing} <span className="font-semibold text-ink">{filtered.length}</span> {t.common.of}{" "}
+            <span className="font-semibold text-ink">{clients.length}</span> {t.common.items}
           </div>
         )}
       </div>
@@ -270,18 +274,18 @@ export default function ClientsPage() {
         <Panel>
           <EmptyState
             icon={Users}
-            title="Couldn't load clients"
+            title={lang === "th" ? "ไม่สามารถโหลดข้อมูลลูกค้าได้" : "Couldn't load clients"}
             description={error instanceof ApiError ? error.message : "Check the backend connection."}
-            action={<Button size="sm" variant="secondary" onClick={() => refetch()}>Try again</Button>}
+            action={<Button size="sm" variant="secondary" onClick={() => refetch()}>{t.common.tryAgain}</Button>}
           />
         </Panel>
       ) : filtered.length === 0 ? (
         <Panel>
           <EmptyState
             icon={Users}
-            title={search ? "No matching clients" : "No clients yet"}
-            description={search ? "Try searching with a different keyword." : "Add your first client to start tracking contacts."}
-            action={!search && <Button size="sm" variant="primary" onClick={() => setDrawerOpen(true)}><Plus className="h-4 w-4" />New Client</Button>}
+            title={search ? (lang === "th" ? "ไม่พบลูกค้าที่ค้นหา" : "No matching clients") : t.clients.noClients}
+            description={search ? (lang === "th" ? "ลองค้นหาด้วยคำอื่น" : "Try searching with a different keyword.") : t.clients.noClientsDesc}
+            action={!search && <Button size="sm" variant="primary" onClick={() => setDrawerOpen(true)}><Plus className="h-4 w-4" />{t.clients.newClient}</Button>}
           />
         </Panel>
       ) : (
@@ -289,14 +293,14 @@ export default function ClientsPage() {
           <Table>
             <TableHeader>
               <TableRow className="hover:bg-transparent">
-                <TableHead className="pl-5 w-[24%]">Client</TableHead>
-                <TableHead className="w-[16%]">Company</TableHead>
-                <TableHead className="w-[14%]">Deal Value</TableHead>
-                <TableHead className="w-[16%]">Assigned / Follow-up</TableHead>
-                <TableHead className="w-[12%]">Status</TableHead>
-                <TableHead className="w-[11%]">Pipeline</TableHead>
+                <TableHead className="pl-5 w-[24%]">{t.clients.clientName}</TableHead>
+                <TableHead className="w-[16%]">{t.clients.company}</TableHead>
+                <TableHead className="w-[14%]">{t.clients.dealValue}</TableHead>
+                <TableHead className="w-[16%]">{t.clients.assigned}</TableHead>
+                <TableHead className="w-[12%]">{t.common.status}</TableHead>
+                <TableHead className="w-[11%]">{t.clients.pipeline}</TableHead>
                 <TableHead className="w-[7%] pr-4 text-right">
-                  <span className="sr-only">Actions</span>
+                  <span className="sr-only">{t.common.actions}</span>
                 </TableHead>
               </TableRow>
             </TableHeader>

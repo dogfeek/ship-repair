@@ -55,6 +55,7 @@ import { useWorkTypes } from "@/api/work-types.ts";
 import { useClients } from "@/api/clients.ts";
 import { useProjectJobParts, useDeleteJobPart, JOB_PART_STATUS_LABELS } from "@/api/job-parts.ts";
 import { useProjectQcInspections, useProjectTechnicianReports, QC_STATUS_LABELS, QC_TYPE_LABELS } from "@/api/project-qc.ts";
+import { useLanguage } from "@/contexts/language.tsx";
 import { ApiError } from "@/api/client.ts";
 import { cn } from "@/lib/utils.ts";
 
@@ -69,6 +70,7 @@ function WorkOrderRow({
   workOrder: ProjectWorkOrder;
   onEdit: () => void;
 }) {
+  const { lang, t } = useLanguage();
   const update = useUpdateProjectWorkOrder(projectId, workOrder.id);
   const del = useDeleteProjectWorkOrder(projectId);
   const { data: workTypes } = useWorkTypes();
@@ -89,14 +91,14 @@ function WorkOrderRow({
   const handleDelete = async () => {
     try {
       await del.mutateAsync(workOrder.id);
-      toast.success(`Deleted ${workOrder.number}`);
+      toast.success(lang === "th" ? `ลบใบสั่งงาน ${workOrder.number} เรียบร้อย` : `Deleted ${workOrder.number}`);
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Failed to delete work order");
     }
   };
 
   const jobSys = workOrder.jobSystem as JobSystem | undefined;
-  const jobSystemLabel = jobSys && JOB_SYSTEM_LABELS[jobSys] ? JOB_SYSTEM_LABELS[jobSys].th : null;
+  const jobSystemLabel = jobSys && JOB_SYSTEM_LABELS[jobSys] ? JOB_SYSTEM_LABELS[jobSys][lang] : null;
   const progressVal = workOrder.progress ?? (workOrder.status === "completed" ? 100 : workOrder.status === "in_progress" ? 50 : 0);
 
   return (
@@ -116,7 +118,7 @@ function WorkOrderRow({
               </button>
               {workOrder.billable && (
                 <span className="inline-flex items-center px-1.5 py-0.2 rounded text-[10px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-300/40">
-                  Billable
+                  {t.projectDetail.orders.billable}
                 </span>
               )}
             </div>
@@ -139,7 +141,7 @@ function WorkOrderRow({
       <TableCell>
         <div className="w-28 space-y-1">
           <div className="flex items-center justify-between text-[11px] font-mono">
-            <span className="text-ink-muted">ความคืบหน้า</span>
+            <span className="text-ink-muted">{t.projectDetail.orders.progress}</span>
             <span className="font-semibold text-ink">{progressVal}%</span>
           </div>
           <div className="h-1.5 w-full overflow-hidden rounded-full bg-chrome">
@@ -200,8 +202,8 @@ function WorkOrderRow({
           <button
             onClick={onEdit}
             className="rounded-(--radius-sm) p-1.5 text-ink-faint transition hover:bg-surface hover:text-ink active:scale-90"
-            aria-label="Edit work order"
-            title="Edit work order"
+            aria-label={t.common.edit}
+            title={t.common.edit}
           >
             <Pencil className="h-4 w-4" />
           </button>
@@ -209,13 +211,13 @@ function WorkOrderRow({
             trigger={
               <button
                 className="rounded-(--radius-sm) p-1.5 text-ink-faint transition hover:bg-danger-tint hover:text-danger active:scale-90"
-                aria-label="Delete work order"
-                title="Delete work order"
+                aria-label={t.common.delete}
+                title={t.common.delete}
               >
                 <Trash2 className="h-4 w-4" />
               </button>
             }
-            title={`Delete ${workOrder.number}?`}
+            title={`${t.common.delete} ${workOrder.number}?`}
             loading={del.isPending}
             onConfirm={handleDelete}
           />
@@ -226,6 +228,7 @@ function WorkOrderRow({
 }
 
 export default function ProjectDetailPage() {
+  const { lang, t } = useLanguage();
   const { vesselId, projectId } = useParams<{ vesselId: string; projectId: string }>();
   const navigate = useNavigate();
   const { data: vessel } = useVessel(vesselId);
@@ -333,7 +336,7 @@ export default function ProjectDetailPage() {
     if (!project) return;
     try {
       await deleteProject.mutateAsync(project.id);
-      toast.success(`Deleted ${project.name}`);
+      toast.success(lang === "th" ? `ลบโครงการ ${project.name} เรียบร้อย` : `Deleted ${project.name}`);
       navigate(`/vessels/${vesselId}`);
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Failed to delete project");
@@ -343,9 +346,9 @@ export default function ProjectDetailPage() {
   const handleDeletePart = async (partId: string) => {
     try {
       await deletePart.mutateAsync(partId);
-      toast.success("ลบรายการอะไหล่เรียบร้อย");
+      toast.success(lang === "th" ? "ลบรายการอะไหล่เรียบร้อย" : "Deleted part");
     } catch {
-      toast.error("ไม่สามารถลบอะไหล่ได้");
+      toast.error(lang === "th" ? "ไม่สามารถลบอะไหล่ได้" : "Failed to delete part");
     }
   };
 
@@ -355,11 +358,11 @@ export default function ProjectDetailPage() {
       <div className="mx-auto max-w-[640px] px-5 py-8">
         <EmptyState
           icon={AlertTriangle}
-          title="Couldn't load project"
+          title={lang === "th" ? "ไม่สามารถโหลดข้อมูลโครงการได้" : "Couldn't load project"}
           description={error instanceof ApiError ? error.message : "Check the backend connection."}
           action={
             <Button size="sm" variant="secondary" onClick={() => refetch()}>
-              Try again
+              {t.common.tryAgain}
             </Button>
           }
         />
@@ -368,20 +371,22 @@ export default function ProjectDetailPage() {
   }
   if (!project) return <div className="p-10 text-center text-sm text-ink-muted">Project not found.</div>;
 
+  const currencySymbol = lang === "th" ? "฿" : "$";
+
   const facts: { label: string; value: React.ReactNode }[] = [
-    { label: "Owner", value: project.ownerName },
-    { label: "Port", value: project.portName },
-    { label: "Berth Arrival", value: project.berthArrivalDate },
-    { label: "Berth Departure", value: project.berthDepartureDate },
-    { label: "Client", value: client?.name },
-    { label: "Budget", value: project.budget ? `฿${Number(project.budget).toLocaleString()}` : undefined },
+    { label: lang === "th" ? "เจ้าของเรือ (Owner)" : "Owner", value: project.ownerName },
+    { label: lang === "th" ? "ท่าเรือ (Port)" : "Port", value: project.portName },
+    { label: lang === "th" ? "วันเข้าเทียบ (Berth Arrival)" : "Berth Arrival", value: project.berthArrivalDate },
+    { label: lang === "th" ? "วันออกเทียบ (Berth Departure)" : "Berth Departure", value: project.berthDepartureDate },
+    { label: lang === "th" ? "ลูกค้า (Client)" : "Client", value: client?.name },
+    { label: lang === "th" ? "งบประมาณ (Budget)" : "Budget", value: project.budget ? `${currencySymbol}${Number(project.budget).toLocaleString()}` : undefined },
   ].filter((f) => f.value);
 
   return (
     <div>
       <Breadcrumb
         items={[
-          { label: "Vessels", to: "/vessels" },
+          { label: t.nav.vessels, to: "/vessels" },
           { label: vessel?.name ?? "Vessel", to: `/vessels/${vesselId}` },
           { label: project.name },
         ]}
@@ -397,8 +402,8 @@ export default function ProjectDetailPage() {
                 size="sm"
                 variant="secondary"
                 onClick={() => setEditProjectOpen(true)}
-                title="Edit project"
-                aria-label="Edit project"
+                title={t.common.edit}
+                aria-label={t.common.edit}
               >
                 <Pencil className="h-3.5 w-3.5" />
               </Button>
@@ -408,16 +413,18 @@ export default function ProjectDetailPage() {
                     size="sm"
                     variant="secondary"
                     className="text-danger hover:bg-danger-tint"
-                    title="Delete project"
-                    aria-label="Delete project"
+                    title={t.common.delete}
+                    aria-label={t.common.delete}
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </Button>
                 }
-                title={`Delete ${project.name}?`}
+                title={`${t.common.delete} ${project.name}?`}
                 description={
                   workOrders && workOrders.length > 0
-                    ? `Cannot delete project: It still has ${workOrders.length} work order(s) attached. Please delete them first.`
+                    ? lang === "th"
+                      ? `ไม่สามารถลบโครงการได้เนื่องจากยังมีใบสั่งงานค้างอยู่ ${workOrders.length} รายการ กรุณาลบใบสั่งงานออกก่อน`
+                      : `Cannot delete project: It still has ${workOrders.length} work order(s) attached. Please delete them first.`
                     : "A project with work orders still attached can't be deleted."
                 }
                 confirmDisabled={Boolean(workOrders && workOrders.length > 0)}
@@ -446,12 +453,12 @@ export default function ProjectDetailPage() {
           <div className="rounded-(--radius-lg) border border-line bg-surface p-3.5 shadow-xs">
             <div className="flex items-center gap-2 text-ink-muted">
               <ClipboardList className="h-4 w-4 text-accent" />
-              <span className="text-[12px] font-medium">ใบสั่งงาน (Work Orders)</span>
+              <span className="text-[12px] font-medium">{t.projectDetail.kpi.workOrders}</span>
             </div>
             <div className="mt-2 flex items-baseline gap-2">
               <span className="text-xl font-bold text-ink">{stats.totalCount}</span>
               <span className="text-[11px] text-ink-muted">
-                เสร็จแล้ว {stats.completedCount}
+                {t.projectDetail.kpi.completed} {stats.completedCount}
               </span>
             </div>
           </div>
@@ -459,7 +466,7 @@ export default function ProjectDetailPage() {
           <div className="rounded-(--radius-lg) border border-line bg-surface p-3.5 shadow-xs">
             <div className="flex items-center gap-2 text-ink-muted">
               <Percent className="h-4 w-4 text-accent" />
-              <span className="text-[12px] font-medium">ความคืบหน้ารวม</span>
+              <span className="text-[12px] font-medium">{t.projectDetail.kpi.overallProgress}</span>
             </div>
             <div className="mt-2 flex items-center justify-between">
               <span className="text-xl font-bold text-ink">{stats.totalProgress}%</span>
@@ -475,26 +482,26 @@ export default function ProjectDetailPage() {
           <div className="rounded-(--radius-lg) border border-line bg-surface p-3.5 shadow-xs">
             <div className="flex items-center gap-2 text-ink-muted">
               <Clock className="h-4 w-4 text-accent" />
-              <span className="text-[12px] font-medium">ชั่วโมงทำงาน (ชม.)</span>
+              <span className="text-[12px] font-medium">{t.projectDetail.kpi.hours}</span>
             </div>
             <div className="mt-2 flex items-baseline gap-1.5">
               <span className="text-xl font-bold text-ink">{stats.totalActHours}</span>
-              <span className="text-[11px] text-ink-muted">/ ประมาณการ {stats.totalEstHours}</span>
+              <span className="text-[11px] text-ink-muted">/ {t.projectDetail.kpi.est} {stats.totalEstHours}</span>
             </div>
           </div>
 
           <div className="rounded-(--radius-lg) border border-line bg-surface p-3.5 shadow-xs">
             <div className="flex items-center gap-2 text-ink-muted">
               <DollarSign className="h-4 w-4 text-accent" />
-              <span className="text-[12px] font-medium">งบประมาณ / ค่าอะไหล่</span>
+              <span className="text-[12px] font-medium">{t.projectDetail.kpi.budgetParts}</span>
             </div>
             <div className="mt-2 flex items-baseline gap-1.5 truncate">
               <span className="text-lg font-bold text-ink">
-                {project.budget ? `฿${Number(project.budget).toLocaleString()}` : "—"}
+                {project.budget ? `${currencySymbol}${Number(project.budget).toLocaleString()}` : "—"}
               </span>
               {stats.totalPartsCost > 0 && (
                 <span className="text-[10px] text-ink-faint truncate">
-                  (อะไหล่ ฿{stats.totalPartsCost.toLocaleString()})
+                  ({t.projectDetail.kpi.parts} {currencySymbol}{stats.totalPartsCost.toLocaleString()})
                 </span>
               )}
             </div>
@@ -513,7 +520,7 @@ export default function ProjectDetailPage() {
             )}
           >
             <ClipboardList className="h-4 w-4" />
-            <span>ใบสั่งงาน (Work Orders)</span>
+            <span>{t.projectDetail.tabs.orders}</span>
             <span className="rounded-full bg-chrome px-2 py-0.5 text-[11px] font-mono text-ink-muted">
               {workOrders?.length ?? 0}
             </span>
@@ -529,7 +536,7 @@ export default function ProjectDetailPage() {
             )}
           >
             <Package className="h-4 w-4" />
-            <span>รายการอะไหล่ & อุปกรณ์ (Job Parts)</span>
+            <span>{t.projectDetail.tabs.parts}</span>
             <span className="rounded-full bg-chrome px-2 py-0.5 text-[11px] font-mono text-ink-muted">
               {jobParts?.length ?? 0}
             </span>
@@ -545,7 +552,7 @@ export default function ProjectDetailPage() {
             )}
           >
             <ShieldCheck className="h-4 w-4" />
-            <span>รายงานช่าง & ตรวจ QC (Tech Reports & QC)</span>
+            <span>{t.projectDetail.tabs.qc}</span>
             <span className="rounded-full bg-chrome px-2 py-0.5 text-[11px] font-mono text-ink-muted">
               {(qcInspections?.length ?? 0) + (techReports?.length ?? 0)}
             </span>
@@ -558,7 +565,7 @@ export default function ProjectDetailPage() {
             <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <h2 className="font-label text-[13px] font-medium uppercase tracking-[0.12em] text-ink">
-                  Work Orders ({filteredWorkOrders.length})
+                  {t.projectDetail.orders.title} ({filteredWorkOrders.length})
                 </h2>
               </div>
               <div className="flex items-center gap-3">
@@ -566,7 +573,7 @@ export default function ProjectDetailPage() {
                   <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-faint" />
                   <Input
                     className="h-8 pl-8 pr-7 text-xs"
-                    placeholder="Search orders, system or tech…"
+                    placeholder={t.projectDetail.orders.searchOrders}
                     value={woSearch}
                     onChange={(e) => {
                       setWoSearch(e.target.value);
@@ -581,7 +588,7 @@ export default function ProjectDetailPage() {
                         setWoPage(1);
                       }}
                       className="absolute right-2 top-1/2 -translate-y-1/2 text-ink-faint hover:text-ink"
-                      aria-label="Clear search"
+                      aria-label={t.common.clearSearch}
                     >
                       <X className="h-3 w-3" />
                     </button>
@@ -589,7 +596,7 @@ export default function ProjectDetailPage() {
                 </div>
                 <Button size="sm" variant="primary" onClick={() => setWorkOrderDrawer({ open: true, workOrder: null })}>
                   <Plus className="h-4 w-4" />
-                  New Work Order
+                  {t.projectDetail.orders.newOrder}
                 </Button>
               </div>
             </div>
@@ -604,7 +611,7 @@ export default function ProjectDetailPage() {
                   description={workOrdersErrorObj instanceof ApiError ? workOrdersErrorObj.message : "Check the backend connection."}
                   action={
                     <Button size="sm" variant="secondary" onClick={() => refetchWorkOrders()}>
-                      Try again
+                      {t.common.tryAgain}
                     </Button>
                   }
                 />
@@ -613,13 +620,13 @@ export default function ProjectDetailPage() {
               <Panel>
                 <EmptyState
                   icon={ClipboardList}
-                  title={woSearch ? "No matching work orders" : "No work orders yet"}
-                  description={woSearch ? "Try searching with a different keyword." : "Create this project's first work order."}
+                  title={woSearch ? (lang === "th" ? "ไม่พบใบสั่งงานที่ค้นหา" : "No matching work orders") : t.projectDetail.orders.noOrders}
+                  description={woSearch ? (lang === "th" ? "ลองค้นหาด้วยคำอื่น" : "Try searching with a different keyword.") : t.projectDetail.orders.noOrdersDesc}
                   action={
                     !woSearch && (
                       <Button size="sm" variant="primary" onClick={() => setWorkOrderDrawer({ open: true, workOrder: null })}>
                         <Plus className="h-4 w-4" />
-                        New Work Order
+                        {t.projectDetail.orders.newOrder}
                       </Button>
                     )
                   }
@@ -630,14 +637,14 @@ export default function ProjectDetailPage() {
                 <Table>
                   <TableHeader>
                     <TableRow className="hover:bg-transparent">
-                      <TableHead className="pl-5 w-[28%]">Work Order / System</TableHead>
-                      <TableHead className="w-[14%]">Progress</TableHead>
-                      <TableHead className="w-[12%]">Status</TableHead>
-                      <TableHead className="w-[11%]">Priority</TableHead>
-                      <TableHead className="w-[16%]">Schedule & Hours</TableHead>
-                      <TableHead className="w-[12%]">Technicians</TableHead>
+                      <TableHead className="pl-5 w-[28%]">{t.projectDetail.orders.orderTitle}</TableHead>
+                      <TableHead className="w-[14%]">{t.projectDetail.orders.progress}</TableHead>
+                      <TableHead className="w-[12%]">{t.common.status}</TableHead>
+                      <TableHead className="w-[11%]">{t.common.priority}</TableHead>
+                      <TableHead className="w-[16%]">{t.common.schedule}</TableHead>
+                      <TableHead className="w-[12%]">{t.projectDetail.orders.technicians}</TableHead>
                       <TableHead className="w-[7%] pr-4 text-right">
-                        <span className="sr-only">Actions</span>
+                        <span className="sr-only">{t.common.actions}</span>
                       </TableHead>
                     </TableRow>
                   </TableHeader>
@@ -670,7 +677,7 @@ export default function ProjectDetailPage() {
             <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <h2 className="font-label text-[13px] font-medium uppercase tracking-[0.12em] text-ink">
-                  Job Parts & Materials ({filteredParts.length})
+                  {t.projectDetail.parts.title} ({filteredParts.length})
                 </h2>
               </div>
               <div className="flex items-center gap-3">
@@ -678,7 +685,7 @@ export default function ProjectDetailPage() {
                   <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-faint" />
                   <Input
                     className="h-8 pl-8 pr-7 text-xs"
-                    placeholder="ค้นหาชื่ออะไหล่ หรือรหัส…"
+                    placeholder={t.projectDetail.parts.searchParts}
                     value={partsSearch}
                     onChange={(e) => {
                       setPartsSearch(e.target.value);
@@ -700,7 +707,7 @@ export default function ProjectDetailPage() {
                 </div>
                 <Button size="sm" variant="primary" onClick={() => setPartDrawerOpen(true)}>
                   <Plus className="h-4 w-4" />
-                  เพิ่มรายการอะไหล่
+                  {t.projectDetail.parts.newPart}
                 </Button>
               </div>
             </div>
@@ -709,12 +716,12 @@ export default function ProjectDetailPage() {
               <Panel>
                 <EmptyState
                   icon={Package}
-                  title="ไม่มีรายการอะไหล่"
-                  description="ยังไม่มีการบันทึกรายการอะไหล่สำหรับโครงการนี้"
+                  title={t.projectDetail.parts.noParts}
+                  description={t.projectDetail.parts.noPartsDesc}
                   action={
                     <Button size="sm" variant="primary" onClick={() => setPartDrawerOpen(true)}>
                       <Plus className="h-4 w-4" />
-                      เพิ่มรายการอะไหล่
+                      {t.projectDetail.parts.newPart}
                     </Button>
                   }
                 />
@@ -724,13 +731,13 @@ export default function ProjectDetailPage() {
                 <Table>
                   <TableHeader>
                     <TableRow className="hover:bg-transparent">
-                      <TableHead className="pl-5 w-[32%]">ชื่อรายการอะไหล่ / รหัส</TableHead>
-                      <TableHead className="w-[12%]">สถานะ</TableHead>
-                      <TableHead className="w-[15%]">จำนวน (ขอ / ใช้จริง)</TableHead>
-                      <TableHead className="w-[14%] text-right">ต้นทุน / หน่วย</TableHead>
-                      <TableHead className="w-[17%] text-right">รวมมูลค่า (ต้นทุน/ขาย)</TableHead>
+                      <TableHead className="pl-5 w-[32%]">{t.projectDetail.parts.partNameNo}</TableHead>
+                      <TableHead className="w-[12%]">{t.projectDetail.parts.status}</TableHead>
+                      <TableHead className="w-[15%]">{t.projectDetail.parts.qty}</TableHead>
+                      <TableHead className="w-[14%] text-right">{t.projectDetail.parts.unitCost}</TableHead>
+                      <TableHead className="w-[17%] text-right">{t.projectDetail.parts.totalValue}</TableHead>
                       <TableHead className="w-[10%] pr-4 text-right">
-                        <span className="sr-only">Actions</span>
+                        <span className="sr-only">{t.common.actions}</span>
                       </TableHead>
                     </TableRow>
                   </TableHeader>
@@ -755,7 +762,7 @@ export default function ProjectDetailPage() {
                               JOB_PART_STATUS_LABELS[part.status]?.color ?? "bg-slate-100 text-slate-800",
                             )}
                           >
-                            {JOB_PART_STATUS_LABELS[part.status]?.th ?? part.status}
+                            {lang === "th" ? (JOB_PART_STATUS_LABELS[part.status]?.th ?? part.status) : part.status}
                           </span>
                         </TableCell>
                         <TableCell className="font-mono text-[13px] text-ink">
@@ -765,13 +772,13 @@ export default function ProjectDetailPage() {
                           </span>
                         </TableCell>
                         <TableCell className="font-mono text-[13px] text-right text-ink">
-                          ฿{part.unitCost.toLocaleString()}
+                          {currencySymbol}{part.unitCost.toLocaleString()}
                         </TableCell>
                         <TableCell className="font-mono text-[13px] text-right">
-                          <div className="font-bold text-ink">฿{part.totalCost.toLocaleString()}</div>
+                          <div className="font-bold text-ink">{currencySymbol}{part.totalCost.toLocaleString()}</div>
                           {part.totalCustomerPrice > 0 && (
                             <div className="text-[11px] text-emerald-600 dark:text-emerald-400">
-                              (ขาย ฿{part.totalCustomerPrice.toLocaleString()})
+                              ({lang === "th" ? "ขาย" : "Sell"} {currencySymbol}{part.totalCustomerPrice.toLocaleString()})
                             </div>
                           )}
                         </TableCell>
@@ -780,13 +787,13 @@ export default function ProjectDetailPage() {
                             trigger={
                               <button
                                 className="rounded-(--radius-sm) p-1.5 text-ink-faint transition hover:bg-danger-tint hover:text-danger active:scale-90"
-                                aria-label="Delete part"
-                                title="ลบอะไหล่"
+                                aria-label={t.common.delete}
+                                title={t.common.delete}
                               >
                                 <Trash2 className="h-4 w-4" />
                               </button>
                             }
-                            title={`ลบรายการ ${part.partName}?`}
+                            title={`${t.common.delete} ${part.partName}?`}
                             loading={deletePart.isPending}
                             onConfirm={() => handleDeletePart(part.id)}
                           />
@@ -816,12 +823,12 @@ export default function ProjectDetailPage() {
                 <div className="flex items-center gap-2">
                   <ShieldCheck className="h-5 w-5 text-accent" />
                   <h3 className="font-semibold text-ink text-[15px]">
-                    ผลการตรวจสอบคุณภาพเรือ (QC Inspections & Checklists)
+                    {t.projectDetail.qc.qcTitle}
                   </h3>
                 </div>
                 <span className="text-xs font-mono text-ink-muted">
-                  ตรวจแล้ว {qcInspections?.filter((q) => q.status === "passed").length ?? 0} /{" "}
-                  {qcInspections?.length ?? 0} รายการ
+                  {t.projectDetail.qc.tested} {qcInspections?.filter((q) => q.status === "passed").length ?? 0} /{" "}
+                  {qcInspections?.length ?? 0} {t.common.items}
                 </span>
               </div>
 
@@ -841,7 +848,7 @@ export default function ProjectDetailPage() {
                           <div className="flex items-center gap-2 text-[11px] text-ink-muted mt-0.5">
                             <span className="font-mono text-ink-faint">#{qc.inspectionNumber}</span>
                             <span>· {QC_TYPE_LABELS[qc.type] ?? qc.type}</span>
-                            <span>· ผู้ตรวจ: {qc.inspectorName}</span>
+                            <span>· {t.projectDetail.qc.inspector}: {qc.inspectorName}</span>
                           </div>
                         </div>
                       </div>
@@ -849,7 +856,7 @@ export default function ProjectDetailPage() {
                       <div className="flex items-center gap-3">
                         {qc.overallScore !== null && (
                           <div className="text-right">
-                            <div className="text-[10px] text-ink-faint font-medium">คะแนนทดสอบ</div>
+                            <div className="text-[10px] text-ink-faint font-medium">{t.projectDetail.qc.score}</div>
                             <div className="text-[15px] font-bold font-mono text-accent">
                               {qc.overallScore}%
                             </div>
@@ -861,7 +868,7 @@ export default function ProjectDetailPage() {
                             QC_STATUS_LABELS[qc.status]?.color ?? "bg-slate-100 text-slate-700",
                           )}
                         >
-                          {QC_STATUS_LABELS[qc.status]?.th ?? qc.status}
+                          {lang === "th" ? (QC_STATUS_LABELS[qc.status]?.th ?? qc.status) : qc.status}
                         </span>
                       </div>
                     </div>
@@ -870,13 +877,13 @@ export default function ProjectDetailPage() {
                       <div className="mt-3 pt-3 border-t border-line/60 grid sm:grid-cols-2 gap-3 text-[12px]">
                         {qc.findings && (
                           <div className="rounded bg-chrome/60 p-2.5">
-                            <div className="font-semibold text-ink mb-0.5">สิ่งที่ตรวจพบ (Findings):</div>
+                            <div className="font-semibold text-ink mb-0.5">{t.projectDetail.qc.findings}:</div>
                             <div className="text-ink-muted">{qc.findings}</div>
                           </div>
                         )}
                         {qc.correctiveActions && (
                           <div className="rounded bg-chrome/60 p-2.5">
-                            <div className="font-semibold text-ink mb-0.5">การแก้ไข / ข้อสั่งการ:</div>
+                            <div className="font-semibold text-ink mb-0.5">{t.projectDetail.qc.corrective}:</div>
                             <div className="text-ink-muted">{qc.correctiveActions}</div>
                           </div>
                         )}
@@ -893,7 +900,7 @@ export default function ProjectDetailPage() {
                 <div className="flex items-center gap-2">
                   <Wrench className="h-5 w-5 text-accent" />
                   <h3 className="font-semibold text-ink text-[15px]">
-                    รายงานการปฏิบัติงานช่างซ่อมบำรุง (Technician Field Reports)
+                    {t.projectDetail.qc.techReportTitle}
                   </h3>
                 </div>
               </div>
@@ -924,11 +931,11 @@ export default function ProjectDetailPage() {
                       <div className="flex items-center gap-1.5 text-ink-muted font-mono">
                         <Clock className="h-3.5 w-3.5 text-ink-faint" />
                         <span>
-                          {tr.hoursWorked} ชม. {tr.overtimeHours > 0 ? `(OT ${tr.overtimeHours} ชม.)` : ""}
+                          {tr.hoursWorked} {t.common.hours} {tr.overtimeHours > 0 ? `(${t.projectDetail.qc.overtime} ${tr.overtimeHours} ${t.common.hours})` : ""}
                         </span>
                       </div>
                       <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
-                        อนุมัติแล้ว (Approved)
+                        {t.projectDetail.qc.approved}
                       </span>
                     </div>
                   </div>
