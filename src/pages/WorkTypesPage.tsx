@@ -76,9 +76,6 @@ export default function WorkTypesPage() {
     <div className="mx-auto max-w-[800px] px-5 py-8">
       <PageHeader
         title={lang === "th" ? "หมวดหมู่งานซ่อมบำรุง" : "Work Types"}
-        showBack
-        backTo="/vessels"
-        backTitle={lang === "th" ? "กลับไปหน้าหลัก" : "Back to main"}
         description={lang === "th" ? "หมวดหมู่งานซ่อมบำรุงและประเภทงานบริการมาตรฐาน" : "Standardized trade classifications and service categories"}
         actions={
           <Button variant="primary" size="sm" onClick={() => setDrawerOpen(true)}>

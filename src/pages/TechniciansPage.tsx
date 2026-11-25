@@ -83,9 +83,6 @@ export default function TechniciansPage() {
     <div className="mx-auto max-w-[1400px] px-5 py-6">
       <PageHeader
         title={lang === "th" ? "ทีมช่างเทคนิคและบุคลากรงานซ่อม" : "Technicians & Repair Crew"}
-        showBack
-        backTo="/vessels"
-        backTitle={lang === "th" ? "กลับไปหน้าหลัก" : "Back to main"}
         description={
           lang === "th"
             ? "ข้อมูลช่างผู้เชี่ยวชาญด้านงานซ่อมบำรุงเรือ, ความชำนาญเฉพาะทาง และตารางเวลาปฏิบัติงาน (08:00 - 17:00 น.)"
