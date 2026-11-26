@@ -10,7 +10,7 @@ import { Field } from "@/components/ui/Field.tsx";
 import { FormAlert } from "@/components/ui/FormAlert.tsx";
 import { Select, SelectOption } from "@/components/ui/Select.tsx";
 import { Checkbox } from "@/components/ui/Checkbox.tsx";
-import { TechnicianPicker } from "@/components/TechnicianPicker.tsx";
+import { User, Wrench } from "lucide-react";
 import { applyServerFieldErrors } from "@/lib/form-errors.ts";
 import {
   useCreateProjectWorkOrder,
@@ -338,9 +338,45 @@ export function WorkOrderDrawer({
           <Textarea rows={2} {...register("notes")} />
         </Field>
 
-        <Field label={t.drawers.technicians}>
-          <Controller control={control} name="technicianIds" render={({ field }) => <TechnicianPicker value={field.value} onChange={field.onChange} />} />
-        </Field>
+        {isEditing ? (
+          <div className="rounded-(--radius-sm) border border-line bg-surface-subtle/50 p-3 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="flex items-center gap-1.5 text-xs font-semibold text-ink-muted uppercase tracking-wider">
+                <Wrench className="h-3.5 w-3.5 text-accent" />
+                {t.drawers.technicians}
+              </span>
+              <span className="text-[11px] text-accent font-medium">
+                {lang === "th" ? "จัดการผ่านหน้าจัดเวลาช่าง (Dispatch)" : "Manage via Dispatch"}
+              </span>
+            </div>
+            {workOrder?.technicians && workOrder.technicians.length > 0 ? (
+              <div className="flex flex-wrap gap-1.5">
+                {workOrder.technicians.map((tech) => (
+                  <span
+                    key={tech.id}
+                    className="inline-flex items-center gap-1.5 rounded-(--radius-sm) bg-surface px-2.5 py-1 text-xs font-medium text-ink border border-line shadow-2xs"
+                  >
+                    <User className="h-3.5 w-3.5 text-accent shrink-0" />
+                    <span>{tech.name}</span>
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-ink-faint italic">
+                {lang === "th" ? "ยังไม่ได้จ่ายงานช่างสำหรับใบสั่งงานนี้" : "No technicians assigned yet"}
+              </p>
+            )}
+          </div>
+        ) : (
+          <div className="rounded-(--radius-sm) border border-dashed border-line bg-surface-subtle/30 p-2.5 text-xs text-ink-faint flex items-center gap-2">
+            <Wrench className="h-3.5 w-3.5 text-accent/70 shrink-0" />
+            <span>
+              {lang === "th"
+                ? "มอบหมายช่าง ปรับเวลาทำงาน และระบุ Job Code ได้ในขั้นตอน 'จัดเวลาช่าง' หลังสร้างใบสั่งงาน"
+                : "Assign technicians, shifts and Job Codes via Dispatch after creating the work order"}
+            </span>
+          </div>
+        )}
       </form>
     </Drawer>
   );
