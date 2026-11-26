@@ -14,6 +14,7 @@ import { applyServerFieldErrors } from "@/lib/form-errors.ts";
 import { useCreateClient, useUpdateClient, CLIENT_STATUSES, PIPELINE_STAGES, type Client } from "@/api/clients.ts";
 import { useTeamMembers } from "@/api/team-members.ts";
 import { ApiError } from "@/api/client.ts";
+import { useLanguage } from "@/contexts/language.tsx";
 
 const NO_ONE = "__none__";
 
@@ -66,6 +67,7 @@ const DEFAULTS: FormValues = {
 };
 
 export function ClientDrawer({ open, onOpenChange, client }: { open: boolean; onOpenChange: (open: boolean) => void; client?: Client | null }) {
+  const { lang, t } = useLanguage();
   const { data: teamMembers } = useTeamMembers();
   const createClient = useCreateClient();
   const updateClient = useUpdateClient(client?.id ?? "");
@@ -135,16 +137,21 @@ export function ClientDrawer({ open, onOpenChange, client }: { open: boolean; on
     <Drawer
       open={open}
       onOpenChange={onOpenChange}
-      title={isEditing ? "Edit Client" : "New Client"}
-      width="520px"
+      title={
+        isEditing
+          ? (lang === "th" ? `✏️ แก้ไขข้อมูลลูกค้า: ${client?.name || ""}` : `✏️ Edit Client: ${client?.name || ""}`)
+          : (lang === "th" ? "➕ เพิ่มลูกค้าใหม่" : "New Client")
+      }
+      subtitle={lang === "th" ? "บันทึกข้อมูลติดต่อ บริษัท และรายละเอียดลูกค้า" : "Client or prospect."}
+      width="580px"
       dirty={formState.isDirty}
       footer={({ requestClose }) => (
         <>
           <Button variant="ghost" onClick={requestClose} disabled={isPending}>
-            Cancel
+            {t.common.cancel}
           </Button>
           <Button variant="primary" onClick={handleSubmit(onSubmit)} disabled={isPending}>
-            {isPending ? "Saving…" : isEditing ? "Save" : "Create"}
+            {isPending ? t.common.saving : isEditing ? t.common.save : t.common.new}
           </Button>
         </>
       )}

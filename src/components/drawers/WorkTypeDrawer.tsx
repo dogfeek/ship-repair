@@ -11,6 +11,7 @@ import { FormAlert } from "@/components/ui/FormAlert.tsx";
 import { applyServerFieldErrors } from "@/lib/form-errors.ts";
 import { useCreateWorkType, useUpdateWorkType, type WorkType } from "@/api/work-types.ts";
 import { ApiError } from "@/api/client.ts";
+import { useLanguage } from "@/contexts/language.tsx";
 
 const schema = z.object({
   code: z.preprocess(
@@ -22,6 +23,7 @@ const schema = z.object({
 type FormValues = z.infer<typeof schema>;
 
 export function WorkTypeDrawer({ open, onOpenChange, workType }: { open: boolean; onOpenChange: (open: boolean) => void; workType?: WorkType | null }) {
+  const { lang, t } = useLanguage();
   const createWorkType = useCreateWorkType();
   const updateWorkType = useUpdateWorkType(workType?.id ?? "");
   const isEditing = !!workType;
@@ -66,27 +68,32 @@ export function WorkTypeDrawer({ open, onOpenChange, workType }: { open: boolean
     <Drawer
       open={open}
       onOpenChange={onOpenChange}
-      title={isEditing ? "Edit Work Type" : "New Work Type"}
-      width="360px"
+      title={
+        isEditing
+          ? (lang === "th" ? `✏️ แก้ไขประเภทงาน: ${workType?.name || ""}` : `✏️ Edit Work Type: ${workType?.name || ""}`)
+          : (lang === "th" ? "➕ เพิ่มประเภทงานใหม่" : "New Work Type")
+      }
+      subtitle={lang === "th" ? "กำหนดประเภทและรหัสงานสำหรับจำแนกใบสั่งงาน" : "Work type taxonomy."}
+      width="440px"
       dirty={formState.isDirty}
       footer={({ requestClose }) => (
         <>
           <Button variant="ghost" onClick={requestClose} disabled={isPending}>
-            Cancel
+            {t.common.cancel}
           </Button>
           <Button variant="primary" onClick={handleSubmit(onSubmit)} disabled={isPending}>
-            {isPending ? "Saving…" : isEditing ? "Save" : "Create"}
+            {isPending ? t.common.saving : isEditing ? t.common.save : t.common.new}
           </Button>
         </>
       )}
     >
       <form className="space-y-4" onSubmit={handleSubmit(onSubmit)}>
         <FormAlert message={formError} />
-        <Field label="Code" required error={formState.errors.code?.message}>
-          <Input type="number" step="1" {...register("code")} />
+        <Field label={lang === "th" ? "รหัสตัวเลข (Code)" : "Code"} required error={formState.errors.code?.message}>
+          <Input type="number" step="1" placeholder="e.g. 101" {...register("code")} />
         </Field>
-        <Field label="Name" required error={formState.errors.name?.message}>
-          <Input autoFocus {...register("name")} />
+        <Field label={lang === "th" ? "ชื่อประเภทงาน (Name)" : "Name"} required error={formState.errors.name?.message}>
+          <Input autoFocus placeholder={lang === "th" ? "ระบุชื่อประเภทงาน (เช่น งานกลึงเพลา, งานเชื่อม)" : "e.g. Mechanical Overhaul"} {...register("name")} />
         </Field>
       </form>
     </Drawer>

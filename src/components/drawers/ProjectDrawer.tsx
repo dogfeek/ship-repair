@@ -19,6 +19,7 @@ import {
 } from "@/api/vessel-projects.ts";
 import { useClients } from "@/api/clients.ts";
 import { ApiError } from "@/api/client.ts";
+import { useLanguage } from "@/contexts/language.tsx";
 
 const NO_CLIENT = "__none__";
 
@@ -97,6 +98,7 @@ export function ProjectDrawer({
   vesselId: string;
   project?: VesselProject | null;
 }) {
+  const { lang, t } = useLanguage();
   const { data: clients } = useClients();
   const createProject = useCreateVesselProject(vesselId);
   const updateProject = useUpdateVesselProject(vesselId, project?.id ?? "");
@@ -170,17 +172,25 @@ export function ProjectDrawer({
     <Drawer
       open={open}
       onOpenChange={onOpenChange}
-      title={isEditing ? "Edit Project" : "New Project"}
-      subtitle="A visit for this vessel."
-      width="520px"
+      title={
+        isEditing
+          ? (lang === "th" ? `✏️ แก้ไขโครงการ: ${project?.name || ""}` : `✏️ Edit Project: ${project?.name || ""}`)
+          : (lang === "th" ? "➕ สร้างโครงการซ่อมเรือใหม่" : "New Project")
+      }
+      subtitle={
+        isEditing
+          ? (lang === "th" ? "ปรับปรุงข้อมูลโครงการ กำหนดการเทียบท่า หรืองบประมาณ" : "Update project dates, berth, or budget.")
+          : (lang === "th" ? "ระบุชื่อโครงการ กำหนดการเข้าเทียบท่า และงบประมาณ" : "A visit for this vessel.")
+      }
+      width="580px"
       dirty={formState.isDirty}
       footer={({ requestClose }) => (
         <>
           <Button variant="ghost" onClick={requestClose} disabled={isPending}>
-            Cancel
+            {t.common.cancel}
           </Button>
           <Button variant="primary" onClick={handleSubmit(onSubmit)} disabled={isPending}>
-            {isPending ? "Saving…" : isEditing ? "Save" : "Create"}
+            {isPending ? t.common.saving : isEditing ? t.common.save : t.common.new}
           </Button>
         </>
       )}

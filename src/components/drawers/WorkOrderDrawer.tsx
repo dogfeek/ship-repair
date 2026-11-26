@@ -170,9 +170,17 @@ export function WorkOrderDrawer({
     <Drawer
       open={open}
       onOpenChange={onOpenChange}
-      title={isEditing ? workOrder!.number : t.drawers.newWorkOrder}
-      subtitle={isEditing ? "The number is assigned by the system." : "A number will be assigned automatically."}
-      width="460px"
+      title={
+        isEditing
+          ? (lang === "th" ? `✏️ แก้ไขใบสั่งงาน: ${workOrder!.number}` : `✏️ Edit Work Order: ${workOrder!.number}`)
+          : (lang === "th" ? "➕ สร้างใบสั่งงานซ่อมใหม่" : t.drawers.newWorkOrder)
+      }
+      subtitle={
+        isEditing
+          ? (lang === "th" ? "ปรับปรุงข้อมูลรายละเอียดงาน ระบบเรือ หรือกำหนดการ" : "Update work order details, system, or schedule.")
+          : (lang === "th" ? "ระบุชื่องาน ระบบเรือ และวันเริ่ม-เสร็จงาน" : "A number will be assigned automatically.")
+      }
+      width="580px"
       dirty={formState.isDirty}
       footer={({ requestClose }) => (
         <>

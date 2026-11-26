@@ -263,10 +263,11 @@ export function DispatchTechnicianDrawer({
     <Drawer
       open={open}
       onOpenChange={onOpenChange}
+      width="640px"
       title={
         editTarget
-          ? (lang === "th" ? "แก้ไขการกระจายงานให้ช่าง" : "Edit Technician Dispatch")
-          : (lang === "th" ? "กระจายงาน & มอบหมายงานช่าง" : "Dispatch & Assign Technician")
+          ? (lang === "th" ? "✏️ แก้ไขการจ่ายงานช่าง" : "✏️ Edit Technician Dispatch")
+          : (lang === "th" ? "👷 จ่ายงาน & ออก Job Code ให้ช่าง" : "Dispatch & Assign Technician")
       }
       subtitle={
         workOrderNumber
