@@ -115,21 +115,22 @@ export default function WorkOrderDetailPage() {
     }
   });
 
-  const activeDispatch = dispatches.find((d) => d.status === "completed") || dispatches[0];
+  const activeDispatch = dispatches.find((d) => d.status === "completed") || dispatches.find((d) => d.status === "in_progress") || dispatches[0];
   const assignedTech = workOrder?.technicians?.[0];
-  const techId = assignedTech?.id || activeDispatch?.technicianId;
+  const techId = activeDispatch?.technicianId || assignedTech?.id;
   const techProfile = techId ? TECHNICIAN_METADATA[techId] : undefined;
-  const techNameDisplay = activeDispatch?.technicianName || assignedTech?.name || "M (ช่างเครื่องกล)";
-  const employeeCodeDisplay = techProfile?.employeeCode || "2609261";
+  const hasAssignedTech = Boolean(activeDispatch || assignedTech);
+  const techNameDisplay = activeDispatch?.technicianName || assignedTech?.name || (lang === "th" ? "ยังไม่ได้ระบุช่าง" : "Unassigned");
+  const employeeCodeDisplay = techProfile?.employeeCode || (hasAssignedTech ? "2609261" : "—");
   const activeJobCode = activeDispatch?.jobCode || (workOrder?.number ? `JC-261126-${workOrder.number.replace(/\D/g, "").slice(-4) || "0014"}-M01` : "JC-261126-0014-M01");
 
   const matchedReport = techReports.find(
-    (r) => r.reportNumber.includes(workOrder?.number?.replace(/\D/g, "") || "") || r.status === "submitted" || r.status === "approved"
+    (r) => r.reportNumber.includes(workOrder?.number?.replace(/\D/g, "") || "") || r.status === "approved"
   );
 
   const isTechnicianSignedFromApp = mobileSignOffOverride !== null
     ? mobileSignOffOverride
-    : Boolean(activeDispatch?.status === "completed" || matchedReport);
+    : Boolean(activeDispatch?.status === "completed" || (matchedReport && matchedReport.status === "approved"));
 
   const handleSyncFromMobileApp = async () => {
     setIsSyncingMobile(true);
@@ -1132,7 +1133,11 @@ export default function WorkOrderDetailPage() {
                     {techNameDisplay}
                   </div>
                   <div className="text-[12px] text-accent font-medium mt-0.5">
-                    #{employeeCodeDisplay} · {techProfile?.roleTitle?.[lang] || (lang === "th" ? "หัวหน้าช่างเครื่องกล" : "Lead Marine Mechanical")}
+                    {hasAssignedTech ? (
+                      `#${employeeCodeDisplay} · ${techProfile?.roleTitle?.[lang] || (lang === "th" ? "ช่างเทคนิคงานซ่อม" : "Marine Technician")}`
+                    ) : (
+                      lang === "th" ? "ยังไม่ได้ระบุช่าง" : "Unassigned"
+                    )}
                   </div>
                   {techProfile?.phone && (
                     <div className="text-[11px] text-ink-faint mt-1">
@@ -1327,99 +1332,185 @@ export default function WorkOrderDetailPage() {
             </div>
 
             {/* ============================================================== */}
-            {/* SUPPORTING VERIFICATION TIERS: TIER 1 & TIER 3 (2 COLUMNS)     */}
+            {/* SUPPORTING VERIFICATION TIERS: TIER 2 & TIER 3 (2 COLUMNS)     */}
             {/* ============================================================== */}
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              {/* Tier 1: QC Inspection Checklist */}
-              <div className="flex flex-col justify-between rounded-(--radius-lg) border border-line bg-surface p-5 shadow-2xs">
-                <div>
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <span className="rounded bg-chrome px-2 py-0.5 text-[10px] font-semibold text-ink-muted uppercase">
-                        {lang === "th" ? "ขั้นตอนที่ 2: วิศวกร QC" : "Tier 2: QC Officer"}
+              {/* Tier 2: QC Inspection Checklist */}
+              {qcInspections.length > 0 ? (
+                <div className="flex flex-col justify-between rounded-(--radius-lg) border border-emerald-500/40 bg-surface p-5 shadow-2xs">
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <span className="rounded bg-chrome px-2 py-0.5 text-[10px] font-semibold text-ink-muted uppercase">
+                          {lang === "th" ? "ขั้นตอนที่ 2: วิศวกร QC" : "Tier 2: QC Officer"}
+                        </span>
+                        <h4 className="flex items-center gap-2 font-semibold text-ink text-[15px] mt-1">
+                          <ShieldCheck className="h-4 w-4 text-emerald-500" />
+                          <span>{qcInspections[0].title}</span>
+                        </h4>
+                      </div>
+                      <span className="rounded bg-emerald-500/10 px-2.5 py-1 text-[11px] font-bold text-emerald-600 border border-emerald-500/20">
+                        {qcInspections[0].status === "passed"
+                          ? (lang === "th" ? "ผ่านเกณฑ์มาตรฐาน ✓" : "PASS ✓")
+                          : qcInspections[0].status}
                       </span>
-                      <h4 className="flex items-center gap-2 font-semibold text-ink text-[15px] mt-1">
-                        <ShieldCheck className="h-4 w-4 text-emerald-500" />
-                        <span>{lang === "th" ? "1. ผลตรวจ QC อู่เรือ (Yard QC Inspection)" : "1. Yard QC Inspection"}</span>
-                      </h4>
                     </div>
-                    <span className="rounded bg-emerald-500/10 px-2.5 py-1 text-[11px] font-bold text-emerald-600 border border-emerald-500/20">
-                      {lang === "th" ? "ผ่านเกณฑ์มาตรฐาน ✓" : "PASS ✓"}
+                    <p className="mt-1.5 text-[12px] text-ink-muted">
+                      {lang === "th" ? `ผู้ตรวจสอบ: ${qcInspections[0].inspectorName}` : `Inspector: ${qcInspections[0].inspectorName}`}
+                    </p>
+                    {qcInspections[0].findings && (
+                      <p className="mt-3 text-[12px] rounded bg-chrome p-2.5 border border-line/40 text-ink leading-relaxed">
+                        {qcInspections[0].findings}
+                      </p>
+                    )}
+                  </div>
+                  <div className="mt-4 border-t border-line pt-2.5 text-[11px] text-ink-faint flex items-center justify-between">
+                    <span>
+                      {lang === "th" ? "รับรองผลเมื่อ: " : "Verified on: "}
+                      {qcInspections[0].completedDate || qcInspections[0].scheduledDate}
+                    </span>
+                    <span className="text-emerald-600 font-semibold">
+                      {lang === "th" ? "อนุมัติส่งต่อขั้นสุดท้าย" : "Approved for Final Sign-off"}
                     </span>
                   </div>
-                  <p className="mt-1.5 text-[12px] text-ink-muted">
-                    {lang === "th" ? "ผู้ตรวจสอบ: วิศวกร QC อู่เรือ เกียรติศักดิ์" : "Inspector: Yard QC Officer Kiatisuk"}
-                  </p>
-                  <div className="mt-3.5 space-y-2 text-[12px]">
-                    <div className="flex items-center justify-between rounded bg-chrome p-2.5 border border-line/40">
-                      <span>{lang === "th" ? "ทดสอบแรงดันระบบ & รอยรั่ว (Pressure & Leak Test 25 Bar)" : "Pressure & Leak Test (25 Bar)"}</span>
-                      <span className="font-bold text-emerald-600">{lang === "th" ? "ผ่าน (Pass)" : "PASS"}</span>
+                </div>
+              ) : (
+                <div className="flex flex-col justify-between rounded-(--radius-lg) border border-dashed border-amber-500/30 bg-surface p-5 shadow-2xs">
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <span className="rounded bg-chrome px-2 py-0.5 text-[10px] font-semibold text-ink-muted uppercase">
+                          {lang === "th" ? "ขั้นตอนที่ 2: วิศวกร QC" : "Tier 2: QC Officer"}
+                        </span>
+                        <h4 className="flex items-center gap-2 font-semibold text-ink text-[15px] mt-1">
+                          <ShieldCheck className="h-4 w-4 text-amber-500" />
+                          <span>{lang === "th" ? "2. ผลตรวจ QC อู่เรือ (Yard QC Inspection)" : "2. Yard QC Inspection"}</span>
+                        </h4>
+                      </div>
+                      <span className="rounded bg-amber-500/10 px-2.5 py-1 text-[11px] font-semibold text-amber-700 dark:text-amber-300 border border-amber-500/20">
+                        {lang === "th" ? "รอเข้าตรวจ" : "PENDING QC"}
+                      </span>
                     </div>
-                    <div className="flex items-center justify-between rounded bg-chrome p-2.5 border border-line/40">
-                      <span>{lang === "th" ? "ตั้งศูนย์เพลาใบจักร (Shaft Alignment Runout)" : "Shaft Alignment"}</span>
-                      <span className="font-bold text-emerald-600">0.02 mm (&lt; 0.05)</span>
-                    </div>
-                    <div className="flex items-center justify-between rounded bg-chrome p-2.5 border border-line/40">
-                      <span>{lang === "th" ? "ขันแน่นทอร์กน็อตหน้าแปลนตามสเปกโรงงาน" : "Bolt Torque Verification"}</span>
-                      <span className="font-bold text-emerald-600">{lang === "th" ? "ผ่าน (Pass)" : "PASS"}</span>
+                    <p className="mt-1.5 text-[12px] text-ink-muted">
+                      {lang === "th" ? "ผู้ตรวจสอบ: ยังไม่มีบันทึกการตรวจในระบบ" : "Inspector: Pending assignment"}
+                    </p>
+                    <div className="mt-3.5 rounded bg-chrome/60 p-4 border border-dashed border-line text-center">
+                      <Clock className="mx-auto h-6 w-6 text-amber-500/80 mb-1.5" />
+                      <div className="text-[12px] font-medium text-ink">
+                        {lang === "th" ? "ยังไม่มีบันทึกผลตรวจ QC สำหรับใบสั่งงานนี้" : "No QC inspection recorded yet"}
+                      </div>
+                      <div className="text-[11px] text-ink-muted mt-0.5">
+                        {lang === "th"
+                          ? "(รอวิศวกร QC ดำเนินการตรวจสอบหน้างานและบันทึกผลการทดสอบ)"
+                          : "(Awaiting QC engineer to conduct on-site test and record results)"}
+                      </div>
                     </div>
                   </div>
+                  <div className="mt-4 border-t border-line pt-2.5 text-[11px] text-ink-faint flex items-center justify-between">
+                    <span>{lang === "th" ? "สถานะผลตรวจ:" : "QC Status:"} {lang === "th" ? "รอเข้าตรวจ" : "Pending Inspection"}</span>
+                    <span className="text-amber-600 font-medium">{lang === "th" ? "รอการรับรองจาก QC" : "Awaiting Verification"}</span>
+                  </div>
                 </div>
-                <div className="mt-4 border-t border-line pt-2.5 text-[11px] text-ink-faint flex items-center justify-between">
-                  <span>{lang === "th" ? "รับรองผลเมื่อ:" : "Verified on:"} 2026-11-25 10:30{lang === "th" ? " น." : ""}</span>
-                  <span className="text-emerald-600 font-semibold">{lang === "th" ? "อนุมัติส่งต่อขั้นสุดท้าย" : "Approved for Final Sign-off"}</span>
-                </div>
-              </div>
+              )}
 
               {/* Tier 3: Final Delivery Approval (Superintendent & Owner Sign-off) */}
-              <div className="flex flex-col justify-between rounded-(--radius-lg) border border-accent/40 bg-accent-tint/15 p-5 shadow-2xs">
-                <div>
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <span className="rounded bg-accent/15 px-2 py-0.5 text-[10px] font-semibold text-accent uppercase">
-                        {lang === "th" ? "ขั้นตอนที่ 3: ผู้อนุมัติส่งมอบ" : "Tier 3: Final Delivery"}
+              {workOrder?.status === "completed" ? (
+                <div className="flex flex-col justify-between rounded-(--radius-lg) border border-accent/40 bg-accent-tint/15 p-5 shadow-2xs">
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <span className="rounded bg-accent/15 px-2 py-0.5 text-[10px] font-semibold text-accent uppercase">
+                          {lang === "th" ? "ขั้นตอนที่ 3: ผู้อนุมัติส่งมอบ" : "Tier 3: Final Delivery"}
+                        </span>
+                        <h4 className="flex items-center gap-2 font-semibold text-ink text-[15px] mt-1">
+                          <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                          <span>{lang === "th" ? "3. ผู้อนุมัติขั้นสุดท้าย (Final Delivery Approval)" : "3. Final Approver"}</span>
+                        </h4>
+                      </div>
+                      <span className="rounded bg-emerald-500/20 px-2.5 py-1 text-[11px] font-bold text-emerald-700 border border-emerald-500/30">
+                        {lang === "th" ? "อนุมัติส่งมอบแล้ว ✓" : "APPROVED ✓"}
                       </span>
-                      <h4 className="flex items-center gap-2 font-semibold text-ink text-[15px] mt-1">
-                        <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                        <span>{lang === "th" ? "3. ผู้อนุมัติขั้นสุดท้าย (Final Delivery Approval)" : "3. Final Approver"}</span>
-                      </h4>
                     </div>
-                    <span className="rounded bg-emerald-500/20 px-2.5 py-1 text-[11px] font-bold text-emerald-700 border border-emerald-500/30">
-                      {lang === "th" ? "อนุมัติส่งมอบแล้ว ✓" : "APPROVED ✓"}
+                    <p className="mt-1.5 text-[12px] text-ink-muted">
+                      {lang === "th" ? "ผู้มีอำนาจอนุมัติส่งมอบงานและลงนามรับมอบเรือ" : "Authorized Approvers & Vessel Representative"}
+                    </p>
+                    <div className="mt-3.5 space-y-2 text-[12px]">
+                      <div className="rounded border border-line bg-surface p-2.5 shadow-2xs">
+                        <div className="flex items-center justify-between text-ink font-semibold">
+                          <span>{lang === "th" ? "ผู้จัดการโครงการ / อู่เรือ (Superintendent)" : "Project Superintendent"}</span>
+                          <span className="text-[11px] text-emerald-600 font-bold">
+                            {lang === "th" ? "✓ อนุมัติแล้ว" : "✓ Approved"}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-ink-faint mt-0.5">Owen (Yard Superintendent / Marine Engineer)</p>
+                      </div>
+
+                      <div className="rounded border border-line bg-surface p-2.5 shadow-2xs">
+                        <div className="flex items-center justify-between text-ink font-semibold">
+                          <span>{lang === "th" ? "ตัวแทนเจ้าของเรือ / กัปตัน (Vessel Owner)" : "Vessel Owner / Captain"}</span>
+                          <span className="text-[11px] text-emerald-600 font-bold">
+                            {lang === "th" ? "✓ ลงนามรับมอบ" : "✓ Accepted"}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-ink-faint mt-0.5">{lang === "th" ? "ตัวแทนเจ้าของเรือ" : "Authorized Vessel Representative"}</p>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="mt-4 border-t border-line/60 pt-2.5 text-[11px] text-ink-muted flex items-center justify-between">
+                    <span>{lang === "th" ? "สถานะเรือ: ปิดจ็อบส่งมอบงานสมบูรณ์" : "Status: Closed & Handed Over"}</span>
+                    <span className="font-mono text-emerald-600 font-bold">
+                      {lang === "th" ? "อนุมัติสมบูรณ์ ✓" : "FULLY APPROVED ✓"}
                     </span>
                   </div>
-                  <p className="mt-1.5 text-[12px] text-ink-muted">
-                    {lang === "th" ? "ผู้มีอำนาจอนุมัติส่งมอบงานและลงนามรับมอบเรือ" : "Authorized Approvers & Vessel Representative"}
-                  </p>
-                  <div className="mt-3.5 space-y-2 text-[12px]">
-                    <div className="rounded border border-line bg-surface p-2.5 shadow-2xs">
-                      <div className="flex items-center justify-between text-ink font-semibold">
-                        <span>{lang === "th" ? "ผู้จัดการโครงการ / อู่เรือ (Superintendent)" : "Project Superintendent"}</span>
-                        <span className="text-[11px] text-emerald-600 font-bold">
-                          {lang === "th" ? "✓ อนุมัติแล้ว" : "✓ Approved"}
+                </div>
+              ) : (
+                <div className="flex flex-col justify-between rounded-(--radius-lg) border border-line bg-surface p-5 shadow-2xs">
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <span className="rounded bg-chrome px-2 py-0.5 text-[10px] font-semibold text-ink-muted uppercase">
+                          {lang === "th" ? "ขั้นตอนที่ 3: ผู้อนุมัติส่งมอบ" : "Tier 3: Final Delivery"}
                         </span>
+                        <h4 className="flex items-center gap-2 font-semibold text-ink text-[15px] mt-1">
+                          <CheckCircle2 className="h-4 w-4 text-ink-muted" />
+                          <span>{lang === "th" ? "3. ผู้อนุมัติขั้นสุดท้าย (Final Delivery Approval)" : "3. Final Approver"}</span>
+                        </h4>
                       </div>
-                      <p className="text-[11px] text-ink-faint mt-0.5">Owen (Yard Superintendent / Marine Engineer)</p>
+                      <span className="rounded bg-slate-500/10 px-2.5 py-1 text-[11px] font-semibold text-ink-muted border border-line">
+                        {lang === "th" ? "รอดำเนินการ" : "PENDING"}
+                      </span>
                     </div>
-
-                    <div className="rounded border border-line bg-surface p-2.5 shadow-2xs">
-                      <div className="flex items-center justify-between text-ink font-semibold">
-                        <span>{lang === "th" ? "ตัวแทนเจ้าของเรือ / กัปตัน (Vessel Owner)" : "Vessel Owner / Captain"}</span>
-                        <span className="text-[11px] text-emerald-600 font-bold">
-                          {lang === "th" ? "✓ ลงนามรับมอบ" : "✓ Accepted"}
-                        </span>
+                    <p className="mt-1.5 text-[12px] text-ink-muted">
+                      {lang === "th" ? "ผู้มีอำนาจอนุมัติส่งมอบงานและลงนามรับมอบเรือ" : "Authorized Approvers & Vessel Representative"}
+                    </p>
+                    <div className="mt-3.5 space-y-2 text-[12px]">
+                      <div className="rounded border border-line bg-chrome/50 p-2.5">
+                        <div className="flex items-center justify-between text-ink font-semibold">
+                          <span>{lang === "th" ? "ผู้จัดการโครงการ / อู่เรือ (Superintendent)" : "Project Superintendent"}</span>
+                          <span className="text-[11px] text-amber-600 font-medium">
+                            {lang === "th" ? "⏳ รอผลตรวจ QC สมบูรณ์" : "Pending QC"}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-ink-faint mt-0.5">Owen (Yard Superintendent / Marine Engineer)</p>
                       </div>
-                      <p className="text-[11px] text-ink-faint mt-0.5">Capt. Ian Hewett (Vessel Representative / Owner)</p>
+
+                      <div className="rounded border border-line bg-chrome/50 p-2.5">
+                        <div className="flex items-center justify-between text-ink font-semibold">
+                          <span>{lang === "th" ? "ตัวแทนเจ้าของเรือ / กัปตัน (Vessel Owner)" : "Vessel Owner / Captain"}</span>
+                          <span className="text-[11px] text-ink-muted">
+                            {lang === "th" ? "⏳ รอตรวจรับมอบเรือ" : "Pending Handover"}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-ink-faint mt-0.5">{lang === "th" ? "ตัวแทนเจ้าของเรือ / กัปตันเรือ" : "Vessel Representative / Captain"}</p>
+                      </div>
                     </div>
                   </div>
+                  <div className="mt-4 border-t border-line pt-2.5 text-[11px] text-ink-faint flex items-center justify-between">
+                    <span>{lang === "th" ? "สถานะเรือ: อยู่ระหว่างดำเนินงาน" : "Status: Work In Progress"}</span>
+                    <span className="text-ink-muted">{lang === "th" ? "รอขั้นตอนที่ 1 และ 2" : "Awaiting Tiers 1 & 2"}</span>
+                  </div>
                 </div>
-                <div className="mt-4 border-t border-line/60 pt-2.5 text-[11px] text-ink-muted flex items-center justify-between">
-                  <span>{lang === "th" ? "สถานะเรือ: ปิดจ็อบพร้อมทดสอบเรือ (Sea Trial)" : "Status: Ready for Sea Trial"}</span>
-                  <span className="font-mono text-emerald-600 font-bold">
-                    {lang === "th" ? "อนุมัติสมบูรณ์ ✓" : "FULLY APPROVED ✓"}
-                  </span>
-                </div>
-              </div>
+              )}
             </div>
           </div>
         )}

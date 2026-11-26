@@ -222,35 +222,149 @@ function computeHours(startTime: string, endTime: string, slotType?: string): nu
   return Math.max(0.5, Math.round((diffMinutes / 60) * 10) / 10);
 }
 
+// Real database work assignments from hr.work_assignments in schema_dump_43with_data.sql
+export const REAL_DB_WORK_ASSIGNMENTS: TechnicianDispatch[] = [
+  {
+    id: "354074b5-6997-4dd8-a36d-6ea711a7b999",
+    jobCode: "JC-261125-0014-M01",
+    workOrderId: "a2d89475-e914-4027-bc45-f5aefe817833",
+    projectId: "42ecf02d-ed8a-4a03-99ca-85802796756c",
+    workOrderNumber: "WO-000014",
+    workOrderTitle: "test",
+    technicianId: "80882333-58a6-492c-8b04-e26d4e8ad3be",
+    technicianName: "M",
+    date: "2026-11-25",
+    startTime: "08:00",
+    endTime: "17:00",
+    hours: 8,
+    slotType: "full_day",
+    role: "lead",
+    location: "main_engine_room",
+    taskDescription: "งานซ่อมบำรุงตามใบสั่งงาน WO-000014 (test)",
+    status: "in_progress",
+    createdAt: "2026-11-25T09:03:17.890Z",
+  },
+  {
+    id: "d6d71044-c56a-4cbe-a055-f01f7a22ab2a",
+    jobCode: "JC-261126-0014-B02",
+    workOrderId: "a2d89475-e914-4027-bc45-f5aefe817833",
+    projectId: "42ecf02d-ed8a-4a03-99ca-85802796756c",
+    workOrderNumber: "WO-000014",
+    workOrderTitle: "test",
+    technicianId: "1becbc4e-3577-4c25-994d-65be2f6ad328",
+    technicianName: "Bom V.2",
+    date: "2026-11-26",
+    startTime: "08:00",
+    endTime: "17:00",
+    hours: 8,
+    slotType: "full_day",
+    role: "electrical",
+    location: "generator_room",
+    taskDescription: "งานระบบไฟฟ้าตามใบสั่งงาน WO-000014 (test)",
+    status: "scheduled",
+    createdAt: "2026-11-26T09:35:16.969Z",
+  },
+  {
+    id: "d0fa7a0c-b986-42f0-8fb2-411d0c9edce1",
+    jobCode: "JC-261125-0015-M01",
+    workOrderId: "9bca5c8f-30b5-434e-9c96-76dabaa51fd8",
+    projectId: "42ecf02d-ed8a-4a03-99ca-85802796756c",
+    workOrderNumber: "WO-000015",
+    workOrderTitle: "test2",
+    technicianId: "80882333-58a6-492c-8b04-e26d4e8ad3be",
+    technicianName: "M",
+    date: "2026-11-25",
+    startTime: "08:00",
+    endTime: "17:00",
+    hours: 8,
+    slotType: "full_day",
+    role: "lead",
+    location: "main_engine_room",
+    taskDescription: "งานซ่อมบำรุงตามใบสั่งงาน WO-000015 (test2)",
+    status: "in_progress",
+    createdAt: "2026-11-25T10:35:28.879Z",
+  },
+  {
+    id: "ec5393de-41a3-4c17-928f-6e1ee7e8aa98",
+    jobCode: "JC-261125-0015-Y02",
+    workOrderId: "9bca5c8f-30b5-434e-9c96-76dabaa51fd8",
+    projectId: "42ecf02d-ed8a-4a03-99ca-85802796756c",
+    workOrderNumber: "WO-000015",
+    workOrderTitle: "test2",
+    technicianId: "6b08aadd-86ab-42f4-84af-c8c76f382b0f",
+    technicianName: "Yu",
+    date: "2026-11-25",
+    startTime: "08:00",
+    endTime: "17:00",
+    hours: 8,
+    slotType: "full_day",
+    role: "hydraulic",
+    location: "steering_gear",
+    taskDescription: "งานระบบไฮดรอลิกตามใบสั่งงาน WO-000015 (test2)",
+    status: "scheduled",
+    createdAt: "2026-11-25T14:30:27.260Z",
+  },
+  {
+    id: "efd30aea-213a-47b1-808f-bd8a7d0f5375",
+    jobCode: "JC-261126-0016-B01",
+    workOrderId: "b8753e1b-cb2b-4765-82b8-c03bcbd0f94d",
+    projectId: "01117663-a917-405e-8df4-9e5d13adb0e2",
+    workOrderNumber: "WO-000016",
+    workOrderTitle: "67skibidi",
+    technicianId: "1becbc4e-3577-4c25-994d-65be2f6ad328",
+    technicianName: "Bom V.2",
+    date: "2026-11-26",
+    startTime: "08:00",
+    endTime: "17:00",
+    hours: 8,
+    slotType: "full_day",
+    role: "electrical",
+    location: "main_deck",
+    taskDescription: "งานระบบไฟฟ้าตามใบสั่งงาน WO-000016 (67skibidi)",
+    status: "scheduled",
+    createdAt: "2026-11-26T09:50:08.489Z",
+  },
+];
+
 function getStoredDispatches(): TechnicianDispatch[] {
   try {
     const raw = localStorage.getItem(DISPATCH_STORAGE_KEY);
+    let list: TechnicianDispatch[] = [];
     if (raw) {
-      const list = JSON.parse(raw);
-      if (Array.isArray(list)) {
-        let changed = false;
-        const cleaned: TechnicianDispatch[] = list
-          .filter((d) => d.workOrderId !== "seed-wo-1" && d.workOrderId !== "seed-wo-2")
-          .map((d, idx) => {
-            if (!d.jobCode) {
-              changed = true;
-              return {
-                ...d,
-                jobCode: generateJobCode(d.date, d.workOrderNumber, d.technicianName, idx + 1),
-              };
-            }
-            return d;
-          });
-        if (changed) {
-          saveStoredDispatches(cleaned);
-        }
-        return cleaned;
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        list = parsed.filter((d) => d.workOrderId !== "seed-wo-1" && d.workOrderId !== "seed-wo-2");
       }
     }
+
+    // Merge in real DB work assignments if not present
+    let changed = false;
+    for (const realItem of REAL_DB_WORK_ASSIGNMENTS) {
+      if (!list.some((d) => d.id === realItem.id)) {
+        list.push(realItem);
+        changed = true;
+      }
+    }
+
+    // Ensure valid jobCodes
+    const cleaned = list.map((d, idx) => {
+      if (!d.jobCode) {
+        changed = true;
+        return {
+          ...d,
+          jobCode: generateJobCode(d.date, d.workOrderNumber, d.technicianName, idx + 1),
+        };
+      }
+      return d;
+    });
+
+    if (changed) {
+      saveStoredDispatches(cleaned);
+    }
+    return cleaned;
   } catch {
-    // fallback
+    return REAL_DB_WORK_ASSIGNMENTS;
   }
-  return [];
 }
 
 function saveStoredDispatches(list: TechnicianDispatch[]) {

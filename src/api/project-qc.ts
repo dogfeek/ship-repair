@@ -63,92 +63,28 @@ function getLocalQc(projectId: string): QcInspection[] {
   try {
     const raw = localStorage.getItem(QC_STORAGE_KEY);
     const store = raw ? JSON.parse(raw) : {};
-    if (store[projectId]) return store[projectId];
+    if (store[projectId] && Array.isArray(store[projectId])) {
+      // Filter out any legacy simulated mock items
+      return store[projectId].filter((q: QcInspection) => !q.id.startsWith("qc-00"));
+    }
   } catch {
     // ignore
   }
-  return [
-    {
-      id: "qc-001",
-      projectId,
-      inspectionNumber: "QC-2026-081",
-      title: "การทดสอบแรงดันระบบน้ำหล่อเย็นและท่อทางเดินน้ำมัน (Hydrostatic & Pressure Test)",
-      type: "process",
-      status: "passed",
-      scheduledDate: "2026-10-15",
-      completedDate: "2026-10-15",
-      inspectorName: "วิศวกร QC เกียรติศักดิ์",
-      overallScore: 98,
-      findings: "ทนแรงดัน 6.5 บาร์ได้ต่อเนื่อง 30 นาที ไม่พบการรั่วซึมที่หน้าแปลนและข้อต่อ",
-      correctiveActions: "ไม่มี (ผ่านเกณฑ์มาตรฐาน)",
-    },
-    {
-      id: "qc-002",
-      projectId,
-      inspectionNumber: "QC-2026-082",
-      title: "การตรวจสอบแนวศูนย์เพลาและการสั่นสะเทือนของใบจักร (Shaft Alignment & Vibration)",
-      type: "final",
-      status: "passed",
-      scheduledDate: "2026-10-22",
-      completedDate: "2026-10-22",
-      inspectorName: "ชำนาญการเรือ สุชาติ",
-      overallScore: 95,
-      findings: "ค่าการเบี่ยงเบนแนวแกน (Runout) อยู่ที่ 0.03 มม. ต่ำกว่าพิกัดยอมรับ 0.05 มม.",
-      correctiveActions: "ขันกวดน็อตฐานแท่นเครื่องด้วยประแจปอนด์ตามสเปกโรงงาน",
-    },
-    {
-      id: "qc-003",
-      projectId,
-      inspectionNumber: "QC-2026-083",
-      title: "การตรวจสอบระบบดับเพลิงและสัญญาณเตือนฉุกเฉิน (Safety & Fire Suppression Check)",
-      type: "safety",
-      status: "in_progress",
-      scheduledDate: "2026-11-01",
-      completedDate: null,
-      inspectorName: "เจ้าหน้าที่ความปลอดภัย ปรีชา",
-      overallScore: 85,
-      findings: "เซนเซอร์ตรวจจับควันในห้องเครื่องโซน 2 ตอบสนองช้ากว่ากำหนดเล็กน้อย",
-      correctiveActions: "ทำความสะอาดหัวเซนเซอร์และทดสอบซ้ำก่อนส่งมอบเรือ",
-    },
-  ];
+  return [];
 }
 
 function getLocalTechReports(projectId: string): TechnicianReport[] {
   try {
     const raw = localStorage.getItem(TECH_REPORTS_KEY);
     const store = raw ? JSON.parse(raw) : {};
-    if (store[projectId]) return store[projectId];
+    if (store[projectId] && Array.isArray(store[projectId])) {
+      // Filter out any legacy simulated mock items
+      return store[projectId].filter((r: TechnicianReport) => !r.id.startsWith("tr-00"));
+    }
   } catch {
     // ignore
   }
-  return [
-    {
-      id: "tr-001",
-      projectId,
-      reportNumber: "TR-2026-104",
-      technicianName: "สมชาย วงศ์สวัสดิ์ (ช่างเครื่องยนต์)",
-      date: "2026-10-14",
-      hoursWorked: 8.5,
-      overtimeHours: 2,
-      workDescription: "ถอดประกอบฝาสูบเครื่องกำเนิดไฟฟ้าเพื่อเปลี่ยนปะเก็นและทำความสะอาดเขม่าห้องเผาไหม้",
-      findings: "พบเขม่าสะสมที่วาล์วไอเสียมากกว่าปกติ แต่ผิวหน้าสัมผัสวาล์วยังอยู่ในสภาพสมบูรณ์",
-      recommendations: "แนะนำให้เปลี่ยนถ่ายไส้กรองอากาศและตั้งระยะตั้งวาล์วใหม่ทุกๆ 500 ชม. การทำงาน",
-      status: "approved",
-    },
-    {
-      id: "tr-002",
-      projectId,
-      reportNumber: "TR-2026-105",
-      technicianName: "กมล การุณย์ (ช่างไฟฟ้ากำลัง)",
-      date: "2026-10-18",
-      hoursWorked: 7.0,
-      overtimeHours: 0,
-      workDescription: "ตรวจวัดฉนวนมอเตอร์ปั๊มสูบน้ำท้องเรือ (Megger Test) และขันกวดขั้วต่อในตู้ MDB",
-      findings: "ค่าความเป็นฉนวนมอเตอร์ได้ 150 Megaohms (เกณฑ์ปลอดภัยเกิน 100 Megaohms)",
-      recommendations: "พ่นสารเคลือบกันความชื้นเพิ่มเติมที่ขั้วต่อสายไฟ",
-      status: "approved",
-    },
-  ];
+  return [];
 }
 
 export function useProjectQcInspections(projectId: string | undefined) {

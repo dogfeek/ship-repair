@@ -125,7 +125,15 @@ const STORAGE_KEY = "ems_project_job_parts_store";
 function getLocalStore(): Record<string, JobPart[]> {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? JSON.parse(raw) : {};
+    if (!raw) return {};
+    const store: Record<string, JobPart[]> = JSON.parse(raw);
+    // Purge any legacy simulated mock items (part-001 to part-005)
+    for (const key of Object.keys(store)) {
+      if (Array.isArray(store[key])) {
+        store[key] = store[key].filter((p) => !p.id.startsWith("part-00"));
+      }
+    }
+    return store;
   } catch {
     return {};
   }
@@ -139,92 +147,6 @@ function saveLocalStore(store: Record<string, JobPart[]>) {
   }
 }
 
-// Sample parts seeded from standard marine repairs (Water maker filters, gaskets, impeller, synthetic oil, marine cables)
-function getSeedParts(projectId: string): JobPart[] {
-  return [
-    {
-      id: "part-001",
-      projectId,
-      partName: "ชุดซีลเพลาใบจักร (Propeller Shaft Seal Kit 85mm)",
-      partNo: "SEAL-SKF-85M",
-      unit: "ชุด (Set)",
-      source: "คลังสินค้าหลัก",
-      status: "used",
-      quantityPlanned: 2,
-      quantityRequested: 2,
-      quantityIssued: 2,
-      quantityUsed: 2,
-      quantityReturned: 0,
-      unitCost: 14500,
-      unitSellPrice: 18500,
-      totalCost: 29000,
-      totalCustomerPrice: 37000,
-      notes: "เปลี่ยนใส่เพลาซ้ายและเพลาขวา",
-      createdAt: new Date().toISOString(),
-    },
-    {
-      id: "part-002",
-      projectId,
-      partName: "ไส้กรองน้ำมันหล่อลื่นเครื่องกำเนิดไฟฟ้า (Lube Oil Filter)",
-      partNo: "FLT-VOLVO-471",
-      unit: "ชิ้น (Pcs)",
-      source: "คลังสินค้าหลัก",
-      status: "used",
-      quantityPlanned: 4,
-      quantityRequested: 4,
-      quantityIssued: 4,
-      quantityUsed: 4,
-      quantityReturned: 0,
-      unitCost: 1850,
-      unitSellPrice: 2400,
-      totalCost: 7400,
-      totalCustomerPrice: 9600,
-      notes: "ใช้กับ Generator Kohler 40kW",
-      createdAt: new Date().toISOString(),
-    },
-    {
-      id: "part-003",
-      projectId,
-      partName: "ใบพัดปั๊มน้ำทะเล (Raw Water Pump Impeller Neoprene)",
-      partNo: "IMP-JABSCO-17937",
-      unit: "ชุด (Set)",
-      source: "จัดซื้อด่วน",
-      status: "issued",
-      quantityPlanned: 2,
-      quantityRequested: 2,
-      quantityIssued: 2,
-      quantityUsed: 1,
-      quantityReturned: 0,
-      unitCost: 3200,
-      unitSellPrice: 4200,
-      totalCost: 6400,
-      totalCustomerPrice: 8400,
-      notes: "สำรองไว้ในเรือ 1 ชุด",
-      createdAt: new Date().toISOString(),
-    },
-    {
-      id: "part-004",
-      projectId,
-      partName: "น้ำมันเครื่องสังเคราะห์เกรดมารีน (Marine Synthetic Engine Oil 15W-40)",
-      partNo: "OIL-SHELL-RIM4",
-      unit: "ลิตร (Liters)",
-      source: "คลังน้ำมัน",
-      status: "used",
-      quantityPlanned: 60,
-      quantityRequested: 60,
-      quantityIssued: 60,
-      quantityUsed: 55,
-      quantityReturned: 5,
-      unitCost: 280,
-      unitSellPrice: 360,
-      totalCost: 15400,
-      totalCustomerPrice: 19800,
-      notes: "เปลี่ยนถ่ายเครื่องยนต์หลัก Port/Starboard",
-      createdAt: new Date().toISOString(),
-    },
-  ];
-}
-
 const key = (projectId: string) => ["projects", projectId, "job-parts"] as const;
 
 export function useProjectJobParts(projectId: string | undefined) {
@@ -236,15 +158,10 @@ export function useProjectJobParts(projectId: string | undefined) {
         const res = await apiClient.get<JobPart[]>(`/projects/${projectId}/job-parts`);
         if (Array.isArray(res) && res.length > 0) return res;
       } catch {
-        // Fallback gracefully to persisted local storage store
+        // Fallback to locally added parts if backend endpoint is not yet mounted
       }
       const store = getLocalStore();
-      if (!store[projectId]) {
-        // Strict project isolation: new projects start with empty parts list unless specifically added
-        store[projectId] = [];
-        saveLocalStore(store);
-      }
-      return store[projectId];
+      return store[projectId] ?? [];
     },
     enabled: !!projectId,
   });
