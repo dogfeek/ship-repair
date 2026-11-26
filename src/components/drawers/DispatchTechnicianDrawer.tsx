@@ -233,15 +233,16 @@ export function DispatchTechnicianDrawer({
           status,
         });
 
-        // Ensure this technician is registered in the Work Order technicians list
-        if (!currentTechnicianIds.includes(technicianId)) {
-          try {
-            await updateWorkOrder.mutateAsync({
-              technicianIds: [...currentTechnicianIds, technicianId],
-            });
-          } catch {
-            // non-fatal if backend network error
-          }
+        // Ensure this technician is registered in the Work Order (both assignedTo and technicianIds)
+        try {
+          await updateWorkOrder.mutateAsync({
+            assignedTo: technicianId,
+            technicianIds: currentTechnicianIds.includes(technicianId)
+              ? currentTechnicianIds
+              : [...currentTechnicianIds, technicianId],
+          });
+        } catch {
+          // non-fatal if backend network error
         }
 
         toast.success(
