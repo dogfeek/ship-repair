@@ -68,8 +68,6 @@ import { useProjectJobParts, type JobPart } from "@/api/job-parts.ts";
 import {
   useProjectQcInspections,
   useProjectTechnicianReports,
-  useCreateQcInspection,
-  useCreateTechnicianReport,
 } from "@/api/project-qc.ts";
 import { TECHNICIAN_METADATA } from "@/api/team-members.ts";
 import { DispatchTechnicianDrawer } from "@/components/drawers/DispatchTechnicianDrawer.tsx";
@@ -113,17 +111,6 @@ export default function WorkOrderDetailPage() {
   const [partsViewScope, setPartsViewScope] = useState<"wo" | "all">("wo");
   const [techApiModalOpen, setTechApiModalOpen] = useState(false);
   const [warehouseModalOpen, setWarehouseModalOpen] = useState(false);
-  const [qcModalOpen, setQcModalOpen] = useState(false);
-  const [techReportModalOpen, setTechReportModalOpen] = useState(false);
-
-  const createQcInspection = useCreateQcInspection(projectId);
-  const createTechReport = useCreateTechnicianReport(projectId);
-
-  const [qcInspector, setQcInspector] = useState("วิศวกร QC ประจำอู่");
-  const [qcScore, setQcScore] = useState("100");
-  const [qcFindings, setQcFindings] = useState("ทดสอบแรงดันและตรวจวัดระยะตามสเปกเรือ ผ่านเกณฑ์มาตรฐาน ไม่พบรอยรั่วซึม");
-  const [techReportFindings, setTechReportFindings] = useState("");
-  const [techReportHours, setTechReportHours] = useState("8");
 
   // Clean up any legacy simulated mock localStorage flags
   useEffect(() => {
@@ -209,77 +196,6 @@ export default function WorkOrderDetailPage() {
       );
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to approve");
-    }
-  };
-
-  const handleSaveQcInspection = async () => {
-    const scoreNum = Number(qcScore);
-    if (isNaN(scoreNum) || scoreNum < 0 || scoreNum > 100) {
-      toast.error(lang === "th" ? "คะแนนผลการตรวจสอบต้องอยู่ระหว่าง 0 - 100%" : "Score must be between 0 and 100%");
-      return;
-    }
-    if (!qcInspector.trim()) {
-      toast.error(lang === "th" ? "กรุณาระบุชื่อผู้ตรวจสอบ QC" : "Inspector name is required");
-      return;
-    }
-    if (!qcFindings.trim()) {
-      toast.error(lang === "th" ? "กรุณาระบุรายละเอียดผลการตรวจสอบ" : "Findings are required");
-      return;
-    }
-
-    const passedStatus = scoreNum >= 70 ? "passed" : "failed";
-
-    try {
-      await createQcInspection.mutateAsync({
-        workOrderId,
-        title: `ผลตรวจ QC งาน: ${workOrder?.title || "งานซ่อมบำรุงเรือ"}`,
-        inspectorName: qcInspector.trim(),
-        status: passedStatus,
-        overallScore: scoreNum,
-        findings: qcFindings.trim(),
-      });
-      setQcModalOpen(false);
-      if (passedStatus === "passed") {
-        toast.success(lang === "th" ? "บันทึกผลรับรอง QC เรียบร้อย (ผ่านเกณฑ์มาตรฐาน ✓)" : "QC Inspection approved!");
-      } else {
-        toast.warning(
-          lang === "th"
-            ? "บันทึกผล QC เรียบร้อย (ไม่ผ่านเกณฑ์มาตรฐาน: คะแนนต่ำกว่า 70%)"
-            : "QC Inspection recorded as failed (<70%)",
-        );
-      }
-    } catch {
-      toast.error(lang === "th" ? "เกิดข้อผิดพลาดในการบันทึก QC" : "Failed to save QC");
-    }
-  };
-
-  const handleSaveTechReport = async () => {
-    const hoursNum = Number(techReportHours);
-    if (isNaN(hoursNum) || hoursNum <= 0 || hoursNum > 48) {
-      toast.error(lang === "th" ? "จำนวนชั่วโมงต้องอยู่ระหว่าง 0.5 ถึง 48 ชม." : "Hours must be between 0.5 and 48");
-      return;
-    }
-    const findingsText = techReportFindings.trim();
-    if (!findingsText) {
-      toast.error(lang === "th" ? "กรุณาระบุสรุปรายละเอียดงานที่ปฏิบัติจริง" : "Please provide work summary");
-      return;
-    }
-
-    try {
-      await createTechReport.mutateAsync({
-        workOrderId,
-        reportNumber: workOrder?.number || `WO-${workOrderId.slice(0, 6)}`,
-        technicianName: techNameDisplay,
-        hoursWorked: hoursNum,
-        findings: findingsText,
-        status: "submitted",
-        customerName: "ตัวแทนเรือ / กัปตัน",
-        customerSignature: `Digital Sign-off by ${techNameDisplay}`,
-      });
-      setTechReportModalOpen(false);
-      toast.success(lang === "th" ? `ช่าง ${techNameDisplay} ส่งมอบงานในระบบเรียบร้อย` : "Technician report submitted!");
-    } catch {
-      toast.error(lang === "th" ? "เกิดข้อผิดพลาดในการบันทึกรายงาน" : "Failed to submit report");
     }
   };
 
@@ -1363,24 +1279,18 @@ export default function WorkOrderDetailPage() {
                     <div className="space-y-1">
                       <h5 className="font-semibold text-[15px] text-amber-900 dark:text-amber-200 flex items-center gap-2">
                         <Clock className="h-4 w-4 text-amber-600" />
-                        <span>{lang === "th" ? "ยังไม่มีบันทึกรายงานผลการส่งมอบงานในระบบ" : "Awaiting Technician Report"}</span>
+                        <span>{lang === "th" ? "รอช่างส่งรายงานผลการปฏิบัติงานผ่านแอปพลิเคชัน" : "Awaiting Technician Report from Mobile App"}</span>
                       </h5>
                       <p className="text-[12px] text-ink-muted leading-relaxed max-w-2xl">
                         {lang === "th"
-                          ? `ช่างผู้รับผิดชอบ (${techNameDisplay}) ยังไม่ได้ส่งรายงานผลการปฏิบัติงานสำหรับใบสั่งงานนี้ ข้อมูลผลการตรวจสอบจะแสดงขึ้นโดยอัตโนมัติเมื่อมีการบันทึกรายงานจริงลงในระบบ`
-                          : `The assigned technician (${techNameDisplay}) has not submitted a field report for this work order yet. Real findings will appear once recorded.`}
+                          ? `ช่างผู้รับผิดชอบ (${techNameDisplay}) ยังไม่ได้ส่งรายงานผลการปฏิบัติงานสำหรับใบสั่งงานนี้ผ่านแอปมือถือ ข้อมูลจะซิงค์มาแสดงผลที่นี่โดยอัตโนมัติเมื่อช่างกดส่งงานจริง`
+                          : `The assigned technician (${techNameDisplay}) has not submitted a field report for this work order via the app yet. Real findings will appear once recorded.`}
                       </p>
                     </div>
 
-                    <Button
-                      type="button"
-                      size="sm"
-                      onClick={() => setTechReportModalOpen(true)}
-                      className="gap-1.5 text-[12px] h-9 bg-accent text-white hover:bg-accent/90 shrink-0 shadow-xs font-semibold px-3.5 cursor-pointer"
-                    >
-                      <FileText className="h-4 w-4" />
-                      <span>{lang === "th" ? "บันทึกส่งมอบงานช่าง" : "Submit Tech Report"}</span>
-                    </Button>
+                    <div className="rounded bg-amber-500/10 px-3 py-1.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300 border border-amber-500/20 shrink-0 text-center">
+                      {lang === "th" ? "⏳ รอรับข้อมูลจากแอปช่าง" : "⏳ Pending App Submission"}
+                    </div>
                   </div>
 
                   {/* 3 Step Visual Guide based on real operational data */}
@@ -1470,21 +1380,10 @@ export default function WorkOrderDetailPage() {
                       <div className="text-[12px] font-medium text-ink">
                         {lang === "th" ? "ยังไม่มีบันทึกผลตรวจ QC สำหรับใบสั่งงานนี้" : "No QC inspection recorded yet"}
                       </div>
-                      <div className="text-[11px] text-ink-muted mt-0.5">
+                      <div className="text-[11px] text-ink-muted mt-1 max-w-md mx-auto">
                         {lang === "th"
-                          ? "(รอวิศวกร QC ดำเนินการตรวจสอบหน้างานและบันทึกผลการทดสอบ)"
-                          : "(Awaiting QC engineer to conduct on-site test and record results)"}
-                      </div>
-                      <div className="mt-3.5 flex justify-center">
-                        <Button
-                          type="button"
-                          size="sm"
-                          onClick={() => setQcModalOpen(true)}
-                          className="gap-1.5 text-[12px] h-8 bg-emerald-600 text-white hover:bg-emerald-700 shadow-xs font-semibold px-3.5 cursor-pointer"
-                        >
-                          <ShieldCheck className="h-4 w-4" />
-                          <span>{lang === "th" ? "🛡️ บันทึกผลตรวจ QC (Approve QC)" : "Record QC Inspection"}</span>
-                        </Button>
+                          ? "วิศวกร QC ประจำอู่จะดำเนินการตรวจสอบตามเกณฑ์มาตรฐาน และบันทึกผลการทดสอบผ่านระบบงานตรวจสอบคุณภาพ (QC Inspection System)"
+                          : "QC engineer will inspect and record testing results via the QC Inspection Module."}
                       </div>
                     </div>
                   </div>
@@ -1597,54 +1496,17 @@ export default function WorkOrderDetailPage() {
                         <p className="text-[11px] text-ink-faint mt-0.5">{lang === "th" ? "ตัวแทนเจ้าของเรือ / กัปตันเรือ" : "Vessel Representative / Captain"}</p>
                       </div>
                     </div>
-                    <div className="mt-3.5 space-y-2.5">
-                      {!isQcPassed && (
-                        <div className="flex items-start gap-2 rounded bg-amber-500/10 p-2.5 text-[11px] text-amber-800 dark:text-amber-200 border border-amber-500/30 leading-relaxed">
-                          <AlertCircle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
-                          <span>
-                            {lang === "th"
-                              ? "ระบบล็อคการอนุมัติ: ต้องมีผลตรวจรับรองคุณภาพจากวิศวกร QC (กล่องที่ 2) ผ่านเกณฑ์ก่อน จึงจะสามารถอนุมัติส่งมอบงานได้"
-                              : "Approval locked: Must record a passing QC inspection (Tier 2) before final delivery approval."}
-                          </span>
-                        </div>
-                      )}
-
-                      <ConfirmPopover
-                        trigger={
-                          <Button
-                            type="button"
-                            size="sm"
-                            disabled={!isQcPassed || updateWorkOrder.isPending}
-                            className={cn(
-                              "w-full gap-1.5 text-[12px] h-9 shadow-xs font-semibold px-3 cursor-pointer",
-                              isQcPassed
-                                ? "bg-emerald-600 text-white hover:bg-emerald-700"
-                                : "bg-slate-200 dark:bg-slate-800 text-ink-muted cursor-not-allowed opacity-60",
-                            )}
-                          >
-                            <CheckCircle2 className="h-4 w-4" />
-                            <span>
-                              {isQcPassed
-                                ? (lang === "th" ? "✍️ อนุมัติส่งมอบงาน (ปิดใบงาน)" : "Approve Final Delivery")
-                                : (lang === "th" ? "🔒 รอผลตรวจ QC ผ่านเกณฑ์ก่อนอนุมัติ" : "Locked: Awaiting QC Pass")}
-                            </span>
-                          </Button>
-                        }
-                        title={lang === "th" ? "ยืนยันการอนุมัติส่งมอบงาน?" : "Confirm Final Delivery Approval?"}
-                        description={
-                          lang === "th"
-                            ? "เมื่ออนุมัติแล้ว สถานะใบสั่งงานจะเปลี่ยนเป็น 'เสร็จสิ้น (Completed)' และบันทึกประวัติการส่งมอบเรืออย่างเป็นทางการ"
-                            : "This will officially mark the work order as Completed and record the handover."
-                        }
-                        onConfirm={handleApproveFinalDelivery}
-                      />
+                    <div className="mt-3.5 rounded bg-chrome/50 p-2.5 border border-line text-[11.5px] text-ink-muted text-center">
+                      {lang === "th"
+                        ? "⏳ รอการลงนามรับมอบเรืออย่างเป็นทางการจากผู้จัดการโครงการและตัวแทนเรือ"
+                        : "⏳ Awaiting official delivery sign-off from Project Superintendent & Vessel Owner"}
                     </div>
                   </div>
                   <div className="mt-4 border-t border-line pt-2.5 text-[11px] text-ink-faint flex items-center justify-between">
                     <span>{lang === "th" ? "สถานะเรือ: อยู่ระหว่างดำเนินงาน" : "Status: Work In Progress"}</span>
                     <span className={cn("font-medium", isQcPassed ? "text-emerald-600" : "text-ink-muted")}>
                       {isQcPassed
-                        ? (lang === "th" ? "QC รับรองแล้ว พร้อมอนุมัติส่งมอบ ✓" : "QC Verified, Ready for Handover")
+                        ? (lang === "th" ? "QC รับรองแล้ว รอดำเนินการส่งมอบ" : "QC Verified, Awaiting Handover")
                         : (lang === "th" ? "รอขั้นตอนที่ 1 และ 2" : "Awaiting Tiers 1 & 2")}
                     </span>
                   </div>
@@ -1697,104 +1559,6 @@ export default function WorkOrderDetailPage() {
         vesselName={vessel?.name}
         jobParts={relatedParts}
       />
-
-      {/* Drawer: Record QC Inspection */}
-      <Drawer
-        open={qcModalOpen}
-        onOpenChange={setQcModalOpen}
-        title={lang === "th" ? "บันทึกผลการตรวจสอบคุณภาพ (QC Inspection)" : "Record QC Inspection"}
-        subtitle={workOrder?.number ? `#${workOrder.number} - ${workOrder.title}` : ""}
-        footer={
-          <div className="flex w-full items-center justify-end gap-2">
-            <Button variant="secondary" onClick={() => setQcModalOpen(false)}>
-              {lang === "th" ? "ยกเลิก" : "Cancel"}
-            </Button>
-            <Button
-              className="bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer"
-              onClick={handleSaveQcInspection}
-              disabled={createQcInspection.isPending}
-            >
-              {createQcInspection.isPending
-                ? (lang === "th" ? "กำลังบันทึก..." : "Saving...")
-                : (lang === "th" ? "บันทึกผล QC (ผ่านเกณฑ์ ✓)" : "Approve QC (Pass ✓)")}
-            </Button>
-          </div>
-        }
-      >
-        <div className="space-y-4 py-2">
-          <Field label={lang === "th" ? "ชื่อวิศวกร QC / ผู้ตรวจสอบ" : "Inspector Name"} required>
-            <Input
-              value={qcInspector}
-              onChange={(e) => setQcInspector(e.target.value)}
-              placeholder="e.g. Somchai Marine QC"
-            />
-          </Field>
-          <Field label={lang === "th" ? "คะแนนผลการตรวจสอบ (%)" : "Inspection Score (%)"} required>
-            <Input
-              type="number"
-              min={0}
-              max={100}
-              value={qcScore}
-              onChange={(e) => setQcScore(e.target.value)}
-            />
-          </Field>
-          <Field label={lang === "th" ? "ผลการตรวจสอบและทดสอบ (Findings)" : "Inspection Findings & Tests"} required>
-            <Textarea
-              rows={4}
-              value={qcFindings}
-              onChange={(e) => setQcFindings(e.target.value)}
-              placeholder={lang === "th" ? "ระบุรายละเอียดผลการทดสอบแรงดัน การตรวจวัดระยะ หรือมาตรฐานความปลอดภัย" : "Enter inspection findings and test results..."}
-            />
-          </Field>
-        </div>
-      </Drawer>
-
-      {/* Drawer: Submit Technician Report */}
-      <Drawer
-        open={techReportModalOpen}
-        onOpenChange={setTechReportModalOpen}
-        title={lang === "th" ? "บันทึกส่งมอบงานช่าง (Technician Field Sign-off)" : "Technician Field Sign-off"}
-        subtitle={workOrder?.number ? `#${workOrder.number} - ${workOrder.title}` : ""}
-        footer={
-          <div className="flex w-full items-center justify-end gap-2">
-            <Button variant="secondary" onClick={() => setTechReportModalOpen(false)}>
-              {lang === "th" ? "ยกเลิก" : "Cancel"}
-            </Button>
-            <Button
-              className="bg-accent hover:bg-accent/90 text-white cursor-pointer"
-              onClick={handleSaveTechReport}
-              disabled={createTechReport.isPending}
-            >
-              {createTechReport.isPending
-                ? (lang === "th" ? "กำลังบันทึก..." : "Submitting...")
-                : (lang === "th" ? "ส่งมอบงานช่าง" : "Submit Report")}
-            </Button>
-          </div>
-        }
-      >
-        <div className="space-y-4 py-2">
-          <Field label={lang === "th" ? "ช่างผู้รับผิดชอบ" : "Assigned Technician"}>
-            <Input value={techNameDisplay} disabled className="bg-canvas text-ink-muted cursor-not-allowed" />
-          </Field>
-          <Field label={lang === "th" ? "ชั่วโมงปฏิบัติงานจริง (Actual Hours)" : "Actual Hours Worked"} required>
-            <Input
-              type="number"
-              min={1}
-              max={48}
-              value={techReportHours}
-              onChange={(e) => setTechReportHours(e.target.value)}
-            />
-          </Field>
-          <Field label={lang === "th" ? "สรุปผลการปฏิบัติงานหน้างาน (Findings & Work Summary)" : "Field Work Summary"} required>
-            <Textarea
-              rows={4}
-              value={techReportFindings}
-              onChange={(e) => setTechReportFindings(e.target.value)}
-              placeholder={lang === "th" ? "เช่น ทำการถอดล้าง เปลี่ยนซีลยาง ทดสอบการหมุน ไม่มีเสียงดังผิดปกติ..." : "e.g. Completed maintenance, renewed seals, pressure tested successfully..."}
-            />
-          </Field>
-        </div>
-      </Drawer>
     </div>
   );
 }
