@@ -64,7 +64,7 @@ export function Drawer({
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-ink/40 backdrop-blur-[2px] data-[state=open]:animate-in data-[state=open]:fade-in data-[state=closed]:animate-out data-[state=closed]:fade-out" />
         <DialogPrimitive.Content
-          className="fixed left-1/2 top-1/2 z-50 flex max-h-[90vh] w-[95vw] -translate-x-1/2 -translate-y-1/2 flex-col rounded-(--radius-xl) border border-line bg-surface shadow-[0_20px_60px_rgba(18,22,29,0.20)] focus:outline-none data-[state=open]:animate-in data-[state=open]:fade-in data-[state=open]:zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out data-[state=closed]:zoom-out-95"
+          className="fixed left-1/2 top-1/2 z-50 flex max-h-[92vh] w-[95vw] -translate-x-1/2 -translate-y-1/2 flex-col rounded-(--radius-xl) border border-line bg-surface shadow-[0_25px_70px_rgba(18,22,29,0.25)] focus:outline-none overflow-hidden data-[state=open]:animate-in data-[state=open]:fade-in data-[state=open]:zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out data-[state=closed]:zoom-out-95"
           style={{ maxWidth: `min(${width === "480px" ? "560px" : width}, 95vw)` }}
           onEscapeKeyDown={(event) => {
             // With the discard prompt open, Escape should dismiss the prompt
@@ -75,32 +75,35 @@ export function Drawer({
             }
           }}
         >
+          {/* Maritime Brand Accent Top Bar */}
+          <div className="h-1.5 w-full bg-gradient-to-r from-accent/90 via-accent to-emerald-400 shrink-0" />
+
           <div
-            className="flex shrink-0 items-start justify-between border-b border-line bg-surface-subtle/40 px-5 sm:px-6 py-4 rounded-t-(--radius-xl)"
+            className="flex shrink-0 items-start justify-between border-b border-line bg-surface-subtle/50 px-6 sm:px-8 py-4.5"
             inert={confirmDiscard || undefined}
           >
-            <div>
-              <DialogPrimitive.Title className="font-display text-[17px] sm:text-[18px] font-bold text-ink tracking-tight">
+            <div className="pr-4">
+              <DialogPrimitive.Title className="font-display text-[18px] sm:text-[20px] font-bold text-ink tracking-tight">
                 {title}
               </DialogPrimitive.Title>
               {subtitle && (
-                <DialogPrimitive.Description className="mt-1 text-[13px] text-ink-muted">
+                <DialogPrimitive.Description className="mt-1 text-[13px] text-ink-muted leading-relaxed">
                   {subtitle}
                 </DialogPrimitive.Description>
               )}
             </div>
-            <DialogPrimitive.Close className="flex h-8 w-8 shrink-0 items-center justify-center rounded-(--radius-md) text-ink-muted transition-colors hover:bg-chrome hover:text-ink active:scale-95 cursor-pointer ml-3">
+            <DialogPrimitive.Close className="flex h-8.5 w-8.5 shrink-0 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-chrome hover:text-ink active:scale-95 cursor-pointer border border-line/60 shadow-2xs">
               <X className="h-4 w-4" />
             </DialogPrimitive.Close>
           </div>
 
-          <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-5" inert={confirmDiscard || undefined}>
+          <div className="flex-1 overflow-y-auto px-6 sm:px-8 py-6" inert={confirmDiscard || undefined}>
             {children}
           </div>
 
           {footer && (
             <div
-              className="flex shrink-0 items-center justify-end gap-2.5 border-t border-line bg-surface-subtle/30 px-5 sm:px-6 py-3.5 rounded-b-(--radius-xl)"
+              className="flex shrink-0 items-center justify-end gap-3 border-t border-line bg-surface-subtle/40 backdrop-blur-xs px-6 sm:px-8 py-4"
               inert={confirmDiscard || undefined}
             >
               {typeof footer === "function" ? footer({ requestClose }) : footer}
