@@ -10,20 +10,7 @@ import { Field } from "@/components/ui/Field.tsx";
 import { FormAlert } from "@/components/ui/FormAlert.tsx";
 import { Select, SelectOption } from "@/components/ui/Select.tsx";
 import { Checkbox } from "@/components/ui/Checkbox.tsx";
-import {
-  User,
-  Wrench,
-  Calendar,
-  Clock,
-  DollarSign,
-  FileText,
-  Layers,
-  CheckCircle2,
-  AlertCircle,
-  Sparkles,
-  Ship,
-  Check,
-} from "lucide-react";
+import { ChevronDown, Check, User, Wrench, Sparkles } from "lucide-react";
 import { applyServerFieldErrors } from "@/lib/form-errors.ts";
 import {
   useCreateProjectWorkOrder,
@@ -119,6 +106,7 @@ export function WorkOrderDrawer({
   const isEditing = !!workOrder;
 
   const [formError, setFormError] = useState<string | null>(null);
+  const [showAdvanced, setShowAdvanced] = useState(false);
 
   const { register, handleSubmit, reset, control, setError, watch, formState } = useForm<FormValues>({
     resolver: zodResolver(schema),
@@ -139,6 +127,7 @@ export function WorkOrderDrawer({
   useEffect(() => {
     if (!open) return;
     setFormError(null);
+    setShowAdvanced(false); // Reset to clean mode every time it opens
     reset(
       workOrder
         ? {
@@ -175,10 +164,10 @@ export function WorkOrderDrawer({
     try {
       if (isEditing) {
         await updateWorkOrder.mutateAsync(payload);
-        toast.success(lang === "th" ? "บันทึกการแก้ไขใบสั่งงานสำเร็จ" : "Work order updated successfully");
+        toast.success(lang === "th" ? "บันทึกการแก้ไขเรียบร้อยแล้ว" : "Work order updated");
       } else {
         await createWorkOrder.mutateAsync(payload);
-        toast.success(lang === "th" ? "สร้างใบสั่งงานใหม่สำเร็จ" : "Work order created successfully");
+        toast.success(lang === "th" ? "สร้างใบสั่งงานเรียบร้อยแล้ว" : "Work order created");
       }
       onOpenChange(false);
     } catch (err) {
@@ -197,22 +186,31 @@ export function WorkOrderDrawer({
       onOpenChange={onOpenChange}
       title={
         isEditing
-          ? (lang === "th" ? `✏️ แก้ไขข้อมูลใบสั่งงาน: ${workOrder!.number}` : `✏️ Edit Work Order: ${workOrder!.number}`)
-          : (lang === "th" ? "➕ สร้างใบสั่งงานซ่อมเรือใหม่" : t.drawers.newWorkOrder)
+          ? (lang === "th" ? `✏️ แก้ไขงาน: ${workOrder!.number}` : `✏️ Edit Work Order: ${workOrder!.number}`)
+          : (lang === "th" ? "➕ สร้างใบสั่งงานใหม่" : t.drawers.newWorkOrder)
       }
       subtitle={
         isEditing
-          ? (lang === "th" ? "ปรับแต่งรายละเอียดงาน มอบหมายระบบเรือ และกำหนดการทำงาน (หน้าจอขนาดกว้าง)" : "Update technical scope, vessel systems, schedule, and cost allocations.")
-          : (lang === "th" ? "ระบุชื่องาน ระบบเรือที่ต้องซ่อม และกะเวลาปฏิบัติงาน" : "A work order number will be generated automatically upon creation.")
+          ? (lang === "th" ? "แก้ไขเฉพาะส่วนที่ต้องการ แล้วกดบันทึกได้ทันที" : "Update the fields you need, then save.")
+          : (lang === "th" ? "กรอกชื่องานและกำหนดวันทำงานเพื่อเปิดงาน" : "Enter title and schedule to start.")
       }
-      width="960px"
+      width="680px"
       dirty={formState.isDirty}
       footer={({ requestClose }) => (
         <div className="flex w-full items-center justify-between">
-          <div className="hidden sm:flex items-center gap-1.5 text-[11px] text-ink-muted">
-            <Sparkles className="h-3.5 w-3.5 text-accent" />
-            <span>{lang === "th" ? "กด Esc เพื่อยกเลิก หรือ Enter เพื่อบันทึก" : "Press Esc to dismiss or Enter to save"}</span>
-          </div>
+          <button
+            type="button"
+            onClick={() => setShowAdvanced(!showAdvanced)}
+            className="flex items-center gap-1.5 text-[13px] font-medium text-accent hover:text-accent/80 transition-colors py-1 cursor-pointer select-none"
+          >
+            <ChevronDown className={cn("h-4 w-4 transition-transform duration-200", showAdvanced && "rotate-180")} />
+            <span>
+              {showAdvanced
+                ? (lang === "th" ? "ซ่อนข้อมูลเพิ่มเติม" : "Hide Details")
+                : (lang === "th" ? "ข้อมูลเพิ่มเติม (ระบบเรือ, ต้นทุน, โน้ต)" : "More Options (System, Cost, Notes)")}
+            </span>
+          </button>
+
           <div className="flex items-center gap-2.5 ml-auto">
             <Button variant="ghost" onClick={requestClose} disabled={isPending} className="text-[13px] h-9.5 px-4">
               {t.common.cancel}
@@ -224,150 +222,138 @@ export function WorkOrderDrawer({
               className="gap-2 bg-accent text-white hover:bg-accent/90 text-[13px] font-semibold h-9.5 px-5 shadow-sm"
             >
               <Check className="h-4 w-4" />
-              <span>{isPending ? t.common.saving : isEditing ? (lang === "th" ? "บันทึกการแก้ไข" : "Save Changes") : (lang === "th" ? "สร้างใบสั่งงาน" : t.common.new)}</span>
+              <span>{isPending ? t.common.saving : isEditing ? (lang === "th" ? "บันทึก" : "Save") : (lang === "th" ? "สร้างงาน" : t.common.new)}</span>
             </Button>
           </div>
         </div>
       )}
     >
-      <form className="space-y-6" onSubmit={handleSubmit(onSubmit)}>
+      <form className="space-y-4.5" onSubmit={handleSubmit(onSubmit)}>
         <FormAlert message={formError} />
 
-        {/* Top Summary Banner (When Editing) */}
-        {isEditing && (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-(--radius-lg) border border-accent/30 bg-accent-tint/15 p-3.5 shadow-2xs">
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-(--radius-md) bg-accent/20 text-accent font-mono font-bold text-[14px] shrink-0 border border-accent/30">
-                <Ship className="h-5 w-5" />
-              </div>
-              <div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="font-mono font-bold text-[16px] text-ink">{workOrder?.number}</span>
-                  <span className="rounded bg-accent/20 px-2 py-0.5 text-[10px] font-bold text-accent uppercase tracking-wider">
-                    {workOrder?.jobSystem ? (JOB_SYSTEM_LABELS[workOrder.jobSystem as JobSystem]?.[lang] || workOrder.jobSystem) : "General"}
-                  </span>
-                  {workOrder?.workNature && (
-                    <span className="rounded bg-chrome px-2 py-0.5 text-[10px] font-medium text-ink-muted border border-line">
-                      {WORK_NATURE_LABELS[workOrder.workNature as WorkNature]?.[lang] || workOrder.workNature}
-                    </span>
-                  )}
-                </div>
-                <p className="text-[12px] text-ink-muted mt-0.5">
-                  {lang === "th" ? "โครงการซ่อมเรือ · จัดการรายละเอียดและสถานะงาน" : "Vessel Repair Project · Task lifecycle management"}
-                </p>
-              </div>
-            </div>
+        {/* ============================================================== */}
+        {/* 1. ส่วนหลักที่ต้องใช้บ่อย (90% ของการแก้ไข)                     */}
+        {/* ============================================================== */}
 
-            <div className="flex items-center gap-2 text-[11px]">
-              <span className="rounded-full bg-surface px-3 py-1 font-semibold text-ink border border-line shadow-2xs">
-                {lang === "th" ? "สถานะ:" : "Status:"}{" "}
-                <strong className="text-accent ml-1 uppercase">{workOrder?.status}</strong>
-              </span>
-              <span className="rounded-full bg-surface px-3 py-1 font-semibold text-ink border border-line shadow-2xs">
-                {lang === "th" ? "ความสำคัญ:" : "Priority:"}{" "}
-                <strong className="text-amber-600 ml-1 uppercase">{workOrder?.priority}</strong>
-              </span>
-            </div>
+        {/* Field 1: ชื่องาน */}
+        <Field label={lang === "th" ? "ชื่องานซ่อม (Title)" : t.projectDetail.orders.orderTitle} required error={formState.errors.title?.message}>
+          <Input
+            autoFocus
+            placeholder={lang === "th" ? "เช่น ถอดประกอบและเปลี่ยนซีลเพลาใบจักร" : "e.g. Overhaul Propeller Shaft Seal"}
+            className="text-[14px] font-medium h-10"
+            {...register("title")}
+          />
+        </Field>
+
+        {/* Field 2 & 3: สถานะ และ ระดับความสำคัญ (แถวเดียวจบ) */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <Field label={lang === "th" ? "สถานะการทำงาน" : t.common.status}>
+            <Controller
+              control={control}
+              name="status"
+              render={({ field }) => (
+                <Select value={field.value} onValueChange={field.onChange}>
+                  {WORK_ORDER_STATUSES.map((s) => (
+                    <SelectOption key={s} value={s}>
+                      {s.replace(/_/g, " ")}
+                    </SelectOption>
+                  ))}
+                </Select>
+              )}
+            />
+          </Field>
+
+          <Field label={lang === "th" ? "ระดับความสำคัญ" : t.common.priority}>
+            <Controller
+              control={control}
+              name="priority"
+              render={({ field }) => (
+                <Select value={field.value} onValueChange={field.onChange}>
+                  {WORK_ORDER_PRIORITIES.map((p) => (
+                    <SelectOption key={p} value={p}>
+                      {p}
+                    </SelectOption>
+                  ))}
+                </Select>
+              )}
+            />
+          </Field>
+        </div>
+
+        {/* Field 4 & 5: วันที่เริ่ม และ วันเสร็จ (แถวเดียวจบ พร้อมบอกจำนวนวัน) */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <Field label={lang === "th" ? "วันเริ่มงาน" : t.drawers.scheduleStart} required error={formState.errors.scheduleStart?.message}>
+            <Input type="date" className="h-10 text-[13px]" {...register("scheduleStart")} />
+          </Field>
+
+          <Field
+            label={
+              durationDays !== null
+                ? `${lang === "th" ? "วันเสร็จงาน" : t.drawers.scheduleEnd} (${lang === "th" ? `รวม ${durationDays} วัน` : `${durationDays} days`})`
+                : (lang === "th" ? "วันเสร็จงาน" : t.drawers.scheduleEnd)
+            }
+            required
+            error={formState.errors.scheduleEnd?.message}
+          >
+            <Input type="date" className="h-10 text-[13px]" {...register("scheduleEnd")} />
+          </Field>
+        </div>
+
+        {/* ช่างผู้รับผิดชอบ (แสดงสั้นๆ แบบเรียบง่าย ไม่เกะกะ) */}
+        {isEditing && workOrder?.technicians && workOrder.technicians.length > 0 && (
+          <div className="flex items-center gap-2 pt-1 text-[12px] text-ink-muted">
+            <User className="h-3.5 w-3.5 text-accent" />
+            <span>{lang === "th" ? "ช่างผู้รับผิดชอบ:" : "Assigned:"}</span>
+            <span className="font-semibold text-ink">
+              {workOrder.technicians.map((t) => t.name).join(", ")}
+            </span>
           </div>
         )}
 
-        {/* Spacious 2-Column Responsive Layout */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          {/* ============================================================== */}
-          {/* LEFT COLUMN: Scope, Description, Systems & Technicians (7 cols)*/}
-          {/* ============================================================== */}
-          <div className="lg:col-span-7 space-y-5">
-            {/* Section 1: Core Scope Card */}
-            <div className="rounded-(--radius-lg) border border-line bg-surface p-4.5 space-y-4 shadow-2xs">
-              <div className="flex items-center gap-2 border-b border-line pb-2.5">
-                <FileText className="h-4 w-4 text-accent" />
-                <h4 className="font-semibold text-[13.5px] text-ink uppercase tracking-wide">
-                  {lang === "th" ? "1. ขอบเขตงาน & รายละเอียดทางเทคนิค" : "1. Technical Scope & Description"}
-                </h4>
-              </div>
+        {/* ============================================================== */}
+        {/* 2. ส่วนเพิ่มเติม (พับเก็บได้ - คนที่ต้องการแก้ลึกค่อยเปิด)     */}
+        {/* ============================================================== */}
+        {showAdvanced && (
+          <div className="mt-4 pt-4 border-t border-line/80 space-y-4 animate-in fade-in slide-in-from-top-2 duration-200">
+            {/* รายละเอียดเพิ่มเติม */}
+            <Field label={lang === "th" ? "รายละเอียดคำสั่งงาน (Description)" : "Detailed Description"}>
+              <Textarea
+                rows={2}
+                placeholder={lang === "th" ? "ระบุขั้นตอนทางเทคนิค หรือข้อควรระวังหน้างาน..." : "Technical requirements or safety instructions..."}
+                className="text-[13px] leading-relaxed"
+                {...register("description")}
+              />
+            </Field>
 
-              <Field
-                label={t.projectDetail.orders.orderTitle}
-                required
-                error={formState.errors.title?.message}
-                hint={lang === "th" ? "ระบุชื่องานซ่อมหรือชิ้นส่วนที่ต้องดำเนินการให้ชัดเจน" : "Provide a clear, actionable task name."}
-              >
-                <Input
-                  autoFocus
-                  placeholder={lang === "th" ? "เช่น ถอดประกอบและเปลี่ยนชุดซีลเพลาใบจักร..." : "e.g. Overhaul Propeller Shaft Seal Kit..."}
-                  className="font-medium text-[14px]"
-                  {...register("title")}
-                />
-              </Field>
-
-              <Field
-                label={lang === "th" ? "รายละเอียดขั้นตอนการซ่อม (Description)" : "Detailed Work Instructions"}
-                hint={lang === "th" ? "ข้อกำหนดทางเทคนิค พิกัดยอมรับ หรือขั้นตอนการทำงาน" : "Standard operating procedures, clearance limits, or specifications."}
-              >
-                <Textarea
-                  rows={3}
-                  placeholder={lang === "th" ? "ระบุรายละเอียดงาน เครื่องมือพิเศษ หรือสเปกโรงงานที่ต้องปฏิบัติตาม..." : "Enter technical requirements or safety notes..."}
-                  className="text-[13px] leading-relaxed"
-                  {...register("description")}
-                />
-              </Field>
-            </div>
-
-            {/* Section 2: Vessel Systems & Classification Card */}
-            <div className="rounded-(--radius-lg) border border-line bg-surface p-4.5 space-y-4 shadow-2xs">
-              <div className="flex items-center gap-2 border-b border-line pb-2.5">
-                <Layers className="h-4 w-4 text-accent" />
-                <h4 className="font-semibold text-[13.5px] text-ink uppercase tracking-wide">
-                  {lang === "th" ? "2. ระบบเรือและลักษณะงาน" : "2. Vessel Systems & Classification"}
-                </h4>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <Field label={t.drawers.jobSystem} hint={lang === "th" ? "ระบบหรืออุปกรณ์บนเรือ" : "Target onboard system"}>
-                  <Controller
-                    control={control}
-                    name="jobSystem"
-                    render={({ field }) => (
-                      <Select value={field.value ?? NO_SYSTEM} onValueChange={field.onChange} placeholder={t.drawers.selectJobSystem}>
-                        <SelectOption value={NO_SYSTEM}>{t.drawers.selectJobSystem}</SelectOption>
-                        {JOB_SYSTEMS.map((sys) => (
-                          <SelectOption key={sys} value={sys}>
-                            {JOB_SYSTEM_LABELS[sys][lang]}
-                          </SelectOption>
-                        ))}
-                      </Select>
-                    )}
-                  />
-                </Field>
-
-                <Field label={t.drawers.workNature} hint={lang === "th" ? "รูปแบบการปฏิบัติงาน" : "Nature of execution"}>
-                  <Controller
-                    control={control}
-                    name="workNature"
-                    render={({ field }) => (
-                      <Select value={field.value ?? NO_NATURE} onValueChange={field.onChange} placeholder={t.drawers.selectWorkNature}>
-                        <SelectOption value={NO_NATURE}>{t.drawers.selectWorkNature}</SelectOption>
-                        {WORK_NATURES.map((wn) => (
-                          <SelectOption key={wn} value={wn}>
-                            {WORK_NATURE_LABELS[wn][lang]}
-                          </SelectOption>
-                        ))}
-                      </Select>
-                    )}
-                  />
-                </Field>
-              </div>
-
-              <Field label={t.drawers.workType} hint={lang === "th" ? "หมวดหมู่ช่างผู้ชำนาญการ" : "Trade or discipline"}>
+            {/* ระบบเรือ และ ลักษณะงาน */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <Field label={lang === "th" ? "ระบบเรือ (Vessel System)" : t.drawers.jobSystem}>
                 <Controller
                   control={control}
-                  name="workTypeId"
+                  name="jobSystem"
                   render={({ field }) => (
-                    <Select value={field.value} onValueChange={field.onChange} placeholder={t.common.none}>
-                      <SelectOption value={NO_TYPE}>{t.common.none}</SelectOption>
-                      {(workTypes ?? []).map((wt) => (
-                        <SelectOption key={wt.id} value={wt.id}>
-                          {wt.name}
+                    <Select value={field.value ?? NO_SYSTEM} onValueChange={field.onChange} placeholder={t.drawers.selectJobSystem}>
+                      <SelectOption value={NO_SYSTEM}>{lang === "th" ? "— ไม่ระบุ —" : "None"}</SelectOption>
+                      {JOB_SYSTEMS.map((sys) => (
+                        <SelectOption key={sys} value={sys}>
+                          {JOB_SYSTEM_LABELS[sys][lang]}
+                        </SelectOption>
+                      ))}
+                    </Select>
+                  )}
+                />
+              </Field>
+
+              <Field label={lang === "th" ? "ลักษณะงาน (Nature of Work)" : t.drawers.workNature}>
+                <Controller
+                  control={control}
+                  name="workNature"
+                  render={({ field }) => (
+                    <Select value={field.value ?? NO_NATURE} onValueChange={field.onChange} placeholder={t.drawers.selectWorkNature}>
+                      <SelectOption value={NO_NATURE}>{lang === "th" ? "— ไม่ระบุ —" : "None"}</SelectOption>
+                      {WORK_NATURES.map((wn) => (
+                        <SelectOption key={wn} value={wn}>
+                          {WORK_NATURE_LABELS[wn][lang]}
                         </SelectOption>
                       ))}
                     </Select>
@@ -376,190 +362,65 @@ export function WorkOrderDrawer({
               </Field>
             </div>
 
-            {/* Section 3: Assigned Crew Card */}
-            <div className="rounded-(--radius-lg) border border-line bg-surface p-4.5 space-y-3 shadow-2xs">
-              <div className="flex items-center justify-between border-b border-line pb-2.5">
-                <span className="flex items-center gap-2 font-semibold text-[13.5px] text-ink uppercase tracking-wide">
-                  <Wrench className="h-4 w-4 text-accent" />
-                  <span>{lang === "th" ? "3. ช่างผู้รับผิดชอบงาน" : "3. Assigned Crew"}</span>
-                </span>
-                <span className="text-[11px] text-accent font-semibold bg-accent-tint/40 px-2 py-0.5 rounded-full">
-                  {lang === "th" ? "จัดการผ่านหน้าจัดเวลาช่าง" : "Managed via Dispatch"}
-                </span>
-              </div>
-
-              {workOrder?.technicians && workOrder.technicians.length > 0 ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-                  {workOrder.technicians.map((tech) => (
-                    <div
-                      key={tech.id}
-                      className="flex items-center gap-2.5 rounded-(--radius-md) border border-line/80 bg-chrome/50 p-2.5 shadow-2xs"
-                    >
-                      <div className="flex h-7 w-7 items-center justify-center rounded-full bg-accent/15 text-accent shrink-0">
-                        <User className="h-3.5 w-3.5" />
-                      </div>
-                      <div className="min-w-0 flex-1">
-                        <div className="font-semibold text-[13px] text-ink truncate">{tech.name}</div>
-                        <div className="text-[11px] text-ink-muted">ช่างเทคนิคงานซ่อมเรือ</div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="rounded border border-dashed border-line bg-surface-subtle/30 p-3 text-center text-[12px] text-ink-muted">
-                  <p>{lang === "th" ? "ยังไม่ได้จ่ายงานช่างสำหรับใบสั่งงานนี้" : "No technicians assigned yet."}</p>
-                  <p className="text-[11px] text-ink-faint mt-0.5">
-                    {lang === "th" ? "คุณสามารถกดปุ่ม 'กระจายงานให้ช่าง' ในหน้าใบสั่งงานเพื่อจัดเวลากะได้ทันที" : "You can dispatch technicians from the work order details page."}
-                  </p>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* ============================================================== */}
-          {/* RIGHT COLUMN: Schedule, Status, Budget & Notes (5 cols)        */}
-          {/* ============================================================== */}
-          <div className="lg:col-span-5 space-y-5">
-            {/* Section 4: Status & Priority Card */}
-            <div className="rounded-(--radius-lg) border border-line bg-surface p-4.5 space-y-4 shadow-2xs">
-              <div className="flex items-center gap-2 border-b border-line pb-2.5">
-                <Clock className="h-4 w-4 text-accent" />
-                <h4 className="font-semibold text-[13.5px] text-ink uppercase tracking-wide">
-                  {lang === "th" ? "4. สถานะ & ความสำคัญ" : "4. Status & Priority"}
-                </h4>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <Field label={t.common.status}>
-                  <Controller
-                    control={control}
-                    name="status"
-                    render={({ field }) => (
-                      <Select value={field.value} onValueChange={field.onChange}>
-                        {WORK_ORDER_STATUSES.map((s) => (
-                          <SelectOption key={s} value={s}>
-                            {s.replace(/_/g, " ")}
-                          </SelectOption>
-                        ))}
-                      </Select>
-                    )}
-                  />
-                </Field>
-
-                <Field label={t.common.priority}>
-                  <Controller
-                    control={control}
-                    name="priority"
-                    render={({ field }) => (
-                      <Select value={field.value} onValueChange={field.onChange}>
-                        {WORK_ORDER_PRIORITIES.map((p) => (
-                          <SelectOption key={p} value={p}>
-                            {p}
-                          </SelectOption>
-                        ))}
-                      </Select>
-                    )}
-                  />
-                </Field>
-              </div>
-            </div>
-
-            {/* Section 5: Schedule Timeline Card */}
-            <div className="rounded-(--radius-lg) border border-line bg-surface p-4.5 space-y-4 shadow-2xs">
-              <div className="flex items-center justify-between border-b border-line pb-2.5">
-                <span className="flex items-center gap-2 font-semibold text-[13.5px] text-ink uppercase tracking-wide">
-                  <Calendar className="h-4 w-4 text-accent" />
-                  <span>{lang === "th" ? "5. กำหนดการปฏิบัติงาน" : "5. Schedule Timeline"}</span>
-                </span>
-                {durationDays !== null && (
-                  <span className="rounded bg-emerald-500/10 px-2 py-0.5 text-[11px] font-bold text-emerald-600 border border-emerald-500/20">
-                    {lang === "th" ? `รวม ${durationDays} วัน` : `${durationDays} Days`}
-                  </span>
-                )}
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <Field label={t.drawers.scheduleStart} required error={formState.errors.scheduleStart?.message}>
-                  <Input type="date" {...register("scheduleStart")} />
-                </Field>
-
-                <Field label={t.drawers.scheduleEnd} required error={formState.errors.scheduleEnd?.message}>
-                  <Input type="date" {...register("scheduleEnd")} />
-                </Field>
-              </div>
-            </div>
-
-            {/* Section 6: Labor & Budget Card */}
-            <div className="rounded-(--radius-lg) border border-line bg-surface p-4.5 space-y-4 shadow-2xs">
-              <div className="flex items-center gap-2 border-b border-line pb-2.5">
-                <DollarSign className="h-4 w-4 text-accent" />
-                <h4 className="font-semibold text-[13.5px] text-ink uppercase tracking-wide">
-                  {lang === "th" ? "6. ชั่วโมงทำงาน & ต้นทุน" : "6. Labor Hours & Cost"}
-                </h4>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <Field label={t.drawers.estHours}>
-                  <Input
-                    type="number"
-                    step="0.5"
-                    placeholder="e.g. 12"
-                    {...register("estimatedHours")}
-                  />
-                </Field>
-
-                <Field label={t.drawers.estCost}>
-                  <Input
-                    type="number"
-                    step="100"
-                    placeholder="e.g. 15000"
-                    {...register("estimatedCost")}
-                  />
-                </Field>
-              </div>
-
-              {/* Billable Card Toggle */}
+            {/* ประเภทงานช่าง */}
+            <Field label={lang === "th" ? "หมวดหมู่งานช่าง (Work Type)" : t.drawers.workType}>
               <Controller
                 control={control}
-                name="billable"
+                name="workTypeId"
                 render={({ field }) => (
-                  <label
-                    className={cn(
-                      "flex items-center gap-3 rounded-(--radius-md) border p-3 cursor-pointer transition-all",
-                      field.value
-                        ? "border-accent/50 bg-accent-tint/15 shadow-2xs"
-                        : "border-line bg-chrome/40 hover:bg-chrome/70",
-                    )}
-                  >
-                    <Checkbox checked={field.value} onCheckedChange={field.onChange} />
-                    <div>
-                      <div className="text-[13px] font-semibold text-ink">
-                        {lang === "th" ? "คิดค่าบริการกับลูกค้า (Billable Work Order)" : t.drawers.billable}
-                      </div>
-                      <div className="text-[11px] text-ink-muted">
-                        {lang === "th" ? "ออกใบแจ้งหนี้รวมในค่าใช้จ่ายโครงการเรือ" : "Include in customer invoice billing"}
-                      </div>
-                    </div>
-                  </label>
+                  <Select value={field.value} onValueChange={field.onChange} placeholder={t.common.none}>
+                    <SelectOption value={NO_TYPE}>{lang === "th" ? "— ไม่ระบุ —" : "None"}</SelectOption>
+                    {(workTypes ?? []).map((wt) => (
+                      <SelectOption key={wt.id} value={wt.id}>
+                        {wt.name}
+                      </SelectOption>
+                    ))}
+                  </Select>
                 )}
               />
-            </div>
+            </Field>
 
-            {/* Section 7: Internal Notes Card */}
-            <div className="rounded-(--radius-lg) border border-line bg-surface p-4.5 space-y-3 shadow-2xs">
-              <div className="flex items-center gap-2 border-b border-line pb-2.5">
-                <AlertCircle className="h-4 w-4 text-accent" />
-                <h4 className="font-semibold text-[13.5px] text-ink uppercase tracking-wide">
-                  {lang === "th" ? "7. บันทึกและหมายเหตุภายใน" : "7. Internal Notes"}
-                </h4>
-              </div>
+            {/* ชั่วโมงงาน & งบประมาณ */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <Field label={lang === "th" ? "ชั่วโมงงานประเมิน (ชม.)" : t.drawers.estHours}>
+                <Input
+                  type="number"
+                  step="0.5"
+                  placeholder="เช่น 12"
+                  className="h-10 text-[13px]"
+                  {...register("estimatedHours")}
+                />
+              </Field>
 
-              <Field label={t.common.notes} hint={lang === "th" ? "ข้อความช่วยจำสำหรับทีมวิศวกรและอู่เรือ" : "Internal remarks for yard crew"}>
-                <Textarea rows={2} placeholder={lang === "th" ? "ระบุหมายเหตุ เช่น ต้องรอดรายด็อกแห้ง..." : "Any internal yard remarks..."} {...register("notes")} />
+              <Field label={lang === "th" ? "งบประมาณประเมิน (฿)" : t.drawers.estCost}>
+                <Input
+                  type="number"
+                  step="100"
+                  placeholder="เช่น 15000"
+                  className="h-10 text-[13px]"
+                  {...register("estimatedCost")}
+                />
               </Field>
             </div>
+
+            {/* Checkbox: คิดค่าบริการ */}
+            <Controller
+              control={control}
+              name="billable"
+              render={({ field }) => (
+                <label className="flex items-center gap-2.5 text-[13px] font-medium text-ink cursor-pointer pt-1">
+                  <Checkbox checked={field.value} onCheckedChange={field.onChange} />
+                  <span>{lang === "th" ? "คิดค่าบริการกับลูกค้า (Billable)" : t.drawers.billable}</span>
+                </label>
+              )}
+            />
+
+            {/* บันทึกเพิ่มเติม */}
+            <Field label={lang === "th" ? "บันทึกช่วยจำ (Notes)" : t.common.notes}>
+              <Textarea rows={2} placeholder={lang === "th" ? "บันทึกข้อความภายใน..." : "Internal remarks..."} {...register("notes")} />
+            </Field>
           </div>
-        </div>
+        )}
       </form>
     </Drawer>
   );
