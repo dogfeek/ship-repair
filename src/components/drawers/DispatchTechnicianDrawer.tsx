@@ -218,6 +218,15 @@ export function DispatchTechnicianDrawer({
       return;
     }
 
+    if (slotType !== "custom" && startTime > endTime) {
+      toast.error(
+        lang === "th"
+          ? `เวลาเริ่มต้น (${startTime}) ต้องมาก่อนเวลาสิ้นสุด (${endTime}) หรือเลือกกะแบบกำหนดเอง`
+          : `Start time (${startTime}) must be earlier than end time (${endTime})`,
+      );
+      return;
+    }
+
     if (conflict) {
       toast.error(
         lang === "th"

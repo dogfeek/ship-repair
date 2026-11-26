@@ -129,7 +129,9 @@ export default function WorkOrderDetailPage() {
   useEffect(() => {
     try {
       localStorage.removeItem(`ems_tech_signoff_${workOrderId}`);
-    } catch {}
+    } catch (err) {
+      void err;
+    }
   }, [workOrderId]);
 
   const activeDispatch = dispatches.find((d) => d.status === "completed") || dispatches.find((d) => d.status === "in_progress") || dispatches[0];
@@ -151,12 +153,35 @@ export default function WorkOrderDetailPage() {
     matchedReport && (matchedReport.status === "submitted" || matchedReport.status === "approved")
   );
 
+  // Quality Assurance Guard: Work Order can only be fully closed/completed if QC passed
+  const isQcPassed = qcInspections.some((qc) => qc.status === "passed");
+
   const workTypeName = useMemo(() => {
     if (!workOrder?.workTypeId) return null;
     return workTypes.find((wt) => wt.id === workOrder.workTypeId)?.name;
   }, [workOrder?.workTypeId, workTypes]);
 
   const patchWorkOrder = async (field: "status" | "priority", value: string) => {
+    // Human error guard: Prevent marking Completed if QC inspection has not passed yet
+    if (field === "status" && value === "completed" && !isQcPassed) {
+      toast.error(
+        lang === "th"
+          ? "⚠️ ไม่สามารถเปลี่ยนสถานะเป็น 'เสร็จสิ้น' ได้: ต้องมีผลตรวจรับรองคุณภาพจากวิศวกร QC (กล่องที่ 2) ผ่านเกณฑ์ก่อน"
+          : "Cannot complete work order: Must pass QC inspection (Tier 2) first",
+      );
+      return;
+    }
+
+    // Human error guard: Ask for explicit confirmation before cancelling a work order
+    if (field === "status" && value === "cancelled") {
+      const confirmCancel = window.confirm(
+        lang === "th"
+          ? "คุณแน่ใจหรือไม่ว่าต้องการยกเลิกใบสั่งงานนี้? การยกเลิกจะมีผลต่อตารางงานช่างและพัสดุที่เกี่ยวข้อง"
+          : "Are you sure you want to cancel this work order?",
+      );
+      if (!confirmCancel) return;
+    }
+
     try {
       await updateWorkOrder.mutateAsync({ [field]: value } as never);
       toast.success(lang === "th" ? "อัปเดตสถานะสำเร็จ" : "Updated successfully");
@@ -166,12 +191,21 @@ export default function WorkOrderDetailPage() {
   };
 
   const handleApproveFinalDelivery = async () => {
+    if (!isQcPassed) {
+      toast.error(
+        lang === "th"
+          ? "⚠️ ไม่สามารถอนุมัติส่งมอบงานได้: ต้องผ่านการตรวจรับรองคุณภาพ QC (ขั้นตอนที่ 2) ให้เรียบร้อยก่อน"
+          : "Cannot approve final delivery: QC Inspection (Tier 2) must be passed first",
+      );
+      return;
+    }
+
     try {
-      await patchWorkOrder("status", "completed");
+      await updateWorkOrder.mutateAsync({ status: "completed" });
       toast.success(
         lang === "th"
-          ? "ผู้จัดการโครงการและเจ้าของเรือลงนามอนุมัติส่งมอบงานเรียบร้อย (ปิดใบงาน)"
-          : "Work order approved and closed successfully!"
+          ? "ผู้จัดการโครงการและเจ้าของเรือลงนามอนุมัติส่งมอบงานเรียบร้อย (ปิดใบงานสมบูรณ์)"
+          : "Work order approved and closed successfully!",
       );
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to approve");
@@ -179,30 +213,65 @@ export default function WorkOrderDetailPage() {
   };
 
   const handleSaveQcInspection = async () => {
+    const scoreNum = Number(qcScore);
+    if (isNaN(scoreNum) || scoreNum < 0 || scoreNum > 100) {
+      toast.error(lang === "th" ? "คะแนนผลการตรวจสอบต้องอยู่ระหว่าง 0 - 100%" : "Score must be between 0 and 100%");
+      return;
+    }
+    if (!qcInspector.trim()) {
+      toast.error(lang === "th" ? "กรุณาระบุชื่อผู้ตรวจสอบ QC" : "Inspector name is required");
+      return;
+    }
+    if (!qcFindings.trim()) {
+      toast.error(lang === "th" ? "กรุณาระบุรายละเอียดผลการตรวจสอบ" : "Findings are required");
+      return;
+    }
+
+    const passedStatus = scoreNum >= 70 ? "passed" : "failed";
+
     try {
       await createQcInspection.mutateAsync({
         workOrderId,
         title: `ผลตรวจ QC งาน: ${workOrder?.title || "งานซ่อมบำรุงเรือ"}`,
-        inspectorName: qcInspector,
-        status: "passed",
-        overallScore: Number(qcScore) || 100,
-        findings: qcFindings,
+        inspectorName: qcInspector.trim(),
+        status: passedStatus,
+        overallScore: scoreNum,
+        findings: qcFindings.trim(),
       });
       setQcModalOpen(false);
-      toast.success(lang === "th" ? "บันทึกผลรับรอง QC เรียบร้อย (ผ่านเกณฑ์มาตรฐาน ✓)" : "QC Inspection approved!");
+      if (passedStatus === "passed") {
+        toast.success(lang === "th" ? "บันทึกผลรับรอง QC เรียบร้อย (ผ่านเกณฑ์มาตรฐาน ✓)" : "QC Inspection approved!");
+      } else {
+        toast.warning(
+          lang === "th"
+            ? "บันทึกผล QC เรียบร้อย (ไม่ผ่านเกณฑ์มาตรฐาน: คะแนนต่ำกว่า 70%)"
+            : "QC Inspection recorded as failed (<70%)",
+        );
+      }
     } catch {
       toast.error(lang === "th" ? "เกิดข้อผิดพลาดในการบันทึก QC" : "Failed to save QC");
     }
   };
 
   const handleSaveTechReport = async () => {
+    const hoursNum = Number(techReportHours);
+    if (isNaN(hoursNum) || hoursNum <= 0 || hoursNum > 48) {
+      toast.error(lang === "th" ? "จำนวนชั่วโมงต้องอยู่ระหว่าง 0.5 ถึง 48 ชม." : "Hours must be between 0.5 and 48");
+      return;
+    }
+    const findingsText = techReportFindings.trim();
+    if (!findingsText) {
+      toast.error(lang === "th" ? "กรุณาระบุสรุปรายละเอียดงานที่ปฏิบัติจริง" : "Please provide work summary");
+      return;
+    }
+
     try {
       await createTechReport.mutateAsync({
         workOrderId,
         reportNumber: workOrder?.number || `WO-${workOrderId.slice(0, 6)}`,
         technicianName: techNameDisplay,
-        hoursWorked: Number(techReportHours) || 8,
-        findings: techReportFindings.trim() || (lang === "th" ? "ปฏิบัติงานตรวจซ่อมและประกอบอุปกรณ์ตามขั้นตอนเรียบร้อย พร้อมส่งมอบให้ QC ตรวจรับ" : "Work completed as planned and ready for QC inspection"),
+        hoursWorked: hoursNum,
+        findings: findingsText,
         status: "submitted",
         customerName: "ตัวแทนเรือ / กัปตัน",
         customerSignature: `Digital Sign-off by ${techNameDisplay}`,
@@ -1528,21 +1597,56 @@ export default function WorkOrderDetailPage() {
                         <p className="text-[11px] text-ink-faint mt-0.5">{lang === "th" ? "ตัวแทนเจ้าของเรือ / กัปตันเรือ" : "Vessel Representative / Captain"}</p>
                       </div>
                     </div>
-                    <div className="mt-3.5">
-                      <Button
-                        type="button"
-                        size="sm"
-                        onClick={handleApproveFinalDelivery}
-                        className="w-full gap-1.5 text-[12px] h-8 bg-emerald-600 text-white hover:bg-emerald-700 shadow-xs font-semibold px-3 cursor-pointer"
-                      >
-                        <CheckCircle2 className="h-4 w-4" />
-                        <span>{lang === "th" ? "✍️ อนุมัติส่งมอบงาน (ปิดใบงาน)" : "Approve Final Delivery"}</span>
-                      </Button>
+                    <div className="mt-3.5 space-y-2.5">
+                      {!isQcPassed && (
+                        <div className="flex items-start gap-2 rounded bg-amber-500/10 p-2.5 text-[11px] text-amber-800 dark:text-amber-200 border border-amber-500/30 leading-relaxed">
+                          <AlertCircle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
+                          <span>
+                            {lang === "th"
+                              ? "ระบบล็อคการอนุมัติ: ต้องมีผลตรวจรับรองคุณภาพจากวิศวกร QC (กล่องที่ 2) ผ่านเกณฑ์ก่อน จึงจะสามารถอนุมัติส่งมอบงานได้"
+                              : "Approval locked: Must record a passing QC inspection (Tier 2) before final delivery approval."}
+                          </span>
+                        </div>
+                      )}
+
+                      <ConfirmPopover
+                        trigger={
+                          <Button
+                            type="button"
+                            size="sm"
+                            disabled={!isQcPassed || updateWorkOrder.isPending}
+                            className={cn(
+                              "w-full gap-1.5 text-[12px] h-9 shadow-xs font-semibold px-3 cursor-pointer",
+                              isQcPassed
+                                ? "bg-emerald-600 text-white hover:bg-emerald-700"
+                                : "bg-slate-200 dark:bg-slate-800 text-ink-muted cursor-not-allowed opacity-60",
+                            )}
+                          >
+                            <CheckCircle2 className="h-4 w-4" />
+                            <span>
+                              {isQcPassed
+                                ? (lang === "th" ? "✍️ อนุมัติส่งมอบงาน (ปิดใบงาน)" : "Approve Final Delivery")
+                                : (lang === "th" ? "🔒 รอผลตรวจ QC ผ่านเกณฑ์ก่อนอนุมัติ" : "Locked: Awaiting QC Pass")}
+                            </span>
+                          </Button>
+                        }
+                        title={lang === "th" ? "ยืนยันการอนุมัติส่งมอบงาน?" : "Confirm Final Delivery Approval?"}
+                        description={
+                          lang === "th"
+                            ? "เมื่ออนุมัติแล้ว สถานะใบสั่งงานจะเปลี่ยนเป็น 'เสร็จสิ้น (Completed)' และบันทึกประวัติการส่งมอบเรืออย่างเป็นทางการ"
+                            : "This will officially mark the work order as Completed and record the handover."
+                        }
+                        onConfirm={handleApproveFinalDelivery}
+                      />
                     </div>
                   </div>
                   <div className="mt-4 border-t border-line pt-2.5 text-[11px] text-ink-faint flex items-center justify-between">
                     <span>{lang === "th" ? "สถานะเรือ: อยู่ระหว่างดำเนินงาน" : "Status: Work In Progress"}</span>
-                    <span className="text-ink-muted">{lang === "th" ? "พร้อมอนุมัติส่งมอบ" : "Ready for Approval"}</span>
+                    <span className={cn("font-medium", isQcPassed ? "text-emerald-600" : "text-ink-muted")}>
+                      {isQcPassed
+                        ? (lang === "th" ? "QC รับรองแล้ว พร้อมอนุมัติส่งมอบ ✓" : "QC Verified, Ready for Handover")
+                        : (lang === "th" ? "รอขั้นตอนที่ 1 และ 2" : "Awaiting Tiers 1 & 2")}
+                    </span>
                   </div>
                 </div>
               )}
