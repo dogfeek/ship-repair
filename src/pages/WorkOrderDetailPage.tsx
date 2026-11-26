@@ -25,6 +25,11 @@ import {
   Printer,
   Check,
   Layers,
+  Ticket,
+  QrCode,
+  Smartphone,
+  Share2,
+  Copy,
 } from "lucide-react";
 import { Breadcrumb } from "@/components/Breadcrumb.tsx";
 import { Button } from "@/components/ui/Button.tsx";
@@ -49,6 +54,7 @@ import {
   useDeleteDispatch,
   DISPATCH_STATUS_LABELS,
   DISPATCH_ROLE_LABELS,
+  generateJobCode,
   type TechnicianDispatch,
   type DispatchStatus,
   type DispatchRole,
@@ -58,6 +64,9 @@ import { useProjectQcInspections, useProjectTechnicianReports } from "@/api/proj
 import { DispatchTechnicianDrawer } from "@/components/drawers/DispatchTechnicianDrawer.tsx";
 import { WorkOrderDrawer } from "@/components/drawers/WorkOrderDrawer.tsx";
 import { JobPartDrawer } from "@/components/drawers/JobPartDrawer.tsx";
+import { JobCodeModal } from "@/components/modals/JobCodeModal.tsx";
+import { TechnicianApiModal } from "@/components/modals/TechnicianApiModal.tsx";
+import { WarehouseIntegrationModal } from "@/components/modals/WarehouseIntegrationModal.tsx";
 import { useLanguage } from "@/contexts/language.tsx";
 import { cn } from "@/lib/utils.ts";
 import { toast } from "sonner";
@@ -89,6 +98,9 @@ export default function WorkOrderDetailPage() {
   const [isSyncingWarehouse, setIsSyncingWarehouse] = useState(false);
   const [warehouseSynced, setWarehouseSynced] = useState(false);
   const [partsViewScope, setPartsViewScope] = useState<"wo" | "all">("wo");
+  const [selectedJobCodeDispatch, setSelectedJobCodeDispatch] = useState<TechnicianDispatch | null>(null);
+  const [techApiModalOpen, setTechApiModalOpen] = useState(false);
+  const [warehouseModalOpen, setWarehouseModalOpen] = useState(false);
 
   const workTypeName = useMemo(() => {
     if (!workOrder?.workTypeId) return null;
@@ -416,13 +428,26 @@ export default function WorkOrderDetailPage() {
                   </p>
                 </div>
 
-                <Button
-                  onClick={openNewDispatch}
-                  className="gap-2 bg-accent text-white hover:bg-accent/90"
-                >
-                  <Plus className="h-4 w-4" />
-                  {lang === "th" ? "กระจายงานให้ช่าง" : "Dispatch Technician"}
-                </Button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setTechApiModalOpen(true)}
+                    className="gap-1.5 border border-line bg-surface hover:bg-chrome text-ink"
+                    title={lang === "th" ? "ดูโครงสร้าง API สำหรับระบบ Mobile App ของช่าง" : "Technician App API Contract"}
+                  >
+                    <Smartphone className="h-4 w-4 text-accent" />
+                    <span>{lang === "th" ? "เชื่อมต่อระบบช่าง (App API)" : "Technician App API"}</span>
+                  </Button>
+
+                  <Button
+                    onClick={openNewDispatch}
+                    className="gap-2 bg-accent text-white hover:bg-accent/90"
+                  >
+                    <Plus className="h-4 w-4" />
+                    {lang === "th" ? "กระจายงานให้ช่าง" : "Dispatch Technician"}
+                  </Button>
+                </div>
               </div>
 
               {/* Visual Schedule Timeline Bar */}
@@ -474,6 +499,7 @@ export default function WorkOrderDetailPage() {
                   const roleKey = disp.role as DispatchRole;
                   const roleLabel = DISPATCH_ROLE_LABELS[roleKey] ? DISPATCH_ROLE_LABELS[roleKey][lang] : disp.role;
                   const statusInfo = DISPATCH_STATUS_LABELS[disp.status] ?? DISPATCH_STATUS_LABELS.scheduled;
+                  const jobCode = disp.jobCode || generateJobCode(disp.date, workOrder.number, disp.technicianName);
 
                   return (
                     <div
@@ -481,6 +507,41 @@ export default function WorkOrderDetailPage() {
                       className="flex flex-col justify-between rounded-(--radius-lg) border border-line bg-surface p-4 shadow-2xs transition hover:border-accent/40"
                     >
                       <div>
+                        {/* Job Code Banner */}
+                        <div className="mb-3 flex items-center justify-between rounded-md border border-accent/40 bg-accent-tint/30 px-2.5 py-1.5">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <Ticket className="h-3.5 w-3.5 text-accent shrink-0" />
+                            <span className="text-[11px] font-medium text-ink-muted">Job Code:</span>
+                            <span className="font-mono text-[12px] font-bold text-accent tracking-wider truncate">
+                              {jobCode}
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1 shrink-0 ml-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                navigator.clipboard.writeText(jobCode);
+                                toast.success(lang === "th" ? `คัดลอก Job Code: ${jobCode}` : `Copied: ${jobCode}`);
+                              }}
+                              className="inline-flex items-center gap-1 rounded border border-line bg-surface px-1.5 py-0.5 text-[10px] font-semibold text-ink-muted hover:text-ink hover:border-focus-ring/60 transition cursor-pointer shadow-2xs"
+                              title={lang === "th" ? "คัดลอก Job Code สำหรับส่งให้ช่าง" : "Copy Job Code for technician"}
+                            >
+                              <Copy className="h-3 w-3" />
+                              <span>{lang === "th" ? "คัดลอก" : "Copy"}</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => setSelectedJobCodeDispatch({ ...disp, jobCode })}
+                              className="inline-flex items-center gap-1 rounded bg-accent px-2 py-0.5 text-[10px] font-semibold text-white hover:bg-accent/90 transition cursor-pointer shadow-2xs"
+                              title={lang === "th" ? "ดู QR Code และข้อมูลงานสำหรับช่าง" : "View QR & Mobile Info"}
+                            >
+                              <QrCode className="h-3 w-3" />
+                              <span>QR</span>
+                            </button>
+                          </div>
+                        </div>
+
                         {/* Top: Tech Name, Role & Status */}
                         <div className="flex items-start justify-between gap-2">
                           <div className="flex items-center gap-2.5">
@@ -517,7 +578,7 @@ export default function WorkOrderDetailPage() {
                         </div>
 
                         {/* Middle: Working Time Badge (08:00 - 17:00) */}
-                        <div className="mt-3.5 flex items-center gap-2">
+                        <div className="mt-3 flex items-center gap-2">
                           <div className="inline-flex items-center gap-1.5 rounded-(--radius-sm) border border-line bg-chrome px-2.5 py-1 text-[12px] font-mono font-semibold text-ink">
                             <Clock className="h-3.5 w-3.5 text-accent" />
                             <span>{disp.startTime} - {disp.endTime}{lang === "th" ? " น." : ""}</span>
@@ -554,21 +615,33 @@ export default function WorkOrderDetailPage() {
 
                       {/* Bottom action buttons */}
                       <div className="mt-4 flex items-center justify-between border-t border-line/60 pt-2.5">
-                        <button
-                          type="button"
-                          onClick={() => openEditDispatch(disp)}
-                          className="inline-flex items-center gap-1.5 rounded-(--radius-sm) bg-accent-tint/60 px-2.5 py-1 text-[12px] font-semibold text-accent hover:bg-accent hover:text-white transition"
-                          title={lang === "th" ? "คลิกเพื่อปรับแก้งานและเวลาช่าง" : "Edit assigned task and time"}
-                        >
-                          <Pencil className="h-3.5 w-3.5" />
-                          <span>{lang === "th" ? "ปรับแก้งาน & เวลาช่าง" : "Edit Task & Time"}</span>
-                        </button>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => openEditDispatch(disp)}
+                            className="inline-flex items-center gap-1.5 rounded-(--radius-sm) bg-accent-tint/60 px-2.5 py-1 text-[12px] font-semibold text-accent hover:bg-accent hover:text-white transition cursor-pointer"
+                            title={lang === "th" ? "คลิกเพื่อปรับแก้งานและเวลาช่าง" : "Edit assigned task and time"}
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                            <span>{lang === "th" ? "ปรับแก้งาน & เวลา" : "Edit Task & Time"}</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => setSelectedJobCodeDispatch({ ...disp, jobCode })}
+                            className="inline-flex items-center gap-1.5 rounded-(--radius-sm) border border-line bg-chrome px-2 py-1 text-[12px] font-medium text-ink-muted hover:bg-surface hover:text-ink transition cursor-pointer"
+                            title={lang === "th" ? "ดู QR Code สำหรับช่างลงเวลา" : "View QR & Mobile Info"}
+                          >
+                            <QrCode className="h-3.5 w-3.5 text-accent" />
+                            <span>{lang === "th" ? "QR บัตรงาน" : "Job Pass"}</span>
+                          </button>
+                        </div>
 
                         <ConfirmPopover
                           trigger={
                             <button
                               type="button"
-                              className="rounded p-1 text-ink-faint hover:bg-danger-tint hover:text-danger"
+                              className="rounded p-1 text-ink-faint hover:bg-danger-tint hover:text-danger cursor-pointer"
                               title={t.common.delete}
                             >
                               <Trash2 className="h-3.5 w-3.5" />
@@ -707,6 +780,17 @@ export default function WorkOrderDetailPage() {
                   >
                     <Printer className="h-4 w-4" />
                     <span>{lang === "th" ? "พิมพ์ใบขอเบิก" : "Print Slip"}</span>
+                  </Button>
+
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setWarehouseModalOpen(true)}
+                    className="gap-1.5 bg-accent-tint/70 text-accent border border-accent/40 hover:bg-accent hover:text-white"
+                    title={lang === "th" ? "ดูโครงสร้าง JSON และสเปกเชื่อมต่อระบบคลังของเพื่อน" : "Warehouse API Spec & Payload"}
+                  >
+                    <Share2 className="h-4 w-4" />
+                    <span>{lang === "th" ? "แผนเชื่อมต่อระบบคลัง (Warehouse API)" : "Warehouse API Spec"}</span>
                   </Button>
 
                   <Button
@@ -1056,6 +1140,8 @@ export default function WorkOrderDetailPage() {
         onOpenChange={setDispatchDrawerOpen}
         workOrderId={workOrderId}
         projectId={projectId}
+        vesselId={vesselId}
+        vesselName={vessel?.name}
         workOrderNumber={workOrder.number}
         workOrderTitle={workOrder.title}
         currentTechnicianIds={workOrder.technicians.map((t) => t.id)}
@@ -1074,6 +1160,30 @@ export default function WorkOrderDetailPage() {
         onOpenChange={setJobPartDrawerOpen}
         projectId={projectId}
         workOrderId={workOrderId}
+      />
+
+      {/* Integration Modals */}
+      <JobCodeModal
+        open={Boolean(selectedJobCodeDispatch)}
+        onOpenChange={(open) => !open && setSelectedJobCodeDispatch(null)}
+        dispatch={selectedJobCodeDispatch}
+        vesselName={vessel?.name}
+        workOrderNumber={workOrder.number}
+        workOrderTitle={workOrder.title}
+      />
+
+      <TechnicianApiModal
+        open={techApiModalOpen}
+        onOpenChange={setTechApiModalOpen}
+      />
+
+      <WarehouseIntegrationModal
+        open={warehouseModalOpen}
+        onOpenChange={setWarehouseModalOpen}
+        workOrderNumber={workOrder.number}
+        workOrderTitle={workOrder.title}
+        vesselName={vessel?.name}
+        jobParts={relatedParts}
       />
     </div>
   );

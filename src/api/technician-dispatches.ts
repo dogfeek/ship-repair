@@ -99,8 +99,13 @@ export const TASK_INSTRUCTION_TEMPLATES = [
 
 export type TechnicianDispatch = {
   id: string;
+  jobCode: string; // Unique job code for technician check-in and field reports (e.g. JC-261126-0001-M01)
   workOrderId: string;
   projectId: string;
+  vesselId?: string;
+  vesselName?: string;
+  workOrderNumber?: string;
+  workOrderTitle?: string;
   technicianId: string;
   technicianName: string;
   date: string; // YYYY-MM-DD
@@ -120,6 +125,11 @@ export type CreateDispatchInput = {
   projectId: string;
   technicianId: string;
   technicianName: string;
+  vesselId?: string;
+  vesselName?: string;
+  workOrderNumber?: string;
+  workOrderTitle?: string;
+  jobCode?: string;
   date: string;
   startTime: string;
   endTime: string;
@@ -129,6 +139,65 @@ export type CreateDispatchInput = {
   taskDescription: string;
   status?: DispatchStatus;
 };
+
+export function generateJobCode(
+  date: string,
+  workOrderNumber?: string,
+  techName?: string,
+  seq = 1,
+): string {
+  const cleanDate = (date || new Date().toISOString().slice(0, 10)).replace(/-/g, "").slice(2);
+  const cleanWo = workOrderNumber ? workOrderNumber.replace(/\D/g, "").slice(-4) || "0001" : "0001";
+  const initials = techName
+    ? techName
+        .split(" ")
+        .map((p) => p[0])
+        .join("")
+        .toUpperCase()
+        .slice(0, 2)
+    : "TC";
+  const seqStr = String(seq).padStart(2, "0");
+  return `JC-${cleanDate}-${cleanWo}-${initials}${seqStr}`;
+}
+
+export function checkTechnicianScheduleConflict({
+  technicianId,
+  date,
+  startTime,
+  endTime,
+  excludeDispatchId,
+  dispatches,
+}: {
+  technicianId: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  excludeDispatchId?: string;
+  dispatches: TechnicianDispatch[];
+}): TechnicianDispatch | null {
+  if (!technicianId || !date || !startTime || !endTime) return null;
+  const [sh1, sm1] = startTime.split(":").map(Number);
+  const [eh1, em1] = endTime.split(":").map(Number);
+  const startMin1 = sh1 * 60 + sm1;
+  const endMin1 = eh1 * 60 + em1;
+
+  return (
+    dispatches.find((d) => {
+      if (d.id === excludeDispatchId) return false;
+      if (d.technicianId !== technicianId) return false;
+      if (d.date !== date) return false;
+      if (d.status === "cancelled") return false;
+
+      const [sh2, sm2] = d.startTime.split(":").map(Number);
+      const [eh2, em2] = d.endTime.split(":").map(Number);
+      const startMin2 = sh2 * 60 + sm2;
+      const endMin2 = eh2 * 60 + em2;
+
+      // Overlap when shift 1 starts before shift 2 ends AND shift 2 starts before shift 1 ends
+      return startMin1 < endMin2 && startMin2 < endMin1;
+    }) ?? null
+  );
+}
 
 const DISPATCH_STORAGE_KEY = "ems_technician_dispatches_store";
 
@@ -158,8 +227,25 @@ function getStoredDispatches(): TechnicianDispatch[] {
     const raw = localStorage.getItem(DISPATCH_STORAGE_KEY);
     if (raw) {
       const list = JSON.parse(raw);
-      // Clean out any legacy generic seed entries to maintain strict per-workorder isolation
-      return Array.isArray(list) ? list.filter((d) => d.workOrderId !== "seed-wo-1" && d.workOrderId !== "seed-wo-2") : [];
+      if (Array.isArray(list)) {
+        let changed = false;
+        const cleaned: TechnicianDispatch[] = list
+          .filter((d) => d.workOrderId !== "seed-wo-1" && d.workOrderId !== "seed-wo-2")
+          .map((d, idx) => {
+            if (!d.jobCode) {
+              changed = true;
+              return {
+                ...d,
+                jobCode: generateJobCode(d.date, d.workOrderNumber, d.technicianName, idx + 1),
+              };
+            }
+            return d;
+          });
+        if (changed) {
+          saveStoredDispatches(cleaned);
+        }
+        return cleaned;
+      }
     }
   } catch {
     // fallback
@@ -211,11 +297,37 @@ export function useCreateDispatch() {
   return useMutation({
     mutationFn: async (input: CreateDispatchInput) => {
       const all = getStoredDispatches();
+
+      // Check conflict before creating
+      const conflict = checkTechnicianScheduleConflict({
+        technicianId: input.technicianId,
+        date: input.date,
+        startTime: input.startTime,
+        endTime: input.endTime,
+        dispatches: all,
+      });
+      if (conflict) {
+        const vesselPart = conflict.vesselName ? ` บนเรือ "${conflict.vesselName}"` : "";
+        throw new Error(
+          `ตารางงานชนกัน: ช่าง ${conflict.technicianName} มีคิวปฏิบัติงาน${vesselPart} วันที่ ${conflict.date} (${conflict.startTime} - ${conflict.endTime} น.) อยู่แล้ว`,
+        );
+      }
+
       const hours = computeHours(input.startTime, input.endTime, input.slotType);
+      const seq = all.filter((d) => d.date === input.date).length + 1;
+      const jobCode =
+        input.jobCode ||
+        generateJobCode(input.date, input.workOrderNumber, input.technicianName, seq);
+
       const newDispatch: TechnicianDispatch = {
         id: `disp-${Date.now()}`,
+        jobCode,
         workOrderId: input.workOrderId,
         projectId: input.projectId,
+        vesselId: input.vesselId,
+        vesselName: input.vesselName,
+        workOrderNumber: input.workOrderNumber,
+        workOrderTitle: input.workOrderTitle,
         technicianId: input.technicianId,
         technicianName: input.technicianName,
         date: input.date,
@@ -224,6 +336,7 @@ export function useCreateDispatch() {
         hours,
         slotType: input.slotType ?? "custom",
         role: input.role ?? "mechanical",
+        location: input.location ?? "main_engine_room",
         taskDescription: input.taskDescription,
         status: input.status ?? "scheduled",
         createdAt: new Date().toISOString(),
@@ -247,7 +360,30 @@ export function useUpdateDispatch() {
       const all = getStoredDispatches();
       const idx = all.findIndex((d) => d.id === id);
       if (idx === -1) throw new Error("Dispatch not found");
-      const updated = { ...all[idx], ...patch };
+      const current = all[idx];
+      const targetTechId = patch.technicianId ?? current.technicianId;
+      const targetDate = patch.date ?? current.date;
+      const targetStart = patch.startTime ?? current.startTime;
+      const targetEnd = patch.endTime ?? current.endTime;
+
+      if (patch.status !== "cancelled") {
+        const conflict = checkTechnicianScheduleConflict({
+          technicianId: targetTechId,
+          date: targetDate,
+          startTime: targetStart,
+          endTime: targetEnd,
+          excludeDispatchId: id,
+          dispatches: all,
+        });
+        if (conflict) {
+          const vesselPart = conflict.vesselName ? ` บนเรือ "${conflict.vesselName}"` : "";
+          throw new Error(
+            `ตารางงานชนกัน: ช่าง ${conflict.technicianName} มีคิวปฏิบัติงาน${vesselPart} วันที่ ${conflict.date} (${conflict.startTime} - ${conflict.endTime} น.) อยู่แล้ว`,
+          );
+        }
+      }
+
+      const updated = { ...current, ...patch };
       if (patch.startTime || patch.endTime) {
         updated.hours = computeHours(updated.startTime, updated.endTime, updated.slotType);
       }

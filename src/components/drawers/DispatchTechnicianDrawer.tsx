@@ -7,8 +7,11 @@ import { toast } from "sonner";
 import { useLanguage } from "@/contexts/language.tsx";
 import { useTechnicians } from "@/api/team-members.ts";
 import {
+  useAllDispatches,
   useCreateDispatch,
   useUpdateDispatch,
+  checkTechnicianScheduleConflict,
+  generateJobCode,
   type TechnicianDispatch,
   DISPATCH_ROLES,
   DISPATCH_ROLE_LABELS,
@@ -20,7 +23,7 @@ import {
   type DispatchStatus,
 } from "@/api/technician-dispatches.ts";
 import { useUpdateProjectWorkOrder } from "@/api/project-work-orders.ts";
-import { Clock, Sun, Sunrise, Sunset, UserCheck, Wrench, Sparkles, MapPin } from "lucide-react";
+import { Clock, Sun, Sunrise, Sunset, UserCheck, Wrench, Sparkles, MapPin, AlertTriangle, Ticket } from "lucide-react";
 import { cn } from "@/lib/utils.ts";
 
 export function DispatchTechnicianDrawer({
@@ -28,6 +31,8 @@ export function DispatchTechnicianDrawer({
   onOpenChange,
   workOrderId,
   projectId,
+  vesselId,
+  vesselName,
   workOrderNumber,
   workOrderTitle,
   currentTechnicianIds = [],
@@ -37,6 +42,8 @@ export function DispatchTechnicianDrawer({
   onOpenChange: (open: boolean) => void;
   workOrderId: string;
   projectId: string;
+  vesselId?: string;
+  vesselName?: string;
   workOrderNumber?: string;
   workOrderTitle?: string;
   currentTechnicianIds?: string[];
@@ -44,6 +51,7 @@ export function DispatchTechnicianDrawer({
 }) {
   const { lang, t } = useLanguage();
   const { data: technicians = [] } = useTechnicians();
+  const { data: allDispatches = [] } = useAllDispatches();
   const createDispatch = useCreateDispatch();
   const updateDispatch = useUpdateDispatch();
   const updateWorkOrder = useUpdateProjectWorkOrder(projectId, workOrderId);
@@ -120,6 +128,40 @@ export function DispatchTechnicianDrawer({
     setEndTime(end);
   };
 
+  const conflict = useMemo(() => {
+    if (!technicianId || !date || !startTime || !endTime) return null;
+    return checkTechnicianScheduleConflict({
+      technicianId,
+      date,
+      startTime,
+      endTime,
+      excludeDispatchId: editTarget?.id,
+      dispatches: allDispatches,
+    });
+  }, [technicianId, date, startTime, endTime, editTarget?.id, allDispatches]);
+
+  const techConflictMap = useMemo(() => {
+    const map = new Map<string, TechnicianDispatch>();
+    for (const tech of activeTechnicians) {
+      const conf = checkTechnicianScheduleConflict({
+        technicianId: tech.id,
+        date,
+        startTime,
+        endTime,
+        excludeDispatchId: editTarget?.id,
+        dispatches: allDispatches,
+      });
+      if (conf) map.set(tech.id, conf);
+    }
+    return map;
+  }, [activeTechnicians, date, startTime, endTime, editTarget?.id, allDispatches]);
+
+  const previewJobCode = useMemo(() => {
+    if (editTarget?.jobCode) return editTarget.jobCode;
+    const tech = activeTechnicians.find((t) => t.id === technicianId);
+    return generateJobCode(date, workOrderNumber, tech?.name);
+  }, [editTarget, date, workOrderNumber, technicianId, activeTechnicians]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -138,6 +180,15 @@ export function DispatchTechnicianDrawer({
       return;
     }
 
+    if (conflict) {
+      toast.error(
+        lang === "th"
+          ? `ไม่สามารถมอบหมายงานได้: ช่าง ${conflict.technicianName} ติดงาน${conflict.vesselName ? ` ที่เรือ "${conflict.vesselName}"` : ""} (${conflict.startTime} - ${conflict.endTime} น.)`
+          : `Cannot dispatch: ${conflict.technicianName} is already assigned (${conflict.startTime} - ${conflict.endTime})`,
+      );
+      return;
+    }
+
     const techObj = activeTechnicians.find((t) => t.id === technicianId);
     const techName = techObj?.name ?? editTarget?.technicianName ?? "Technician";
 
@@ -147,6 +198,10 @@ export function DispatchTechnicianDrawer({
           id: editTarget.id,
           technicianId,
           technicianName: techName,
+          vesselId,
+          vesselName,
+          workOrderNumber,
+          workOrderTitle,
           date,
           startTime,
           endTime,
@@ -161,6 +216,11 @@ export function DispatchTechnicianDrawer({
         await createDispatch.mutateAsync({
           workOrderId,
           projectId,
+          vesselId,
+          vesselName,
+          workOrderNumber,
+          workOrderTitle,
+          jobCode: previewJobCode,
           technicianId,
           technicianName: techName,
           date,
@@ -186,13 +246,13 @@ export function DispatchTechnicianDrawer({
 
         toast.success(
           lang === "th"
-            ? `กระจายงานให้ช่าง ${techName} (${startTime} - ${endTime}) เรียบร้อย`
-            : `Assigned ${techName} (${startTime} - ${endTime}) successfully`,
+            ? `กระจายงานให้ช่าง ${techName} (${previewJobCode}) เรียบร้อย`
+            : `Assigned ${techName} (${previewJobCode}) successfully`,
         );
       }
       onOpenChange(false);
-    } catch {
-      toast.error(lang === "th" ? "เกิดข้อผิดพลาดในการบันทึก" : "Failed to save dispatch");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : (lang === "th" ? "เกิดข้อผิดพลาดในการบันทึก" : "Failed to save dispatch"));
     }
   };
 
@@ -232,18 +292,50 @@ export function DispatchTechnicianDrawer({
             </div>
           </div>
 
+          {/* Schedule Collision Warning Banner */}
+          {conflict && (
+            <div className="rounded-(--radius-md) border border-rose-500/40 bg-rose-500/10 p-3.5 text-rose-700 dark:text-rose-300 space-y-1.5 animate-in fade-in duration-200">
+              <div className="flex items-center gap-2 font-semibold text-[13px]">
+                <AlertTriangle className="h-4 w-4 shrink-0 text-rose-500" />
+                <span>
+                  {lang === "th"
+                    ? "ตรวจพบตารางงานชนกัน (Schedule Collision)"
+                    : "Schedule Collision Detected"}
+                </span>
+              </div>
+              <p className="text-[12px] leading-relaxed">
+                {lang === "th"
+                  ? `ช่าง ${conflict.technicianName} มีคิวมอบหมายงาน${conflict.vesselName ? ` บนเรือ "${conflict.vesselName}"` : ""}${conflict.workOrderNumber ? ` (ใบสั่งงาน #${conflict.workOrderNumber})` : ""} ในวันที่ ${conflict.date} เวลา ${conflict.startTime} - ${conflict.endTime} น. อยู่แล้ว`
+                  : `Technician ${conflict.technicianName} is already assigned${conflict.vesselName ? ` to vessel "${conflict.vesselName}"` : ""}${conflict.workOrderNumber ? ` (WO #${conflict.workOrderNumber})` : ""} on ${conflict.date} from ${conflict.startTime} to ${conflict.endTime}.`}
+              </p>
+              <p className="text-[11px] font-medium text-rose-600 dark:text-rose-400">
+                {lang === "th"
+                  ? "⚠️ ระบบป้องกันไม่ให้ช่างคนเดียวกันรับงานซ้อนในเวลาเดียวกัน กรุณาเลือกช่างคนอื่น หรือปรับเปลี่ยนช่วงเวลากะงาน"
+                  : "Double-booking across vessels is prevented. Please select another technician or adjust shift hours."}
+              </p>
+            </div>
+          )}
+
           {/* Technician Picker */}
           <Field label={lang === "th" ? "เลือกช่างเทคนิค *" : "Select Technician *"}>
             <select
               value={technicianId}
               onChange={(e) => setTechnicianId(e.target.value)}
-              className="flex h-9 w-full rounded-(--radius-md) border border-line bg-surface px-3 text-sm text-ink outline-none focus:border-focus-ring font-medium"
+              className={cn(
+                "flex h-9 w-full rounded-(--radius-md) border bg-surface px-3 text-sm text-ink outline-none focus:border-focus-ring font-medium",
+                conflict ? "border-rose-500/60" : "border-line",
+              )}
             >
-              {activeTechnicians.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name} {m.profile?.employeeCode ? `(#${m.profile.employeeCode})` : ""} — {m.profile?.roleTitle[lang] ?? "ช่างเทคนิค"}
-                </option>
-              ))}
+              {activeTechnicians.map((m) => {
+                const conf = techConflictMap.get(m.id);
+                return (
+                  <option key={m.id} value={m.id}>
+                    {conf ? "⚠️ [ติดงาน] " : ""}
+                    {m.name} {m.profile?.employeeCode ? `(#${m.profile.employeeCode})` : ""} — {m.profile?.roleTitle[lang] ?? "ช่างเทคนิค"}
+                    {conf ? ` (${conf.vesselName ? conf.vesselName + ": " : ""}${conf.startTime}-${conf.endTime})` : ""}
+                  </option>
+                );
+              })}
             </select>
             {selectedTech?.profile && (
               <p className="mt-1 text-[11px] text-ink-muted flex items-center gap-1.5">
@@ -254,6 +346,24 @@ export function DispatchTechnicianDrawer({
               </p>
             )}
           </Field>
+
+          {/* Job Code Preview Box */}
+          <div className="flex items-center justify-between rounded-(--radius-md) border border-accent/40 bg-accent-tint/30 px-3.5 py-2.5">
+            <div className="flex items-center gap-2.5">
+              <Ticket className="h-4 w-4 text-accent shrink-0" />
+              <div>
+                <span className="text-[11px] font-medium text-ink-muted block leading-none">
+                  {lang === "th" ? "รหัส Job Code ช่าง (สำหรับเช็คอิน & ส่งรีพอร์ต)" : "Technician Job Code (Check-in & Reports)"}
+                </span>
+                <span className="font-mono text-[13px] font-bold text-accent tracking-wider mt-1 block">
+                  {previewJobCode}
+                </span>
+              </div>
+            </div>
+            <span className="inline-flex items-center rounded bg-accent/15 px-2 py-0.5 text-[10px] font-semibold text-accent uppercase">
+              Auto-Gen
+            </span>
+          </div>
 
           {/* Date Picker */}
           <Field label={lang === "th" ? "วันที่มอบหมายงาน *" : "Dispatch Date *"}>
@@ -468,8 +578,9 @@ export function DispatchTechnicianDrawer({
           </Button>
           <Button
             type="submit"
-            disabled={createDispatch.isPending || updateDispatch.isPending}
-            className="gap-2"
+            disabled={createDispatch.isPending || updateDispatch.isPending || Boolean(conflict)}
+            className={cn("gap-2", conflict && "opacity-50 cursor-not-allowed")}
+            title={conflict ? (lang === "th" ? "ไม่สามารถบันทึกได้เนื่องจากเวลาชนกัน" : "Cannot save due to schedule conflict") : undefined}
           >
             <Wrench className="h-4 w-4" />
             {editTarget ? t.common.save : (lang === "th" ? "มอบหมายงานช่าง" : "Dispatch Technician")}
