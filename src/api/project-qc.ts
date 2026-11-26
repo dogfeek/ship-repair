@@ -29,6 +29,7 @@ export const QC_TYPE_LABELS: Record<QcType, { th: string; en: string }> = {
 export type QcInspection = {
   id: string;
   projectId: string;
+  workOrderId?: string | null;
   inspectionNumber: string;
   title: string;
   type: QcType;
@@ -121,5 +122,81 @@ export function useProjectTechnicianReports(projectId: string | undefined) {
       return getLocalTechReports(projectId);
     },
     enabled: !!projectId,
+  });
+}
+
+export function useCreateQcInspection(projectId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: Partial<QcInspection>) => {
+      const newRecord: QcInspection = {
+        id: crypto.randomUUID(),
+        projectId,
+        inspectionNumber: payload.inspectionNumber || `QC-${new Date().getFullYear()}-${String(Math.floor(Math.random() * 900) + 100)}`,
+        title: payload.title || "ตรวจสอบคุณภาพงานซ่อม",
+        type: payload.type || "final",
+        status: payload.status || "passed",
+        scheduledDate: payload.scheduledDate || new Date().toISOString().split("T")[0],
+        completedDate: payload.completedDate || new Date().toISOString().split("T")[0],
+        inspectorName: payload.inspectorName || "วิศวกร QC ประจำอู่",
+        overallScore: payload.overallScore ?? 100,
+        findings: payload.findings ?? null,
+        correctiveActions: payload.correctiveActions ?? null,
+        notes: payload.notes ?? null,
+      };
+
+      try {
+        await apiClient.post(`/projects/${projectId}/qc-inspections`, newRecord);
+      } catch {
+        // save to local store
+        const raw = localStorage.getItem(QC_STORAGE_KEY);
+        const store = raw ? JSON.parse(raw) : {};
+        if (!store[projectId]) store[projectId] = [];
+        store[projectId].unshift(newRecord);
+        localStorage.setItem(QC_STORAGE_KEY, JSON.stringify(store));
+      }
+      return newRecord;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["projects", projectId, "qc-inspections"] });
+    },
+  });
+}
+
+export function useCreateTechnicianReport(projectId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (payload: Partial<TechnicianReport>) => {
+      const newRecord: TechnicianReport = {
+        id: crypto.randomUUID(),
+        projectId,
+        reportNumber: payload.reportNumber || `TR-${new Date().getFullYear()}-${String(Math.floor(Math.random() * 900) + 100)}`,
+        technicianName: payload.technicianName || "ช่างเทคนิค",
+        date: payload.date || new Date().toISOString().split("T")[0],
+        hoursWorked: payload.hoursWorked || 8,
+        overtimeHours: payload.overtimeHours || 0,
+        workDescription: payload.workDescription || "ปฏิบัติงานตามใบสั่งงาน",
+        findings: payload.findings || null,
+        recommendations: payload.recommendations || null,
+        status: payload.status || "submitted",
+        workOrderId: payload.workOrderId || null,
+        customerSignature: payload.customerSignature || null,
+        customerName: payload.customerName || null,
+      };
+
+      try {
+        await apiClient.post(`/projects/${projectId}/technician-reports`, newRecord);
+      } catch {
+        const raw = localStorage.getItem(TECH_REPORTS_KEY);
+        const store = raw ? JSON.parse(raw) : {};
+        if (!store[projectId]) store[projectId] = [];
+        store[projectId].unshift(newRecord);
+        localStorage.setItem(TECH_REPORTS_KEY, JSON.stringify(store));
+      }
+      return newRecord;
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["projects", projectId, "technician-reports"] });
+    },
   });
 }
