@@ -8,9 +8,11 @@ import { reportError } from "@/lib/error-logger.ts";
 // Normalizes the ACTUAL NestJS error shape (ValidationPipe / rethrowDbError):
 //   { "statusCode": 400, "message": "...", "error": "Bad Request" }
 // (message can also be a string[] from class-validator -- joined below.)
-export const BASE_URL =
+const rawBaseUrl =
   (import.meta.env.VITE_API_BASE_URL as string | undefined) ??
   `${window.location.protocol}//${window.location.hostname}:3000/api/v1/ems`;
+
+export const BASE_URL = rawBaseUrl.replace(/\/+$/, "");
 
 export class ApiError extends Error {
   readonly statusCode: number;
