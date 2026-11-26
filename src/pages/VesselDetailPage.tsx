@@ -85,7 +85,7 @@ function ProjectRow({
 
   return (
     <TableRow className="group">
-      <TableCell className="pl-5">
+      <TableCell className="pl-4 sm:pl-5">
         <button
           onClick={() => navigate(`/vessels/${vesselId}/projects/${project.id}`)}
           className="flex items-center gap-3 text-left group/btn"
@@ -104,6 +104,10 @@ function ProjectRow({
             <span className="block truncate text-[14px] font-semibold text-ink group-hover/btn:text-accent group-hover/btn:underline">
               {project.name}
             </span>
+            <div className="flex sm:hidden items-center gap-1.5 text-[11px] text-ink-muted mt-0.5">
+              {client && <span className="truncate text-accent font-medium">{client.name}</span>}
+              {project.budget && <span>· ฿{Number(project.budget).toLocaleString()}</span>}
+            </div>
             {project.portName && (
               <span className="block text-[11px] text-ink-muted truncate font-mono">
                 ท่าเรือ: {project.portName}
@@ -113,7 +117,7 @@ function ProjectRow({
         </button>
       </TableCell>
 
-      <TableCell>
+      <TableCell className="hidden sm:table-cell">
         {client ? (
           <div className="flex items-center gap-1.5 min-w-0">
             <Building2 className="h-3.5 w-3.5 text-accent shrink-0" />
@@ -137,7 +141,7 @@ function ProjectRow({
           disabled={update.isPending}
         />
       </TableCell>
-      <TableCell>
+      <TableCell className="hidden md:table-cell">
         <InlineEnumCell
           kind="priority"
           value={project.priority}
@@ -146,30 +150,30 @@ function ProjectRow({
           disabled={update.isPending}
         />
       </TableCell>
-      <TableCell className="font-mono text-[12px] text-ink-muted">
+      <TableCell className="hidden lg:table-cell font-mono text-[12px] text-ink-muted">
         <div className="flex items-center gap-1.5">
           <Calendar className="h-3.5 w-3.5 text-ink-faint" />
           <span>{project.berthArrivalDate ?? "—"} → {project.berthDepartureDate ?? "—"}</span>
         </div>
       </TableCell>
 
-      <TableCell className="font-mono text-[13px] text-ink">
+      <TableCell className="hidden sm:table-cell font-mono text-[13px] text-ink">
         {project.budget ? `฿${Number(project.budget).toLocaleString()}` : "—"}
       </TableCell>
 
       <TableCell className="pr-4 text-right">
-        <div className="flex items-center justify-end gap-1">
+        <div className="flex items-center justify-end gap-1.5">
           <button
             onClick={() => navigate(`/vessels/${vesselId}/projects/${project.id}`)}
-            className="flex h-7 w-7 items-center justify-center rounded-(--radius-sm) border border-accent/25 bg-accent-tint text-accent transition hover:bg-accent hover:text-accent-ink active:scale-90"
+            className="flex h-8 w-8 items-center justify-center rounded-(--radius-sm) border border-accent/25 bg-accent-tint text-accent transition hover:bg-accent hover:text-accent-ink active:scale-90 cursor-pointer"
             aria-label="View Work Orders"
             title="View Work Orders"
           >
-            <ClipboardList className="h-3.5 w-3.5" />
+            <ClipboardList className="h-4 w-4" />
           </button>
           <button
             onClick={() => setEditOpen(true)}
-            className="flex h-7 w-7 items-center justify-center rounded-(--radius-sm) border border-line bg-surface text-ink-muted transition hover:bg-chrome hover:text-ink active:scale-90"
+            className="flex h-8 w-8 items-center justify-center rounded-(--radius-sm) border border-line bg-surface text-ink-muted transition hover:bg-chrome hover:text-ink active:scale-90 cursor-pointer"
             aria-label="Edit project"
             title="Edit project"
           >
@@ -178,7 +182,7 @@ function ProjectRow({
           <ConfirmPopover
             trigger={
               <button
-                className="flex h-7 w-7 items-center justify-center rounded-(--radius-sm) border border-line bg-surface text-ink-muted transition hover:border-danger/30 hover:bg-danger-tint hover:text-danger active:scale-90"
+                className="flex h-8 w-8 items-center justify-center rounded-(--radius-sm) border border-line bg-surface text-ink-muted transition hover:border-danger/30 hover:bg-danger-tint hover:text-danger active:scale-90 cursor-pointer"
                 aria-label="Delete project"
                 title="Delete project"
               >
@@ -289,15 +293,15 @@ export default function VesselDetailPage() {
     <div>
       <Breadcrumb items={[{ label: lang === "th" ? "รายชื่อเรือ" : "Vessels", to: "/vessels" }, { label: vessel.name }]} />
 
-      <div className="mx-auto max-w-[1040px] px-5 py-6">
+      <div className="mx-auto max-w-[1040px] px-4 sm:px-5 py-4 sm:py-6">
         <PageHeader
           title={vessel.name}
           backTo="/vessels"
           backTitle={lang === "th" ? "กลับไปหน้ารายชื่อเรือ" : "Back to vessels"}
           description={lang === "th" ? "โครงการซ่อมบำรุงและประวัติการเข้าอู่เรือ" : "Repair projects & maintenance visits"}
           actions={
-            <div className="flex flex-wrap items-center gap-2.5">
-              <div className="relative w-48 sm:w-60">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative w-full sm:w-56">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-faint" />
                 <Input
                   className="h-8 pl-8 pr-7 text-xs"
@@ -357,7 +361,7 @@ export default function VesselDetailPage() {
         />
 
         {/* Vessel KPI Metrics */}
-        <div className="mt-5 grid grid-cols-3 gap-3">
+        <div className="mt-5 grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3">
           <div className="rounded-(--radius-lg) border border-line bg-surface p-3.5 shadow-xs">
             <div className="flex items-center gap-2 text-ink-muted">
               <FolderKanban className="h-4 w-4 text-accent" />
@@ -417,13 +421,13 @@ export default function VesselDetailPage() {
             <Table>
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
-                  <TableHead className="pl-5 w-[28%]">{t.vesselDetail.projectName}</TableHead>
-                  <TableHead className="w-[18%]">{t.vesselDetail.clientOwner}</TableHead>
-                  <TableHead className="w-[12%]">{t.common.status}</TableHead>
-                  <TableHead className="w-[11%]">{t.common.priority}</TableHead>
-                  <TableHead className="w-[15%]">{t.vesselDetail.berthSchedule}</TableHead>
-                  <TableHead className="w-[10%]">{t.vesselDetail.budget}</TableHead>
-                  <TableHead className="w-[6%] pr-4 text-right">
+                  <TableHead className="pl-4 sm:pl-5">{t.vesselDetail.projectName}</TableHead>
+                  <TableHead className="hidden sm:table-cell">{t.vesselDetail.clientOwner}</TableHead>
+                  <TableHead>{t.common.status}</TableHead>
+                  <TableHead className="hidden md:table-cell">{t.common.priority}</TableHead>
+                  <TableHead className="hidden lg:table-cell">{t.vesselDetail.berthSchedule}</TableHead>
+                  <TableHead className="hidden sm:table-cell">{t.vesselDetail.budget}</TableHead>
+                  <TableHead className="pr-4 text-right">
                     <span className="sr-only">{t.common.actions}</span>
                   </TableHead>
                 </TableRow>

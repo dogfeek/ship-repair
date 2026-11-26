@@ -199,7 +199,7 @@ export default function WorkOrderDetailPage() {
         ]}
       />
 
-      <div className="mx-auto max-w-[1400px] px-5 pt-6">
+      <div className="mx-auto max-w-[1400px] px-4 sm:px-5 pt-4 sm:pt-6">
         {/* Top Action Bar */}
         <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
@@ -226,13 +226,13 @@ export default function WorkOrderDetailPage() {
                   </span>
                 )}
               </div>
-              <h1 className="mt-1 font-display text-[28px] font-semibold text-ink leading-tight">
+              <h1 className="mt-1 font-display text-[24px] sm:text-[28px] font-semibold text-ink leading-tight">
                 {workOrder.title}
               </h1>
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2 sm:gap-2.5">
             <Button
               onClick={openNewDispatch}
               className="gap-2 bg-accent text-white shadow-xs hover:bg-accent/90"
@@ -253,7 +253,7 @@ export default function WorkOrderDetailPage() {
         </div>
 
         {/* KPI & Status Overview Cards */}
-        <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="mb-6 grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-5">
           {/* Status & Priority */}
           <div className="rounded-(--radius-lg) border border-line bg-surface p-4 shadow-2xs">
             <p className="text-[11px] font-medium uppercase tracking-wider text-ink-muted">{t.common.status} / {t.common.priority}</p>
@@ -327,7 +327,7 @@ export default function WorkOrderDetailPage() {
           </div>
 
           {/* Budget / Cost */}
-          <div className="rounded-(--radius-lg) border border-line bg-surface p-4 shadow-2xs">
+          <div className="col-span-2 sm:col-span-1 rounded-(--radius-lg) border border-line bg-surface p-4 shadow-2xs">
             <p className="text-[11px] font-medium uppercase tracking-wider text-ink-muted">
               {lang === "th" ? "ต้นทุน & ค่าใช้จ่าย" : "Estimated Cost"}
             </p>
@@ -343,11 +343,11 @@ export default function WorkOrderDetailPage() {
         </div>
 
         {/* Tab Navigation */}
-        <div className="mb-6 flex border-b border-line">
+        <div className="mb-6 flex border-b border-line overflow-x-auto no-scrollbar whitespace-nowrap">
           <button
             onClick={() => setActiveTab("dispatches")}
             className={cn(
-              "flex items-center gap-2 border-b-2 px-5 py-3 text-[14px] font-semibold transition",
+              "flex shrink-0 items-center gap-2 border-b-2 px-4 sm:px-5 py-3 text-[13px] sm:text-[14px] font-semibold transition min-h-[44px]",
               activeTab === "dispatches"
                 ? "border-focus-ring text-accent font-bold"
                 : "border-transparent text-ink-muted hover:text-ink",
@@ -363,7 +363,7 @@ export default function WorkOrderDetailPage() {
           <button
             onClick={() => setActiveTab("scope")}
             className={cn(
-              "flex items-center gap-2 border-b-2 px-5 py-3 text-[14px] font-semibold transition",
+              "flex shrink-0 items-center gap-2 border-b-2 px-4 sm:px-5 py-3 text-[13px] sm:text-[14px] font-semibold transition min-h-[44px]",
               activeTab === "scope"
                 ? "border-focus-ring text-accent font-bold"
                 : "border-transparent text-ink-muted hover:text-ink",
@@ -376,7 +376,7 @@ export default function WorkOrderDetailPage() {
           <button
             onClick={() => setActiveTab("parts")}
             className={cn(
-              "flex items-center gap-2 border-b-2 px-5 py-3 text-[14px] font-semibold transition",
+              "flex shrink-0 items-center gap-2 border-b-2 px-4 sm:px-5 py-3 text-[13px] sm:text-[14px] font-semibold transition min-h-[44px]",
               activeTab === "parts"
                 ? "border-focus-ring text-accent font-bold"
                 : "border-transparent text-ink-muted hover:text-ink",
@@ -392,7 +392,7 @@ export default function WorkOrderDetailPage() {
           <button
             onClick={() => setActiveTab("qc")}
             className={cn(
-              "flex items-center gap-2 border-b-2 px-5 py-3 text-[14px] font-semibold transition",
+              "flex shrink-0 items-center gap-2 border-b-2 px-4 sm:px-5 py-3 text-[13px] sm:text-[14px] font-semibold transition min-h-[44px]",
               activeTab === "qc"
                 ? "border-focus-ring text-accent font-bold"
                 : "border-transparent text-ink-muted hover:text-ink",
@@ -913,8 +913,8 @@ export default function WorkOrderDetailPage() {
                 </Button>
               </div>
             ) : (
-              <div className="overflow-hidden rounded-(--radius-lg) border border-line bg-surface shadow-2xs">
-                <table className="w-full text-left text-[13px]">
+              <div className="overflow-x-auto rounded-(--radius-lg) border border-line bg-surface shadow-2xs">
+                <table className="w-full text-left text-[13px] min-w-[700px]">
                   <thead className="border-b border-line bg-chrome text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
                     <tr>
                       <th className="px-4 py-3">{lang === "th" ? "รายการอะไหล่ / รหัสพัสดุ" : "Part Name / Part No"}</th>

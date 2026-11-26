@@ -30,13 +30,13 @@ export function Breadcrumb({
   };
 
   return (
-    <div className="flex items-center gap-2.5 border-b border-line bg-chrome px-5 py-2 text-[13px]">
+    <div className="flex items-center gap-2 sm:gap-2.5 border-b border-line bg-chrome px-3 sm:px-5 py-2 text-[12px] sm:text-[13px] overflow-x-auto no-scrollbar">
       {!hideBack && (
         <>
           <button
             type="button"
             onClick={handleBack}
-            className="inline-flex items-center gap-1.5 rounded-(--radius-sm) border border-line/80 bg-surface px-2.5 py-1 text-[12px] font-medium text-ink-muted transition hover:border-focus-ring/60 hover:bg-surface/80 hover:text-ink cursor-pointer shrink-0 shadow-2xs"
+            className="inline-flex items-center gap-1 sm:gap-1.5 rounded-(--radius-sm) border border-line/80 bg-surface px-2 sm:px-2.5 py-1 text-[11px] sm:text-[12px] font-medium text-ink-muted transition hover:border-focus-ring/60 hover:bg-surface/80 hover:text-ink cursor-pointer shrink-0 shadow-2xs min-h-[30px]"
             title={lang === "th" ? "ย้อนกลับไปหน้าที่แล้ว" : "Back to previous page"}
             aria-label={lang === "th" ? "ย้อนกลับไปหน้าที่แล้ว" : "Back to previous page"}
           >
@@ -47,10 +47,10 @@ export function Breadcrumb({
         </>
       )}
 
-      <div className="flex items-center gap-1.5 truncate">
+      <div className="flex items-center gap-1.5 whitespace-nowrap">
         {items.map((item, i) => (
           <span key={i} className="flex items-center gap-1.5 shrink-0">
-            {i > 0 && <ChevronRight className="h-3 w-3 text-ink-faint" />}
+            {i > 0 && <ChevronRight className="h-3 w-3 text-ink-faint shrink-0" />}
             {item.to ? (
               <Link to={item.to} className="font-medium text-ink-muted hover:text-ink">
                 {item.label}

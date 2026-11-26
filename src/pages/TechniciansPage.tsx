@@ -80,7 +80,7 @@ export default function TechniciansPage() {
   }).length;
 
   return (
-    <div className="mx-auto max-w-[1400px] px-5 py-6">
+    <div className="mx-auto max-w-[1400px] px-4 sm:px-5 py-4 sm:py-6">
       <PageHeader
         title={lang === "th" ? "ทีมช่างเทคนิคและบุคลากรงานซ่อม" : "Technicians & Repair Crew"}
         description={
@@ -97,7 +97,7 @@ export default function TechniciansPage() {
       />
 
       {/* KPI Cards (Interactive Quick Filters & Schedule Drill-down) */}
-      <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mb-6 grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
         {/* Card 1: Total Technicians (Click to reset/view all) */}
         <button
           type="button"

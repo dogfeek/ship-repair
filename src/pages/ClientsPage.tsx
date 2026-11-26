@@ -65,7 +65,7 @@ function ClientRow({
 
   return (
     <TableRow className="group">
-      <TableCell className="pl-5">
+      <TableCell className="pl-4 sm:pl-5">
         <div className="flex items-center gap-3 py-1">
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-(--radius-md) border border-accent/20 bg-accent-tint text-accent">
             <Building2 className="h-4 w-4" />
@@ -74,13 +74,18 @@ function ClientRow({
             <span className="block truncate text-[14px] font-semibold text-ink">
               {client.name}
             </span>
+            {client.companyName && (
+              <span className="block sm:hidden truncate text-[11px] text-accent font-medium">
+                {client.companyName}
+              </span>
+            )}
             <span className="block truncate text-[11px] text-ink-muted font-mono">
               {client.email ?? client.phone ?? "—"}
             </span>
           </div>
         </div>
       </TableCell>
-      <TableCell className="text-ink-muted text-[13px]">{client.companyName ?? "—"}</TableCell>
+      <TableCell className="hidden sm:table-cell text-ink-muted text-[13px]">{client.companyName ?? "—"}</TableCell>
 
       <TableCell className="font-mono text-[13px] text-ink">
         {client.dealValue ? (
@@ -90,7 +95,7 @@ function ClientRow({
         )}
       </TableCell>
 
-      <TableCell>
+      <TableCell className="hidden md:table-cell">
         {assignedMember ? (
           <div className="flex items-center gap-1.5 text-[12px] text-ink">
             <User className="h-3.5 w-3.5 text-accent shrink-0" />
@@ -116,7 +121,7 @@ function ClientRow({
           disabled={update.isPending}
         />
       </TableCell>
-      <TableCell>
+      <TableCell className="hidden lg:table-cell">
         <InlineEnumCell
           kind="pipeline"
           value={client.pipelineStage}
@@ -129,20 +134,20 @@ function ClientRow({
         <div className="flex items-center justify-end gap-1">
           <button
             onClick={onEdit}
-            className="rounded-(--radius-sm) p-1.5 text-ink-faint transition hover:bg-surface hover:text-ink active:scale-90"
+            className="flex h-8 w-8 items-center justify-center rounded-(--radius-sm) p-1 text-ink-faint transition hover:bg-surface hover:text-ink active:scale-90 cursor-pointer"
             aria-label={t.common.edit}
             title={t.common.edit}
           >
-            <Pencil className="h-4 w-4" />
+            <Pencil className="h-3.5 w-3.5" />
           </button>
           <ConfirmPopover
             trigger={
               <button
-                className="rounded-(--radius-sm) p-1.5 text-ink-faint transition hover:bg-danger-tint hover:text-danger active:scale-90"
+                className="flex h-8 w-8 items-center justify-center rounded-(--radius-sm) p-1 text-ink-faint transition hover:bg-danger-tint hover:text-danger active:scale-90 cursor-pointer"
                 aria-label={t.common.delete}
                 title={t.common.delete}
               >
-                <Trash2 className="h-4 w-4" />
+                <Trash2 className="h-3.5 w-3.5" />
               </button>
             }
             title={`${t.common.delete} ${client.name}?`}
@@ -217,7 +222,7 @@ export default function ClientsPage() {
   }
 
   return (
-    <div className="mx-auto max-w-[980px] px-5 py-8">
+    <div className="mx-auto max-w-[980px] px-4 sm:px-5 py-4 sm:py-8">
       <PageHeader
         title={t.clients.title}
         description={t.clients.subtitle}
@@ -293,13 +298,13 @@ export default function ClientsPage() {
           <Table>
             <TableHeader>
               <TableRow className="hover:bg-transparent">
-                <TableHead className="pl-5 w-[24%]">{t.clients.clientName}</TableHead>
-                <TableHead className="w-[16%]">{t.clients.company}</TableHead>
-                <TableHead className="w-[14%]">{t.clients.dealValue}</TableHead>
-                <TableHead className="w-[16%]">{t.clients.assigned}</TableHead>
-                <TableHead className="w-[12%]">{t.common.status}</TableHead>
-                <TableHead className="w-[11%]">{t.clients.pipeline}</TableHead>
-                <TableHead className="w-[7%] pr-4 text-right">
+                <TableHead className="pl-4 sm:pl-5">{t.clients.clientName}</TableHead>
+                <TableHead className="hidden sm:table-cell">{t.clients.company}</TableHead>
+                <TableHead>{t.clients.dealValue}</TableHead>
+                <TableHead className="hidden md:table-cell">{t.clients.assigned}</TableHead>
+                <TableHead>{t.common.status}</TableHead>
+                <TableHead className="hidden lg:table-cell">{t.clients.pipeline}</TableHead>
+                <TableHead className="pr-4 text-right">
                   <span className="sr-only">{t.common.actions}</span>
                 </TableHead>
               </TableRow>

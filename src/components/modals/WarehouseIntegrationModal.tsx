@@ -95,7 +95,7 @@ export function WarehouseIntegrationModal({
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200" />
-        <DialogPrimitive.Content className="fixed left-1/2 top-1/2 z-50 w-full max-w-3xl -translate-x-1/2 -translate-y-1/2 max-h-[90vh] overflow-y-auto rounded-(--radius-lg) border border-line bg-surface p-6 shadow-2xl animate-in fade-in zoom-in-95 duration-200 outline-none">
+        <DialogPrimitive.Content className="fixed left-1/2 top-1/2 z-50 w-[calc(100vw-1.5rem)] sm:w-full sm:max-w-3xl -translate-x-1/2 -translate-y-1/2 max-h-[90vh] overflow-y-auto rounded-(--radius-lg) border border-line bg-surface p-4 sm:p-6 shadow-2xl animate-in fade-in zoom-in-95 duration-200 outline-none">
           <div className="flex items-center justify-between border-b border-line pb-3.5">
             <div className="flex items-center gap-2.5">
               <div className="flex h-8 w-8 items-center justify-center rounded-md bg-accent-tint text-accent">

@@ -81,7 +81,7 @@ export default function VesselsPage() {
   };
 
   return (
-    <div className="mx-auto max-w-[980px] px-5 py-8">
+    <div className="mx-auto max-w-[980px] px-4 sm:px-5 py-4 sm:py-8">
       <PageHeader
         title={t.vessels.title}
         description={t.vessels.subtitle}
@@ -172,9 +172,9 @@ export default function VesselsPage() {
           <Table>
             <TableHeader>
               <TableRow className="hover:bg-transparent">
-                <TableHead className="pl-5 w-[55%]">{t.vessels.vesselName}</TableHead>
-                <TableHead className="w-[25%]">{t.common.schedule}</TableHead>
-                <TableHead className="w-[20%] pr-4 text-right">
+                <TableHead className="pl-4 sm:pl-5 w-[65%] sm:w-[55%]">{t.vessels.vesselName}</TableHead>
+                <TableHead className="hidden sm:table-cell w-[25%]">{t.common.schedule}</TableHead>
+                <TableHead className="w-[35%] sm:w-[20%] pr-4 text-right">
                   <span className="sr-only">{t.common.actions}</span>
                 </TableHead>
               </TableRow>
@@ -182,7 +182,7 @@ export default function VesselsPage() {
             <TableBody>
               {paginated.map((v) => (
                 <TableRow key={v.id} className="group">
-                  <TableCell className="pl-5">
+                  <TableCell className="pl-4 sm:pl-5">
                     <Link
                       to={`/vessels/${v.id}`}
                       className="flex items-center gap-3 group/link"
@@ -194,10 +194,20 @@ export default function VesselsPage() {
                         <span className="block truncate text-[14px] font-semibold text-ink group-hover/link:text-accent group-hover/link:underline">
                           {v.name}
                         </span>
+                        <div className="flex sm:hidden items-center gap-1 font-mono text-[11px] text-ink-muted mt-0.5">
+                          <Calendar className="h-3 w-3 text-ink-faint" />
+                          <span>
+                            {new Date(v.createdAt).toLocaleDateString(undefined, {
+                              year: "numeric",
+                              month: "short",
+                              day: "numeric",
+                            })}
+                          </span>
+                        </div>
                       </div>
                     </Link>
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="hidden sm:table-cell">
                     <div className="flex items-center gap-1.5 font-mono text-[12px] text-ink-muted">
                       <Calendar className="h-3.5 w-3.5 text-ink-faint" />
                       {new Date(v.createdAt).toLocaleDateString(undefined, {
@@ -208,18 +218,18 @@ export default function VesselsPage() {
                     </div>
                   </TableCell>
                   <TableCell className="pr-4 text-right">
-                    <div className="flex items-center justify-end gap-1">
+                    <div className="flex items-center justify-end gap-1.5">
                       <Link
                         to={`/vessels/${v.id}`}
-                        className="flex h-7 w-7 items-center justify-center rounded-(--radius-sm) border border-accent/25 bg-accent-tint text-accent transition hover:bg-accent hover:text-accent-ink active:scale-90"
+                        className="flex h-8 w-8 items-center justify-center rounded-(--radius-sm) border border-accent/25 bg-accent-tint text-accent transition hover:bg-accent hover:text-accent-ink active:scale-90"
                         aria-label="View Projects"
                         title="View Projects"
                       >
-                        <FolderKanban className="h-3.5 w-3.5" />
+                        <FolderKanban className="h-4 w-4" />
                       </Link>
                       <button
                         onClick={() => openEdit(v)}
-                        className="flex h-7 w-7 items-center justify-center rounded-(--radius-sm) border border-line bg-surface text-ink-muted transition hover:bg-chrome hover:text-ink active:scale-90"
+                        className="flex h-8 w-8 items-center justify-center rounded-(--radius-sm) border border-line bg-surface text-ink-muted transition hover:bg-chrome hover:text-ink active:scale-90 cursor-pointer"
                         aria-label="Edit vessel"
                         title="Edit vessel"
                       >
@@ -228,7 +238,7 @@ export default function VesselsPage() {
                       <ConfirmPopover
                         trigger={
                           <button
-                            className="flex h-7 w-7 items-center justify-center rounded-(--radius-sm) border border-line bg-surface text-ink-muted transition hover:border-danger/30 hover:bg-danger-tint hover:text-danger active:scale-90"
+                            className="flex h-8 w-8 items-center justify-center rounded-(--radius-sm) border border-line bg-surface text-ink-muted transition hover:border-danger/30 hover:bg-danger-tint hover:text-danger active:scale-90 cursor-pointer"
                             aria-label="Delete vessel"
                             title="Delete vessel"
                           >

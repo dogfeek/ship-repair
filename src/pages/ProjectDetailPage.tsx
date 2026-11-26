@@ -104,7 +104,7 @@ function WorkOrderRow({
 
   return (
     <TableRow className="group">
-      <TableCell className="pl-5">
+      <TableCell className="pl-4 sm:pl-5">
         <div className="flex items-start gap-3 py-1">
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-(--radius-md) border border-accent/20 bg-accent-tint text-accent mt-0.5">
             <ClipboardList className="h-4 w-4" />
@@ -123,6 +123,20 @@ function WorkOrderRow({
                   {t.projectDetail.orders.billable}
                 </span>
               )}
+            </div>
+
+            {/* Mobile-only Progress indicator */}
+            <div className="flex sm:hidden items-center gap-2 mt-1">
+              <div className="h-1.5 w-20 overflow-hidden rounded-full bg-chrome">
+                <div
+                  className={cn(
+                    "h-full transition-all duration-300",
+                    progressVal === 100 ? "bg-emerald-500" : "bg-accent",
+                  )}
+                  style={{ width: `${Math.min(100, Math.max(0, progressVal))}%` }}
+                />
+              </div>
+              <span className="text-[11px] font-mono font-medium text-ink-muted">{progressVal}%</span>
             </div>
 
             <div className="flex items-center gap-2 mt-1 text-[11px] text-ink-muted flex-wrap">
@@ -147,7 +161,7 @@ function WorkOrderRow({
         </div>
       </TableCell>
 
-      <TableCell>
+      <TableCell className="hidden sm:table-cell">
         <div className="w-28 space-y-1">
           <div className="flex items-center justify-between text-[11px] font-mono">
             <span className="text-ink-muted">{t.projectDetail.orders.progress}</span>
@@ -175,7 +189,7 @@ function WorkOrderRow({
         />
       </TableCell>
 
-      <TableCell>
+      <TableCell className="hidden md:table-cell">
         <InlineEnumCell
           kind="priority"
           value={workOrder.priority}
@@ -185,7 +199,7 @@ function WorkOrderRow({
         />
       </TableCell>
 
-      <TableCell className="font-mono text-[12px] text-ink-muted">
+      <TableCell className="hidden lg:table-cell font-mono text-[12px] text-ink-muted">
         <div className="flex items-center gap-1.5">
           <Calendar className="h-3.5 w-3.5 text-ink-faint" />
           <span>
@@ -202,7 +216,7 @@ function WorkOrderRow({
         )}
       </TableCell>
 
-      <TableCell>
+      <TableCell className="hidden sm:table-cell">
         <TechnicianCell projectId={projectId} workOrder={workOrder} />
       </TableCell>
 
@@ -210,7 +224,7 @@ function WorkOrderRow({
         <div className="flex items-center justify-end gap-1">
           <Link
             to={workOrderDetailPath}
-            className="rounded-(--radius-sm) p-1.5 text-ink-faint transition hover:bg-surface hover:text-accent active:scale-90"
+            className="flex h-8 w-8 items-center justify-center rounded-(--radius-sm) p-1 text-ink-faint transition hover:bg-surface hover:text-accent active:scale-90"
             aria-label={lang === "th" ? "ดูรายละเอียดและจัดเวลาช่าง" : "View Details & Dispatch"}
             title={lang === "th" ? "ดูรายละเอียดและจัดเวลาช่าง" : "View Details & Dispatch"}
           >
@@ -218,20 +232,20 @@ function WorkOrderRow({
           </Link>
           <button
             onClick={onEdit}
-            className="rounded-(--radius-sm) p-1.5 text-ink-faint transition hover:bg-surface hover:text-ink active:scale-90"
+            className="flex h-8 w-8 items-center justify-center rounded-(--radius-sm) p-1 text-ink-faint transition hover:bg-surface hover:text-ink active:scale-90 cursor-pointer"
             aria-label={t.common.edit}
             title={t.common.edit}
           >
-            <Pencil className="h-4 w-4" />
+            <Pencil className="h-3.5 w-3.5" />
           </button>
           <ConfirmPopover
             trigger={
               <button
-                className="rounded-(--radius-sm) p-1.5 text-ink-faint transition hover:bg-danger-tint hover:text-danger active:scale-90"
+                className="flex h-8 w-8 items-center justify-center rounded-(--radius-sm) p-1 text-ink-faint transition hover:bg-danger-tint hover:text-danger active:scale-90 cursor-pointer"
                 aria-label={t.common.delete}
                 title={t.common.delete}
               >
-                <Trash2 className="h-4 w-4" />
+                <Trash2 className="h-3.5 w-3.5" />
               </button>
             }
             title={`${t.common.delete} ${workOrder.number}?`}
@@ -374,14 +388,14 @@ export default function ProjectDetailPage() {
         ]}
       />
 
-      <div className="mx-auto max-w-[1080px] px-5 py-6">
+      <div className="mx-auto max-w-[1080px] px-4 sm:px-5 py-4 sm:py-6">
         <PageHeader
           title={project.name}
           backTo={`/vessels/${vesselId}`}
           backTitle={lang === "th" ? "กลับไปหน้ารายละเอียดเรือ" : "Back to vessel"}
           leading={<span className="h-3.5 w-3.5 shrink-0 rounded-full" style={{ backgroundColor: project.color }} />}
           actions={
-            <>
+            <div className="flex items-center gap-1.5">
               <Button
                 size="sm"
                 variant="secondary"
@@ -415,7 +429,7 @@ export default function ProjectDetailPage() {
                 loading={deleteProject.isPending}
                 onConfirm={handleDeleteProject}
               />
-            </>
+            </div>
           }
         />
 
@@ -596,13 +610,13 @@ export default function ProjectDetailPage() {
                 <Table>
                   <TableHeader>
                     <TableRow className="hover:bg-transparent">
-                      <TableHead className="pl-5 w-[28%]">{t.projectDetail.orders.orderTitle}</TableHead>
-                      <TableHead className="w-[14%]">{t.projectDetail.orders.progress}</TableHead>
-                      <TableHead className="w-[12%]">{t.common.status}</TableHead>
-                      <TableHead className="w-[11%]">{t.common.priority}</TableHead>
-                      <TableHead className="w-[16%]">{t.common.schedule}</TableHead>
-                      <TableHead className="w-[12%]">{t.projectDetail.orders.technicians}</TableHead>
-                      <TableHead className="w-[7%] pr-4 text-right">
+                      <TableHead className="pl-4 sm:pl-5">{t.projectDetail.orders.orderTitle}</TableHead>
+                      <TableHead className="hidden sm:table-cell">{t.projectDetail.orders.progress}</TableHead>
+                      <TableHead>{t.common.status}</TableHead>
+                      <TableHead className="hidden md:table-cell">{t.common.priority}</TableHead>
+                      <TableHead className="hidden lg:table-cell">{t.common.schedule}</TableHead>
+                      <TableHead className="hidden sm:table-cell">{t.projectDetail.orders.technicians}</TableHead>
+                      <TableHead className="pr-4 text-right">
                         <span className="sr-only">{t.common.actions}</span>
                       </TableHead>
                     </TableRow>

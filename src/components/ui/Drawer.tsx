@@ -64,7 +64,7 @@ export function Drawer({
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-ink/25 data-[state=open]:animate-in data-[state=open]:fade-in data-[state=closed]:animate-out data-[state=closed]:fade-out" />
         <DialogPrimitive.Content
-          className="fixed inset-y-0 right-0 z-50 flex h-full flex-col border-l border-line bg-surface shadow-[-8px_0_24px_rgba(18,22,29,0.10)] focus:outline-none data-[state=open]:animate-in data-[state=open]:slide-in-from-right data-[state=closed]:animate-out data-[state=closed]:slide-out-to-right"
+          className="fixed inset-y-0 right-0 z-50 flex h-full w-full max-w-full flex-col border-l border-line bg-surface shadow-[-8px_0_24px_rgba(18,22,29,0.10)] focus:outline-none data-[state=open]:animate-in data-[state=open]:slide-in-from-right data-[state=closed]:animate-out data-[state=closed]:slide-out-to-right"
           style={{ width: `min(${width}, 100vw)` }}
           onEscapeKeyDown={(event) => {
             // With the discard prompt open, Escape should dismiss the prompt
@@ -76,25 +76,25 @@ export function Drawer({
           }}
         >
           <div
-            className="flex shrink-0 items-start justify-between border-b border-line px-5 py-4"
+            className="flex shrink-0 items-start justify-between border-b border-line px-4 sm:px-5 py-3.5 sm:py-4"
             inert={confirmDiscard || undefined}
           >
             <div>
               <DialogPrimitive.Title className="font-label text-[15px] font-medium tracking-[0.01em] text-ink">{title}</DialogPrimitive.Title>
               {subtitle && <DialogPrimitive.Description className="mt-0.5 text-[13px] text-ink-muted">{subtitle}</DialogPrimitive.Description>}
             </div>
-            <DialogPrimitive.Close className="rounded-(--radius-sm) p-1 text-ink-faint transition-colors hover:bg-chrome hover:text-ink active:scale-90">
+            <DialogPrimitive.Close className="flex h-9 w-9 shrink-0 items-center justify-center rounded-(--radius-sm) p-1 text-ink-faint transition-colors hover:bg-chrome hover:text-ink active:scale-90 cursor-pointer">
               <X className="h-4 w-4" />
             </DialogPrimitive.Close>
           </div>
 
-          <div className="flex-1 overflow-y-auto px-5 py-5" inert={confirmDiscard || undefined}>
+          <div className="flex-1 overflow-y-auto px-4 sm:px-5 py-4 sm:py-5" inert={confirmDiscard || undefined}>
             {children}
           </div>
 
           {footer && (
             <div
-              className="flex shrink-0 items-center justify-end gap-2 border-t border-line px-5 py-3"
+              className="flex shrink-0 items-center justify-end gap-2 border-t border-line px-4 sm:px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
               inert={confirmDiscard || undefined}
             >
               {typeof footer === "function" ? footer({ requestClose }) : footer}

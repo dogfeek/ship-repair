@@ -73,7 +73,7 @@ export default function WorkTypesPage() {
   };
 
   return (
-    <div className="mx-auto max-w-[800px] px-5 py-8">
+    <div className="mx-auto max-w-[800px] px-4 sm:px-5 py-4 sm:py-8">
       <PageHeader
         title={lang === "th" ? "หมวดหมู่งานซ่อมบำรุง" : "Work Types"}
         description={lang === "th" ? "หมวดหมู่งานซ่อมบำรุงและประเภทงานบริการมาตรฐาน" : "Standardized trade classifications and service categories"}
@@ -191,20 +191,20 @@ export default function WorkTypesPage() {
                     <div className="flex items-center justify-end gap-1">
                       <button
                         onClick={() => openEdit(wt)}
-                        className="rounded-(--radius-sm) p-1.5 text-ink-faint transition hover:bg-surface hover:text-ink active:scale-90"
+                        className="flex h-8 w-8 items-center justify-center rounded-(--radius-sm) p-1 text-ink-faint transition hover:bg-surface hover:text-ink active:scale-90 cursor-pointer"
                         aria-label="Edit"
                         title="Edit"
                       >
-                        <Pencil className="h-4 w-4" />
+                        <Pencil className="h-3.5 w-3.5" />
                       </button>
                       <ConfirmPopover
                         trigger={
                           <button
-                            className="rounded-(--radius-sm) p-1.5 text-ink-faint transition hover:bg-danger-tint hover:text-danger active:scale-90"
+                            className="flex h-8 w-8 items-center justify-center rounded-(--radius-sm) p-1 text-ink-faint transition hover:bg-danger-tint hover:text-danger active:scale-90 cursor-pointer"
                             aria-label="Delete"
                             title="Delete"
                           >
-                            <Trash2 className="h-4 w-4" />
+                            <Trash2 className="h-3.5 w-3.5" />
                           </button>
                         }
                         title={`Delete ${wt.name}?`}
