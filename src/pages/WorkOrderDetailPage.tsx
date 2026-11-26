@@ -241,8 +241,6 @@ export default function WorkOrderDetailPage() {
   const workNat = workOrder.workNature as WorkNature | undefined;
   const workNatureLabel = workNat && WORK_NATURE_LABELS[workNat] ? WORK_NATURE_LABELS[workNat][lang] : null;
 
-  const progressVal = workOrder.progress ?? (workOrder.status === "completed" ? 100 : workOrder.status === "in_progress" ? 50 : 0);
-
   // Total hours dispatched
   const totalDispatchedHours = dispatches.reduce((acc, d) => acc + (d.status !== "cancelled" ? d.hours : 0), 0);
 
@@ -337,27 +335,17 @@ export default function WorkOrderDetailPage() {
             </div>
           </div>
 
-          {/* Progress */}
+          {/* Assigned Technicians / Lead Tech */}
           <div className="rounded-(--radius-lg) border border-line bg-surface p-4 shadow-2xs">
-            <div className="flex items-center justify-between">
-              <p className="text-[11px] font-medium uppercase tracking-wider text-ink-muted">{t.projectDetail.orders.progress}</p>
-              <span className="font-mono text-[14px] font-bold text-accent">{progressVal}%</span>
+            <p className="text-[11px] font-medium uppercase tracking-wider text-ink-muted">
+              {lang === "th" ? "ช่างผู้รับผิดชอบหลัก" : "Lead Technician"}
+            </p>
+            <div className="mt-2 flex items-center gap-1.5 font-semibold text-ink text-[13px] truncate">
+              <UserCheck className="h-4 w-4 text-accent shrink-0" />
+              <span className="truncate">{techNameDisplay}</span>
             </div>
-            <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-chrome">
-              <div
-                className={cn(
-                  "h-full transition-all duration-300",
-                  progressVal === 100 ? "bg-emerald-500" : "bg-accent",
-                )}
-                style={{ width: `${Math.min(100, Math.max(0, progressVal))}%` }}
-              />
-            </div>
-            <p className="mt-2 text-[11px] text-ink-faint">
-              {progressVal === 100
-                ? (lang === "th" ? "งานเสร็จสมบูรณ์" : "Fully Completed")
-                : progressVal > 0
-                ? (lang === "th" ? "กำลังดำเนินการซ่อม" : "Under Active Repair")
-                : (lang === "th" ? "รอดำเนินการ" : "Pending Start")}
+            <p className="mt-1 text-[11px] text-ink-faint">
+              {assignedTech ? `#${employeeCodeDisplay}` : (lang === "th" ? "มอบหมายผ่านหน้าจัดเวลาช่าง" : "Assign via Dispatch")}
             </p>
           </div>
 

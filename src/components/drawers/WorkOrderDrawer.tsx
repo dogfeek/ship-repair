@@ -43,10 +43,6 @@ const baseSchema = z.object({
   status: z.enum(WORK_ORDER_STATUSES),
   scheduleStart: z.string().min(1, "Schedule start date is required"),
   scheduleEnd: z.string().min(1, "Schedule end date is required"),
-  progress: z.preprocess(
-    (v) => (v === "" || v === undefined ? 0 : Number(v)),
-    z.number().min(0, "Min 0%").max(100, "Max 100%").optional(),
-  ),
   estimatedHours: z.preprocess(
     (v) => (v === "" || v === undefined ? undefined : Number(v)),
     z.number().min(0, "Hours cannot be negative").optional(),
@@ -84,7 +80,6 @@ const DEFAULTS: FormValues = {
   status: "open",
   scheduleStart: "",
   scheduleEnd: "",
-  progress: 0,
   estimatedHours: undefined,
   estimatedCost: undefined,
   billable: false,
@@ -131,7 +126,6 @@ export function WorkOrderDrawer({
             status: workOrder.status,
             scheduleStart: workOrder.scheduleStart,
             scheduleEnd: workOrder.scheduleEnd,
-            progress: workOrder.progress ?? 0,
             estimatedHours: workOrder.estimatedHours ? Number(workOrder.estimatedHours) : undefined,
             estimatedCost: workOrder.estimatedCost ? Number(workOrder.estimatedCost) : undefined,
             billable: workOrder.billable,
@@ -197,24 +191,24 @@ export function WorkOrderDrawer({
           <Input autoFocus {...register("title")} />
         </Field>
 
-        <div className="grid grid-cols-2 gap-3">
-          <Field label={t.drawers.workType}>
-            <Controller
-              control={control}
-              name="workTypeId"
-              render={({ field }) => (
-                <Select value={field.value} onValueChange={field.onChange} placeholder={t.common.none}>
-                  <SelectOption value={NO_TYPE}>{t.common.none}</SelectOption>
-                  {(workTypes ?? []).map((wt) => (
-                    <SelectOption key={wt.id} value={wt.id}>
-                      {wt.name}
-                    </SelectOption>
-                  ))}
-                </Select>
-              )}
-            />
-          </Field>
+        <Field label={t.drawers.workType}>
+          <Controller
+            control={control}
+            name="workTypeId"
+            render={({ field }) => (
+              <Select value={field.value} onValueChange={field.onChange} placeholder={t.common.none}>
+                <SelectOption value={NO_TYPE}>{t.common.none}</SelectOption>
+                {(workTypes ?? []).map((wt) => (
+                  <SelectOption key={wt.id} value={wt.id}>
+                    {wt.name}
+                  </SelectOption>
+                ))}
+              </Select>
+            )}
+          />
+        </Field>
 
+        <div className="grid grid-cols-2 gap-3">
           <Field label={t.drawers.jobSystem}>
             <Controller
               control={control}
@@ -231,9 +225,7 @@ export function WorkOrderDrawer({
               )}
             />
           </Field>
-        </div>
 
-        <div className="grid grid-cols-2 gap-3">
           <Field label={t.drawers.workNature}>
             <Controller
               control={control}
@@ -248,16 +240,6 @@ export function WorkOrderDrawer({
                   ))}
                 </Select>
               )}
-            />
-          </Field>
-
-          <Field label={t.drawers.progressPercent}>
-            <Input
-              type="number"
-              min="0"
-              max="100"
-              placeholder="0 - 100"
-              {...register("progress")}
             />
           </Field>
         </div>

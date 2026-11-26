@@ -39,9 +39,4 @@ ALTER TABLE hr.work_assignments
   DROP COLUMN IF EXISTS check_out_time,
   DROP COLUMN IF EXISTS updated_at;
 
--- 5. Revert columns added to operations.work_orders
-ALTER TABLE operations.work_orders
-  DROP CONSTRAINT IF EXISTS chk_work_orders_progress_range,
-  DROP COLUMN IF EXISTS progress;
-
 COMMIT;

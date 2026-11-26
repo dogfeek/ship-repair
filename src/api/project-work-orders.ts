@@ -80,7 +80,7 @@ export type ProjectWorkOrder = {
   createdAt: string;
   updatedAt: string;
   createdBy: string;
-  progress: number | null;
+  progress?: number | null;
   technicians: { id: string; name: string }[];
 };
 

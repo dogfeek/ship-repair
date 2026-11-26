@@ -22,28 +22,10 @@
 BEGIN;
 
 -- ----------------------------------------------------------------------------
--- 1. OPERATIONS SCHEMA: WORK ORDERS ENHANCEMENTS
+-- 1. OPERATIONS SCHEMA: WORK ORDERS VERIFICATION
 -- ----------------------------------------------------------------------------
 
--- 1.1 เพิ่มคอลัมน์ progress (0 - 100%) ในตาราง operations.work_orders
-ALTER TABLE operations.work_orders
-  ADD COLUMN IF NOT EXISTS progress INTEGER DEFAULT 0;
-
--- เพิ่ม Check constraint ให้ progress อยู่ระหว่าง 0 - 100
-DO $$
-BEGIN
-  IF NOT EXISTS (
-    SELECT 1 FROM pg_constraint 
-    WHERE conname = 'chk_work_orders_progress_range' 
-      AND conrelid = 'operations.work_orders'::regclass
-  ) THEN
-    ALTER TABLE operations.work_orders 
-      ADD CONSTRAINT chk_work_orders_progress_range 
-      CHECK (progress >= 0 AND progress <= 100);
-  END IF;
-END $$;
-
--- 1.2 ตรวจสอบให้แน่ใจว่าคอลัมน์ assigned_to เชื่อมโยงกับ core.users
+-- ตรวจสอบให้แน่ใจว่าคอลัมน์ assigned_to เชื่อมโยงกับ core.users (กรณีฐานข้อมูลเก่ายังไม่มี)
 DO $$
 BEGIN
   IF NOT EXISTS (
@@ -214,7 +196,7 @@ SELECT
 FROM hr.work_assignments wa
 JOIN operations.work_orders wo ON wa.work_order_id = wo.id
 LEFT JOIN projects.projects p ON wo.project_id = p.id
-LEFT JOIN fleet.vessels v ON p.vessel_id = v.id
+LEFT JOIN projects.vessels v ON p.vessel_id = v.id
 LEFT JOIN core.users u ON wa.user_id = u.id;
 
 ALTER VIEW operations.v_technician_dispatches OWNER TO postgres;

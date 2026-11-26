@@ -100,7 +100,6 @@ function WorkOrderRow({
 
   const jobSys = workOrder.jobSystem as JobSystem | undefined;
   const jobSystemLabel = jobSys && JOB_SYSTEM_LABELS[jobSys] ? JOB_SYSTEM_LABELS[jobSys][lang] : null;
-  const progressVal = workOrder.progress ?? (workOrder.status === "completed" ? 100 : workOrder.status === "in_progress" ? 50 : 0);
 
   return (
     <TableRow className="group">
@@ -125,20 +124,6 @@ function WorkOrderRow({
               )}
             </div>
 
-            {/* Mobile-only Progress indicator */}
-            <div className="flex sm:hidden items-center gap-2 mt-1">
-              <div className="h-1.5 w-20 overflow-hidden rounded-full bg-chrome">
-                <div
-                  className={cn(
-                    "h-full transition-all duration-300",
-                    progressVal === 100 ? "bg-emerald-500" : "bg-accent",
-                  )}
-                  style={{ width: `${Math.min(100, Math.max(0, progressVal))}%` }}
-                />
-              </div>
-              <span className="text-[11px] font-mono font-medium text-ink-muted">{progressVal}%</span>
-            </div>
-
             <div className="flex items-center gap-2 mt-1 text-[11px] text-ink-muted flex-wrap">
               <span className="font-mono text-ink-faint">#{workOrder.number}</span>
               {jobSystemLabel && (
@@ -157,24 +142,6 @@ function WorkOrderRow({
                 <ExternalLink className="h-3 w-3" />
               </Link>
             </div>
-          </div>
-        </div>
-      </TableCell>
-
-      <TableCell className="hidden sm:table-cell">
-        <div className="w-28 space-y-1">
-          <div className="flex items-center justify-between text-[11px] font-mono">
-            <span className="text-ink-muted">{t.projectDetail.orders.progress}</span>
-            <span className="font-semibold text-ink">{progressVal}%</span>
-          </div>
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-chrome">
-            <div
-              className={cn(
-                "h-full transition-all duration-300",
-                progressVal === 100 ? "bg-emerald-500" : "bg-accent",
-              )}
-              style={{ width: `${Math.min(100, Math.max(0, progressVal))}%` }}
-            />
           </div>
         </div>
       </TableCell>
@@ -291,14 +258,7 @@ export default function ProjectDetailPage() {
     const list = workOrders ?? [];
     const totalCount = list.length;
     const completedCount = list.filter((w) => w.status === "completed").length;
-    const totalProgress = totalCount > 0
-      ? Math.round(
-          list.reduce((acc, w) => {
-            const p = w.progress ?? (w.status === "completed" ? 100 : w.status === "in_progress" ? 50 : 0);
-            return acc + p;
-          }, 0) / totalCount,
-        )
-      : 0;
+    const totalProgress = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
 
     const totalEstHours = list.reduce((sum, w) => sum + (Number(w.estimatedHours) || 0), 0);
     const totalActHours = list.reduce((sum, w) => sum + (Number(w.actualHours) || 0), 0);
@@ -611,7 +571,6 @@ export default function ProjectDetailPage() {
                   <TableHeader>
                     <TableRow className="hover:bg-transparent">
                       <TableHead className="pl-4 sm:pl-5">{t.projectDetail.orders.orderTitle}</TableHead>
-                      <TableHead className="hidden sm:table-cell">{t.projectDetail.orders.progress}</TableHead>
                       <TableHead>{t.common.status}</TableHead>
                       <TableHead className="hidden md:table-cell">{t.common.priority}</TableHead>
                       <TableHead className="hidden lg:table-cell">{t.common.schedule}</TableHead>
