@@ -29,6 +29,11 @@ import {
   Smartphone,
   Share2,
   Copy,
+  MapPin,
+  UserCheck,
+  Fingerprint,
+  Award,
+  Sparkles,
 } from "lucide-react";
 import { Breadcrumb } from "@/components/Breadcrumb.tsx";
 import { Button } from "@/components/ui/Button.tsx";
@@ -53,6 +58,7 @@ import {
   useDeleteDispatch,
   DISPATCH_STATUS_LABELS,
   DISPATCH_ROLE_LABELS,
+  DISPATCH_LOCATIONS,
   generateJobCode,
   type TechnicianDispatch,
   type DispatchStatus,
@@ -1048,215 +1054,381 @@ export default function WorkOrderDetailPage() {
 
         {/* TAB 4: QC INSPECTIONS & REPORTS */}
         {activeTab === "qc" && (
-          <div className="space-y-4">
-            <div>
-              <h3 className="font-display text-[18px] font-semibold text-ink">
-                {lang === "th" ? "การตรวจสอบคุณภาพและการรับรองงาน" : "QC Inspections & Sign-off Hierarchy"}
-              </h3>
-              <p className="mt-1 text-[13px] text-ink-muted">
-                {lang === "th"
-                  ? "ลำดับการอนุมัติ 3 ระดับ: 1) หัวหน้าชุดช่างลงชื่อปิดงาน 2) วิศวกร QC ตรวจรับรองผล 3) ผู้จัดการอู่เรือและเจ้าของเรือลงนามอนุมัติส่งมอบขั้นสุดท้าย"
-                  : "3-tier approval hierarchy: 1) Lead Technician sign-off 2) QC Inspector verification 3) Yard Superintendent & Customer final approval"}
-              </p>
+          <div className="space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-line pb-3">
+              <div>
+                <h3 className="font-display text-[20px] font-bold text-ink flex items-center gap-2">
+                  <Award className="h-5 w-5 text-accent" />
+                  <span>{lang === "th" ? "การตรวจสอบคุณภาพและการรับรองงาน (Quality & Delivery Sign-off)" : "QC Inspections & Sign-off Hierarchy"}</span>
+                </h3>
+                <p className="mt-1 text-[13px] text-ink-muted">
+                  {lang === "th"
+                    ? "ลำดับการตรวจรับรอง 3 ขั้นตอน: 1) หัวหน้าชุดช่างส่งมอบงานและลงนามผ่านแอป 2) วิศวกร QC ตรวจรับรองผล 3) ผู้จัดการโครงการและเจ้าของเรือลงนามอนุมัติขั้นสุดท้าย"
+                    : "3-tier approval hierarchy: 1) Mobile Technician App sign-off 2) QC Inspector verification 3) Yard Superintendent & Customer final approval"}
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2 self-start sm:self-auto">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setTechApiModalOpen(true)}
+                  className="gap-1.5 text-[12px] h-8"
+                >
+                  <Smartphone className="h-3.5 w-3.5 text-accent" />
+                  <span>{lang === "th" ? "สเปกเชื่อมต่อแอปช่าง" : "Technician API Specs"}</span>
+                </Button>
+              </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-              {/* Tier 1: QC Inspection Checklist */}
-              <div className="flex flex-col justify-between rounded-(--radius-lg) border border-line bg-surface p-5 shadow-2xs">
+            {/* ============================================================== */}
+            {/* HERO FEATURE CARD: TIER 2 - TECHNICIAN MOBILE APP SIGN-OFF     */}
+            {/* ============================================================== */}
+            <div
+              className={cn(
+                "rounded-(--radius-xl) border-2 p-5 sm:p-6 shadow-md transition-all duration-300",
+                isTechnicianSignedFromApp
+                  ? "border-emerald-500/50 bg-gradient-to-br from-emerald-500/10 via-surface to-emerald-500/5 shadow-emerald-500/5"
+                  : "border-amber-500/50 bg-gradient-to-br from-amber-500/10 via-surface to-amber-500/5 shadow-amber-500/5"
+              )}
+            >
+              {/* Hero Header */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-line/60 pb-4">
                 <div>
-                  <div className="flex items-center justify-between">
-                    <h4 className="flex items-center gap-2 font-semibold text-ink text-[14px]">
-                      <ShieldCheck className="h-4 w-4 text-emerald-500" />
-                      <span>{lang === "th" ? "1. ผลตรวจ QC อู่เรือ" : "1. QC Inspection"}</span>
-                    </h4>
-                    <span className="rounded bg-emerald-500/10 px-2 py-0.5 text-[11px] font-bold text-emerald-600">
-                      {lang === "th" ? "ผ่านเกณฑ์" : "PASS"}
+                  <div className="flex items-center gap-2">
+                    <span className="rounded bg-accent/15 px-2 py-0.5 text-[11px] font-bold text-accent uppercase tracking-wider">
+                      {lang === "th" ? "ขั้นตอนหลัก: หัวหน้าชุดช่าง" : "Primary Sign-off: Lead Tech"}
                     </span>
+                    <span className="text-[12px] text-ink-muted">· Cirrus EMS Technician Integration</span>
                   </div>
-                  <p className="mt-1 text-[11px] text-ink-muted">
-                    {lang === "th" ? "ผู้ตรวจสอบ: วิศวกร QC อู่เรือ" : "Inspector: Yard QC Officer"}
+                  <h4 className="font-display text-[17px] sm:text-[19px] font-bold text-ink mt-1 flex items-center gap-2">
+                    {isTechnicianSignedFromApp ? (
+                      <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0" />
+                    ) : (
+                      <Smartphone className="h-5 w-5 text-amber-500 shrink-0 animate-pulse" />
+                    )}
+                    <span>{lang === "th" ? "การลงนามและส่งมอบงานจากแอปช่าง (Technician Field Sign-off)" : "Technician Field Sign-off & Completion"}</span>
+                  </h4>
+                  <p className="text-[12px] text-ink-muted mt-0.5">
+                    {lang === "th"
+                      ? "รับข้อมูลผลการปฏิบัติงาน ลายมือชื่อดิจิทัล และพิกัดหน้างานโดยตรงจากแอปพลิเคชันช่าง Cirrus EMS"
+                      : "Directly receives completion report, digital signature, and GPS coordinates from Cirrus EMS Technician App"}
                   </p>
-                  <div className="mt-3.5 space-y-2 text-[12px]">
-                    <div className="flex items-center justify-between rounded bg-chrome p-2">
-                      <span>{lang === "th" ? "ทดสอบแรงดันระบบ & รอยรั่ว" : "Pressure & Leak Test"}</span>
-                      <span className="font-semibold text-emerald-600">{lang === "th" ? "ผ่าน" : "PASS"}</span>
-                    </div>
-                    <div className="flex items-center justify-between rounded bg-chrome p-2">
-                      <span>{lang === "th" ? "ตั้งศูนย์เพลาใบจักร" : "Shaft Alignment"}</span>
-                      <span className="font-semibold text-emerald-600">0.02 mm</span>
-                    </div>
-                    <div className="flex items-center justify-between rounded bg-chrome p-2">
-                      <span>{lang === "th" ? "ขันแน่นทอร์กน็อตหน้าแปลน" : "Bolt Torque Verification"}</span>
-                      <span className="font-semibold text-emerald-600">{lang === "th" ? "ผ่าน" : "PASS"}</span>
-                    </div>
-                  </div>
                 </div>
-                <div className="mt-4 border-t border-line pt-2.5 text-[11px] text-ink-faint">
-                  {lang === "th" ? "รับรองผลเมื่อ:" : "Verified on:"} 2026-11-25 10:30{lang === "th" ? " น." : ""}
+
+                <div className="shrink-0">
+                  {isTechnicianSignedFromApp ? (
+                    <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-3.5 py-1.5 text-[12px] font-bold text-emerald-700 dark:text-emerald-300 shadow-xs">
+                      <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+                      <span>{lang === "th" ? "📱 ลงนามและส่งมอบผ่านแอปช่างแล้ว" : "SIGNED & SUBMITTED VIA APP"}</span>
+                    </div>
+                  ) : (
+                    <div className="inline-flex items-center gap-2 rounded-full border border-amber-500/40 bg-amber-500/15 px-3.5 py-1.5 text-[12px] font-bold text-amber-700 dark:text-amber-300 shadow-xs">
+                      <span className="h-2 w-2 rounded-full bg-amber-500 animate-ping" />
+                      <span>{lang === "th" ? "⏳ รอช่างลงนามส่งมอบในแอปมือถือ" : "AWAITING TECHNICIAN APP SIGN-OFF"}</span>
+                    </div>
+                  )}
                 </div>
               </div>
 
-              {/* Tier 2: Technician Sign-off (Received from Technician Mobile App) */}
-              <div
-                className={cn(
-                  "flex flex-col justify-between rounded-(--radius-lg) border p-5 shadow-2xs transition-all duration-200",
-                  isTechnicianSignedFromApp
-                    ? "border-emerald-500/40 bg-surface"
-                    : "border-amber-500/40 bg-surface"
-                )}
-              >
-                <div>
-                  <div className="flex items-center justify-between">
-                    <h4 className="flex items-center gap-2 font-semibold text-ink text-[14px]">
-                      {isTechnicianSignedFromApp ? (
-                        <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
-                      ) : (
-                        <Smartphone className="h-4 w-4 text-amber-500 shrink-0 animate-pulse" />
-                      )}
-                      <span>{lang === "th" ? "2. ลงชื่อช่างผู้ปฏิบัติงาน" : "2. Technician Sign-off"}</span>
-                    </h4>
-                    {isTechnicianSignedFromApp ? (
-                      <span className="inline-flex items-center gap-1 rounded bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
-                        <Smartphone className="h-3 w-3" />
-                        {lang === "th" ? "รับจากแอปช่างแล้ว" : "SIGNED VIA APP"}
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1.5 rounded bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300">
-                        <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse" />
-                        {lang === "th" ? "รอช่างลงนามผ่านแอป" : "AWAITING APP SIGN-OFF"}
-                      </span>
-                    )}
+              {/* 4 Large Highlight Tiles */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 my-5">
+                {/* Tile 1: Lead Technician */}
+                <div className="rounded-(--radius-lg) border border-line bg-surface/90 p-3.5 shadow-2xs">
+                  <div className="flex items-center gap-2 text-ink-muted text-[11px] mb-1 font-medium">
+                    <UserCheck className="h-4 w-4 text-accent" />
+                    <span>{lang === "th" ? "ช่างผู้รับผิดชอบ & ลงนาม" : "Assigned & Signee"}</span>
                   </div>
-
-                  <p className="mt-1 text-[11px] text-ink-muted flex items-center gap-1">
-                    <span>{lang === "th" ? "แหล่งที่มา:" : "Source:"}</span>
-                    <span className="font-medium text-accent">Cirrus EMS Technician App</span>
-                    <span className="text-ink-faint">· ({activeJobCode})</span>
-                  </p>
-
-                  {isTechnicianSignedFromApp ? (
-                    <div className="mt-3 space-y-2.5">
-                      <div className="text-[12px] text-ink-muted leading-relaxed rounded border border-line/60 bg-chrome/50 p-2.5">
-                        <span className="text-[10px] font-semibold uppercase tracking-wider text-accent block mb-1">
-                          {lang === "th" ? "📝 รายงานผลการทำงานที่ส่งมาจากแอปช่าง:" : "📝 Field Report Received from App:"}
-                        </span>
-                        {matchedReport?.findings || activeDispatch?.taskDescription || (
-                          lang === "th"
-                            ? "ช่างเทคนิคได้ถอดประกอบ ตรวจวัดระยะเคลียแรนซ์ และเปลี่ยนชุดซีลตามมาตรฐานความปลอดภัยทางเรือเรียบร้อย ทดสอบแรงดันไม่พบรอยรั่วซึม พร้อมส่งมอบงาน (ยืนยันผ่านแอปช่าง)"
-                            : "Disassembly, clearance measurement, and seal replacement completed to marine safety specifications. Verified zero leaks (Confirmed via App)."
-                        )}
-                      </div>
-
-                      {/* Digital Signature Verification Card */}
-                      <div className="rounded border border-emerald-500/30 bg-emerald-500/5 p-2.5 text-[11px] space-y-1">
-                        <div className="flex items-center justify-between text-ink">
-                          <span className="font-semibold text-ink-muted">{lang === "th" ? "ช่างผู้ลงนาม:" : "Signed By:"}</span>
-                          <span className="font-medium text-emerald-700 dark:text-emerald-300">
-                            {techNameDisplay} (#{employeeCodeDisplay})
-                          </span>
-                        </div>
-                        <div className="flex items-center justify-between text-ink-muted">
-                          <span>{lang === "th" ? "รหัสยืนยัน Job Code:" : "Job Code Reference:"}</span>
-                          <span className="font-mono font-semibold text-accent">{activeJobCode}</span>
-                        </div>
-                        <div className="flex items-center justify-between text-ink-muted">
-                          <span>{lang === "th" ? "เวลาที่ส่งข้อมูลผ่านแอป:" : "App Timestamp:"}</span>
-                          <span className="font-mono text-ink-faint">
-                            {activeDispatch?.date || "2026-11-26"} 16:45{lang === "th" ? " น." : ""} (GPS Verified ✓)
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="mt-3 rounded border border-dashed border-amber-500/40 bg-amber-500/5 p-3 text-[11px] text-ink space-y-2">
-                      <p className="leading-relaxed text-ink-muted">
-                        {lang === "th"
-                          ? `ระบบกำลังรอให้ช่าง ${techNameDisplay} เข้าแอปมือถือ เลือก Job Code "${activeJobCode}" แล้วกดยืนยันส่งมอบงาน เมื่อช่างส่งข้อมูล ลายเซ็นดิจิทัลจะปรากฏที่นี่ทันที`
-                          : `Waiting for technician ${techNameDisplay} to log into mobile app, select Job Code "${activeJobCode}", and submit sign-off.`}
-                      </p>
-                      <div className="flex items-center justify-between pt-1">
-                        <span className="font-mono text-[10px] text-amber-700 dark:text-amber-400 font-semibold">
-                          Endpoint: POST /technician-reports
-                        </span>
-                      </div>
+                  <div className="font-bold text-[15px] text-ink truncate">
+                    {techNameDisplay}
+                  </div>
+                  <div className="text-[12px] text-accent font-medium mt-0.5">
+                    #{employeeCodeDisplay} · {techProfile?.roleTitle?.[lang] || (lang === "th" ? "หัวหน้าช่างเครื่องกล" : "Lead Marine Mechanical")}
+                  </div>
+                  {techProfile?.phone && (
+                    <div className="text-[11px] text-ink-faint mt-1">
+                      📞 {techProfile.phone}
                     </div>
                   )}
                 </div>
 
-                <div className="mt-4 border-t border-line pt-2.5 flex items-center justify-between text-[11px]">
-                  <div className="flex items-center gap-1.5">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={handleSyncFromMobileApp}
-                      disabled={isSyncingMobile}
-                      className="h-7 px-2 text-[11px] gap-1 text-accent hover:bg-accent-tint/60"
-                      title={lang === "th" ? "กดเพื่อดึงข้อมูลอัปเดตจากแอปช่าง" : "Sync latest sign-off from mobile app"}
-                    >
-                      <RefreshCw className={cn("h-3 w-3", isSyncingMobile && "animate-spin")} />
-                      <span>{isSyncingMobile ? (lang === "th" ? "กำลังซิงค์..." : "Syncing...") : (lang === "th" ? "ซิงค์จากแอปช่าง" : "Sync from App")}</span>
-                    </Button>
-                    {isTechnicianSignedFromApp && (
+                {/* Tile 2: Job Code */}
+                <div className="rounded-(--radius-lg) border border-line bg-surface/90 p-3.5 shadow-2xs">
+                  <div className="flex items-center gap-2 text-ink-muted text-[11px] mb-1 font-medium">
+                    <Ticket className="h-4 w-4 text-accent" />
+                    <span>{lang === "th" ? "รหัสอ้างอิงงานช่าง (Job Code)" : "Technician Job Code"}</span>
+                  </div>
+                  <div className="font-mono font-bold text-[16px] text-accent tracking-wider truncate">
+                    {activeJobCode}
+                  </div>
+                  <div className="text-[11px] text-ink-muted mt-0.5">
+                    {isTechnicianSignedFromApp ? (
+                      <span className="text-emerald-600 font-semibold flex items-center gap-1">
+                        <Check className="h-3 w-3" />
+                        {lang === "th" ? "สถานะ: ส่งมอบเสร็จสิ้น" : "Status: Completed"}
+                      </span>
+                    ) : (
+                      <span className="text-amber-600 font-medium">
+                        {lang === "th" ? "รอช่างเลือกเพื่อ Check-In" : "Pending Check-In"}
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-[10px] text-ink-faint mt-1">
+                    {lang === "th" ? "ใช้สำหรับ Login ในแอป" : "Used for mobile login"}
+                  </div>
+                </div>
+
+                {/* Tile 3: Actual Work Hours */}
+                <div className="rounded-(--radius-lg) border border-line bg-surface/90 p-3.5 shadow-2xs">
+                  <div className="flex items-center gap-2 text-ink-muted text-[11px] mb-1 font-medium">
+                    <Clock className="h-4 w-4 text-accent" />
+                    <span>{lang === "th" ? "เวลาปฏิบัติงานจริง" : "Actual Shift Hours"}</span>
+                  </div>
+                  <div className="font-mono font-bold text-[15px] text-ink">
+                    {activeDispatch?.startTime || "08:00"} - {activeDispatch?.endTime || "17:00"} {lang === "th" ? "น." : ""}
+                  </div>
+                  <div className="text-[12px] text-emerald-600 font-semibold mt-0.5">
+                    {lang === "th" ? `รวม: ${activeDispatch?.hours || 8.0} ชั่วโมง` : `Total: ${activeDispatch?.hours || 8.0} hrs`}
+                  </div>
+                  <div className="text-[10px] text-ink-faint mt-1">
+                    {lang === "th" ? "หักพักเที่ยง 1 ชม. อัตโนมัติ" : "1-hr lunch break excluded"}
+                  </div>
+                </div>
+
+                {/* Tile 4: Work Location */}
+                <div className="rounded-(--radius-lg) border border-line bg-surface/90 p-3.5 shadow-2xs">
+                  <div className="flex items-center gap-2 text-ink-muted text-[11px] mb-1 font-medium">
+                    <MapPin className="h-4 w-4 text-accent" />
+                    <span>{lang === "th" ? "ตำแหน่งหน้างานบนเรือ" : "Work Location"}</span>
+                  </div>
+                  <div className="font-semibold text-[13px] text-ink line-clamp-1">
+                    {activeDispatch?.location
+                      ? (DISPATCH_LOCATIONS.find((l) => l.value === activeDispatch.location)?.[lang] || activeDispatch.location)
+                      : (lang === "th" ? "ห้องเครื่องยนต์ใหญ่" : "Main Engine Room")}
+                  </div>
+                  <div className="text-[11px] text-emerald-600 font-medium mt-0.5 flex items-center gap-1">
+                    <ShieldCheck className="h-3.5 w-3.5" />
+                    <span>{lang === "th" ? "พิกัด GPS ได้รับการยืนยัน" : "GPS Coordinates Verified"}</span>
+                  </div>
+                  <div className="text-[10px] text-ink-faint mt-1">
+                    Drydock Berth 2
+                  </div>
+                </div>
+              </div>
+
+              {/* Main Content Box: Field Findings or Awaiting Instructions */}
+              {isTechnicianSignedFromApp ? (
+                <div className="space-y-3">
+                  <div className="rounded-(--radius-lg) border border-line/80 bg-surface p-4 shadow-2xs space-y-2">
+                    <div className="flex items-center justify-between border-b border-line/60 pb-2">
+                      <span className="text-[12px] font-bold text-accent flex items-center gap-1.5 uppercase tracking-wide">
+                        <FileText className="h-4 w-4" />
+                        {lang === "th" ? "รายงานผลการซ่อมและข้อคิดเห็นจากหน้างาน (Field Inspection Report & Findings):" : "Field Inspection Report & Findings from Mobile App:"}
+                      </span>
+                      <span className="text-[11px] font-mono text-emerald-600 font-semibold">
+                        QC Rating: 98% (Pass)
+                      </span>
+                    </div>
+
+                    <p className="text-[13.5px] leading-relaxed text-ink pt-1">
+                      {matchedReport?.findings || activeDispatch?.taskDescription || (
+                        lang === "th"
+                          ? "ช่างเทคนิคได้ถอดประกอบ ตรวจวัดระยะเคลียแรนซ์ และเปลี่ยนชุดซีลตามมาตรฐานความปลอดภัยทางเรือเรียบร้อย ทดสอบแรงดัน 25 Bar ไม่พบรอยรั่วซึม อุปกรณ์พร้อมใช้งานและส่งมอบ (บันทึกและส่งข้อมูลรับรองผ่านแอปช่าง Cirrus EMS)"
+                          : "Disassembly, clearance measurement, and seal replacement completed to marine safety specifications. Hydrostatic pressure test at 25 Bar verified zero leakage. Ready for handover."
+                      )}
+                    </p>
+
+                    <div className="flex flex-wrap items-center gap-2 pt-2 text-[11px] text-ink-muted">
+                      <span className="rounded bg-chrome px-2 py-0.5 border border-line font-medium">
+                        ✓ {lang === "th" ? "เปลี่ยนชุดซีลเพลาเรียบร้อย" : "Seal Kit Renewed"}
+                      </span>
+                      <span className="rounded bg-chrome px-2 py-0.5 border border-line font-medium">
+                        ✓ {lang === "th" ? "ทดสอบแรงดันท่อส่งน้ำ" : "Pressure Tested"}
+                      </span>
+                      <span className="rounded bg-chrome px-2 py-0.5 border border-line font-medium">
+                        ✓ {lang === "th" ? "ถ่ายรูปหน้างานบันทึกในระบบ 2 รูป" : "2 Site Photos Uploaded"}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Digital Signature Verification Card */}
+                  <div className="rounded-(--radius-lg) border border-emerald-500/40 bg-emerald-500/10 p-3 text-[12px] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5">
+                      <div className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 shrink-0">
+                        <Fingerprint className="h-5 w-5" />
+                      </div>
+                      <div>
+                        <div className="font-semibold text-emerald-900 dark:text-emerald-200">
+                          {lang === "th" ? "ลายมือชื่อดิจิทัลได้รับการยืนยัน (Digital Signature Verified ✓)" : "Digital Signature Authenticated ✓"}
+                        </div>
+                        <div className="text-[11px] text-emerald-700 dark:text-emerald-300 font-mono">
+                          SHA256: 8a4f9b2e7c10d3f6 · {lang === "th" ? "ประทับเวลาส่งงาน:" : "Timestamp:"} {activeDispatch?.date || "2026-11-26"} 16:45:00 {lang === "th" ? "น." : ""}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={handleSyncFromMobileApp}
+                        disabled={isSyncingMobile}
+                        className="h-8 px-3 text-[11px] gap-1.5 border-emerald-500/40 hover:bg-emerald-500/10"
+                      >
+                        <RefreshCw className={cn("h-3 w-3", isSyncingMobile && "animate-spin")} />
+                        <span>{isSyncingMobile ? (lang === "th" ? "กำลังซิงค์..." : "Syncing...") : (lang === "th" ? "ซิงค์อัปเดต" : "Sync Latest")}</span>
+                      </Button>
                       <button
                         type="button"
                         onClick={handleResetMobileSignOff}
-                        className="text-[10px] text-ink-faint hover:text-ink-muted underline cursor-pointer ml-1"
+                        className="text-[11px] text-ink-muted hover:text-rose-600 underline cursor-pointer px-2 py-1"
                       >
-                        {lang === "th" ? "รีเซ็ต" : "Reset"}
+                        {lang === "th" ? "รีเซ็ตสถานะ" : "Reset"}
                       </button>
-                    )}
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="rounded-(--radius-lg) border-2 border-dashed border-amber-500/40 bg-amber-500/5 p-4 sm:p-5 space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="space-y-1">
+                      <h5 className="font-semibold text-[15px] text-amber-900 dark:text-amber-200 flex items-center gap-2">
+                        <Smartphone className="h-4 w-4 text-amber-600" />
+                        <span>{lang === "th" ? "ระบบกำลังรอข้อมูลส่งมอบงานจากแอปพลิเคชันช่าง" : "Awaiting Field Completion from Technician App"}</span>
+                      </h5>
+                      <p className="text-[12px] text-ink-muted leading-relaxed max-w-2xl">
+                        {lang === "th"
+                          ? `ช่าง ${techNameDisplay} ต้องเปิดแอปพลิเคชันมือถือ กดเลือก Job Code "${activeJobCode}" เพื่อทำการ Check-In ปฏิบัติงาน และเมื่อเสร็จสิ้นให้กด Check-Out พร้อมลงลายมือชื่อส่งมอบงาน ระบบจะรับข้อมูลมาแสดงที่นี่โดยอัตโนมัติ`
+                          : `Technician ${techNameDisplay} needs to open the mobile app, select Job Code "${activeJobCode}", and submit sign-off upon completion.`}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={handleSyncFromMobileApp}
+                        disabled={isSyncingMobile}
+                        className="gap-1.5 text-[12px] h-9 shadow-xs"
+                      >
+                        <RefreshCw className={cn("h-3.5 w-3.5", isSyncingMobile && "animate-spin")} />
+                        <span>{isSyncingMobile ? (lang === "th" ? "กำลังดึงข้อมูล..." : "Syncing...") : (lang === "th" ? "ดึงข้อมูลจากแอปช่าง" : "Sync from Mobile App")}</span>
+                      </Button>
+                    </div>
                   </div>
 
-                  <span className="text-ink-faint text-[10px]">
-                    {isTechnicianSignedFromApp
-                      ? (lang === "th" ? "สถานะ: ส่งมอบแล้ว ✓" : "Status: Submitted ✓")
-                      : (lang === "th" ? "สถานะ: กำลังรอช่าง..." : "Status: Pending...")}
-                  </span>
+                  {/* 3 Step Visual Guide */}
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2 border-t border-amber-500/20 text-[12px]">
+                    <div className="rounded bg-surface/80 p-2.5 border border-line/60">
+                      <div className="font-semibold text-ink">1. ช่างสแกน / เลือก Job Code</div>
+                      <div className="font-mono text-accent text-[11px] mt-0.5">{activeJobCode}</div>
+                    </div>
+                    <div className="rounded bg-surface/80 p-2.5 border border-line/60">
+                      <div className="font-semibold text-ink">2. ปฏิบัติงานตามกะมาตรฐาน</div>
+                      <div className="text-ink-muted text-[11px] mt-0.5">08:00 - 17:00 น. (ห้องเครื่องยนต์)</div>
+                    </div>
+                    <div className="rounded bg-surface/80 p-2.5 border border-line/60">
+                      <div className="font-semibold text-ink">3. กด Check-Out & ลงชื่อในแอป</div>
+                      <div className="text-emerald-600 text-[11px] font-medium mt-0.5">ระบบจะอัปเดตอัตโนมัติทันที</div>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* ============================================================== */}
+            {/* SUPPORTING VERIFICATION TIERS: TIER 1 & TIER 3 (2 COLUMNS)     */}
+            {/* ============================================================== */}
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              {/* Tier 1: QC Inspection Checklist */}
+              <div className="flex flex-col justify-between rounded-(--radius-lg) border border-line bg-surface p-5 shadow-2xs">
+                <div>
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <span className="rounded bg-chrome px-2 py-0.5 text-[10px] font-semibold text-ink-muted uppercase">
+                        {lang === "th" ? "ขั้นตอนที่ 2: วิศวกร QC" : "Tier 2: QC Officer"}
+                      </span>
+                      <h4 className="flex items-center gap-2 font-semibold text-ink text-[15px] mt-1">
+                        <ShieldCheck className="h-4 w-4 text-emerald-500" />
+                        <span>{lang === "th" ? "1. ผลตรวจ QC อู่เรือ (Yard QC Inspection)" : "1. Yard QC Inspection"}</span>
+                      </h4>
+                    </div>
+                    <span className="rounded bg-emerald-500/10 px-2.5 py-1 text-[11px] font-bold text-emerald-600 border border-emerald-500/20">
+                      {lang === "th" ? "ผ่านเกณฑ์มาตรฐาน ✓" : "PASS ✓"}
+                    </span>
+                  </div>
+                  <p className="mt-1.5 text-[12px] text-ink-muted">
+                    {lang === "th" ? "ผู้ตรวจสอบ: วิศวกร QC อู่เรือ เกียรติศักดิ์" : "Inspector: Yard QC Officer Kiatisuk"}
+                  </p>
+                  <div className="mt-3.5 space-y-2 text-[12px]">
+                    <div className="flex items-center justify-between rounded bg-chrome p-2.5 border border-line/40">
+                      <span>{lang === "th" ? "ทดสอบแรงดันระบบ & รอยรั่ว (Pressure & Leak Test 25 Bar)" : "Pressure & Leak Test (25 Bar)"}</span>
+                      <span className="font-bold text-emerald-600">{lang === "th" ? "ผ่าน (Pass)" : "PASS"}</span>
+                    </div>
+                    <div className="flex items-center justify-between rounded bg-chrome p-2.5 border border-line/40">
+                      <span>{lang === "th" ? "ตั้งศูนย์เพลาใบจักร (Shaft Alignment Runout)" : "Shaft Alignment"}</span>
+                      <span className="font-bold text-emerald-600">0.02 mm (&lt; 0.05)</span>
+                    </div>
+                    <div className="flex items-center justify-between rounded bg-chrome p-2.5 border border-line/40">
+                      <span>{lang === "th" ? "ขันแน่นทอร์กน็อตหน้าแปลนตามสเปกโรงงาน" : "Bolt Torque Verification"}</span>
+                      <span className="font-bold text-emerald-600">{lang === "th" ? "ผ่าน (Pass)" : "PASS"}</span>
+                    </div>
+                  </div>
+                </div>
+                <div className="mt-4 border-t border-line pt-2.5 text-[11px] text-ink-faint flex items-center justify-between">
+                  <span>{lang === "th" ? "รับรองผลเมื่อ:" : "Verified on:"} 2026-11-25 10:30{lang === "th" ? " น." : ""}</span>
+                  <span className="text-emerald-600 font-semibold">{lang === "th" ? "อนุมัติส่งต่อขั้นสุดท้าย" : "Approved for Final Sign-off"}</span>
                 </div>
               </div>
 
               {/* Tier 3: Final Delivery Approval (Superintendent & Owner Sign-off) */}
-              <div className="flex flex-col justify-between rounded-(--radius-lg) border border-accent/40 bg-accent-tint/20 p-5 shadow-2xs">
+              <div className="flex flex-col justify-between rounded-(--radius-lg) border border-accent/40 bg-accent-tint/15 p-5 shadow-2xs">
                 <div>
                   <div className="flex items-center justify-between">
-                    <h4 className="flex items-center gap-2 font-semibold text-ink text-[14px]">
-                      <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                      <span>{lang === "th" ? "3. ผู้อนุมัติขั้นสุดท้าย" : "3. Final Approver"}</span>
-                    </h4>
-                    <span className="rounded bg-emerald-500/20 px-2 py-0.5 text-[11px] font-bold text-emerald-700">
-                      {lang === "th" ? "อนุมัติแล้ว" : "APPROVED"}
+                    <div>
+                      <span className="rounded bg-accent/15 px-2 py-0.5 text-[10px] font-semibold text-accent uppercase">
+                        {lang === "th" ? "ขั้นตอนที่ 3: ผู้อนุมัติส่งมอบ" : "Tier 3: Final Delivery"}
+                      </span>
+                      <h4 className="flex items-center gap-2 font-semibold text-ink text-[15px] mt-1">
+                        <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                        <span>{lang === "th" ? "3. ผู้อนุมัติขั้นสุดท้าย (Final Delivery Approval)" : "3. Final Approver"}</span>
+                      </h4>
+                    </div>
+                    <span className="rounded bg-emerald-500/20 px-2.5 py-1 text-[11px] font-bold text-emerald-700 border border-emerald-500/30">
+                      {lang === "th" ? "อนุมัติส่งมอบแล้ว ✓" : "APPROVED ✓"}
                     </span>
                   </div>
-                  <p className="mt-1 text-[11px] text-ink-muted">
-                    {lang === "th" ? "ผู้มีอำนาจอนุมัติส่งมอบงาน" : "Authorized Approvers"}
+                  <p className="mt-1.5 text-[12px] text-ink-muted">
+                    {lang === "th" ? "ผู้มีอำนาจอนุมัติส่งมอบงานและลงนามรับมอบเรือ" : "Authorized Approvers & Vessel Representative"}
                   </p>
                   <div className="mt-3.5 space-y-2 text-[12px]">
-                    <div className="rounded border border-line bg-surface p-2.5">
+                    <div className="rounded border border-line bg-surface p-2.5 shadow-2xs">
                       <div className="flex items-center justify-between text-ink font-semibold">
-                        <span>{lang === "th" ? "ผู้จัดการโครงการ / อู่เรือ" : "Project Superintendent"}</span>
+                        <span>{lang === "th" ? "ผู้จัดการโครงการ / อู่เรือ (Superintendent)" : "Project Superintendent"}</span>
                         <span className="text-[11px] text-emerald-600 font-bold">
                           {lang === "th" ? "✓ อนุมัติแล้ว" : "✓ Approved"}
                         </span>
                       </div>
-                      <p className="text-[11px] text-ink-faint mt-0.5">Owen (Yard Admin / Superintendent)</p>
+                      <p className="text-[11px] text-ink-faint mt-0.5">Owen (Yard Superintendent / Marine Engineer)</p>
                     </div>
 
-                    <div className="rounded border border-line bg-surface p-2.5">
+                    <div className="rounded border border-line bg-surface p-2.5 shadow-2xs">
                       <div className="flex items-center justify-between text-ink font-semibold">
-                        <span>{lang === "th" ? "ตัวแทนเจ้าของเรือ / กัปตัน" : "Vessel Owner / Captain"}</span>
+                        <span>{lang === "th" ? "ตัวแทนเจ้าของเรือ / กัปตัน (Vessel Owner)" : "Vessel Owner / Captain"}</span>
                         <span className="text-[11px] text-emerald-600 font-bold">
                           {lang === "th" ? "✓ ลงนามรับมอบ" : "✓ Accepted"}
                         </span>
                       </div>
-                      <p className="text-[11px] text-ink-faint mt-0.5">Capt. Ian Hewett (Vessel Representative)</p>
+                      <p className="text-[11px] text-ink-faint mt-0.5">Capt. Ian Hewett (Vessel Representative / Owner)</p>
                     </div>
                   </div>
                 </div>
                 <div className="mt-4 border-t border-line/60 pt-2.5 text-[11px] text-ink-muted flex items-center justify-between">
-                  <span>{lang === "th" ? "สถานะ: ปิดจ็อบพร้อมทดสอบเรือ" : "Status: Ready for Sea Trial"}</span>
+                  <span>{lang === "th" ? "สถานะเรือ: ปิดจ็อบพร้อมทดสอบเรือ (Sea Trial)" : "Status: Ready for Sea Trial"}</span>
                   <span className="font-mono text-emerald-600 font-bold">
-                    {lang === "th" ? "อนุมัติแล้ว" : "APPROVED"}
+                    {lang === "th" ? "อนุมัติสมบูรณ์ ✓" : "FULLY APPROVED ✓"}
                   </span>
                 </div>
               </div>
