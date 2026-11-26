@@ -87,16 +87,31 @@ export function TechnicianApiModal({
 
           <div className="mt-5 space-y-6">
             {/* Overview Banner */}
-            <div className="rounded-md border border-accent/40 bg-accent-tint/30 p-3.5 text-[12px] leading-relaxed text-ink space-y-1">
+            <div className="rounded-md border border-accent/40 bg-accent-tint/30 p-3.5 text-[12px] leading-relaxed text-ink space-y-1.5">
               <span className="font-semibold text-accent flex items-center gap-1.5">
                 <Database className="h-3.5 w-3.5" />
-                {lang === "th" ? "หลักการทำงานแบบ 3 ขั้นตอน (3-Step Integration Flow):" : "3-Step Integration Flow:"}
+                {lang === "th" ? "ลำดับการทำงาน (Workflow) ระหว่าง 2 ระบบ:" : "Workflow Between Systems:"}
               </span>
-              <p className="text-[11px] text-ink-muted">
-                {lang === "th"
-                  ? "1) เมื่อจ่ายงาน ระบบจะสร้าง Job Code → 2) ช่างเปิดมือถือระบุ Job Code เพื่อเช็คอินเริ่มงาน (08:00 น.) → 3) ช่างทำงานเสร็จแล้วกดส่งรีพอร์ตพร้อมรูปถ่าย ข้อมูลจะไหลเข้าแท็บ Tech Reports & QC ทันที"
-                  : "1) Dispatch generates Job Code → 2) Tech opens mobile app and inputs Job Code to check in → 3) Tech submits photos and inspection findings back into Tech Reports & QC."}
-              </p>
+              <ul className="text-[11px] text-ink-muted list-disc list-inside space-y-1 leading-relaxed">
+                <li>
+                  <strong>{lang === "th" ? "1) ฝั่งระบบอู่เรือนี้:" : "1) Ship Repair System:"}</strong>{" "}
+                  {lang === "th"
+                    ? "เมื่อจ่ายงาน ระบบจะสร้าง Job Code และส่ง (Push) ข้อมูลงานนี้ไปยังระบบช่างทันที"
+                    : "When dispatching, this system generates the Job Code and pushes the dispatch payload to the technician system."}
+                </li>
+                <li>
+                  <strong>{lang === "th" ? "2) ฝั่งระบบของช่าง (ระบบนู้น):" : "2) Technician System:"}</strong>{" "}
+                  {lang === "th"
+                    ? "ช่างเปิดระบบขึ้นมา จะเห็นรายการงาน และ 'กดเลือก Job Code ของตัวเอง' เพื่อ Login เข้าทำงานโดยอัตโนมัติ"
+                    : "Technician opens their app, sees their assigned jobs, and selects their Job Code to automatically log in."}
+                </li>
+                <li>
+                  <strong>{lang === "th" ? "3) เช็คเวลา & ส่งรีพอร์ตกลับ:" : "3) Check-in & Report Return:"}</strong>{" "}
+                  {lang === "th"
+                    ? "ช่างเช็คอินเวลาเริ่มงาน (08:00 น.) และเมื่อทำงานเสร็จก็ส่งรีพอร์ตผลการตรวจสอบกลับมายังระบบนี้ทันที"
+                    : "Technician checks in attendance and submits completion reports & photos back to this portal."}
+                </li>
+              </ul>
             </div>
 
             {/* Endpoint 1 */}

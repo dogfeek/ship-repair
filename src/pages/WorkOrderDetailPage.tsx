@@ -26,7 +26,6 @@ import {
   Check,
   Layers,
   Ticket,
-  QrCode,
   Smartphone,
   Share2,
   Copy,
@@ -64,7 +63,6 @@ import { useProjectQcInspections, useProjectTechnicianReports } from "@/api/proj
 import { DispatchTechnicianDrawer } from "@/components/drawers/DispatchTechnicianDrawer.tsx";
 import { WorkOrderDrawer } from "@/components/drawers/WorkOrderDrawer.tsx";
 import { JobPartDrawer } from "@/components/drawers/JobPartDrawer.tsx";
-import { JobCodeModal } from "@/components/modals/JobCodeModal.tsx";
 import { TechnicianApiModal } from "@/components/modals/TechnicianApiModal.tsx";
 import { WarehouseIntegrationModal } from "@/components/modals/WarehouseIntegrationModal.tsx";
 import { useLanguage } from "@/contexts/language.tsx";
@@ -98,7 +96,6 @@ export default function WorkOrderDetailPage() {
   const [isSyncingWarehouse, setIsSyncingWarehouse] = useState(false);
   const [warehouseSynced, setWarehouseSynced] = useState(false);
   const [partsViewScope, setPartsViewScope] = useState<"wo" | "all">("wo");
-  const [selectedJobCodeDispatch, setSelectedJobCodeDispatch] = useState<TechnicianDispatch | null>(null);
   const [techApiModalOpen, setTechApiModalOpen] = useState(false);
   const [warehouseModalOpen, setWarehouseModalOpen] = useState(false);
 
@@ -516,7 +513,14 @@ export default function WorkOrderDetailPage() {
                               {jobCode}
                             </span>
                           </div>
-                          <div className="flex items-center gap-1 shrink-0 ml-2">
+                          <div className="flex items-center gap-2 shrink-0 ml-2">
+                            <span
+                              className="inline-flex items-center gap-1 rounded bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 border border-emerald-300/40"
+                              title={lang === "th" ? "ส่ง Job Code นี้ไปยังระบบช่างแล้ว พร้อมให้ช่างเลือกเพื่อเข้าทำงาน" : "Dispatched to Technician Mobile System"}
+                            >
+                              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                              {lang === "th" ? "ส่งไประบบช่างแล้ว" : "Synced to App"}
+                            </span>
                             <button
                               type="button"
                               onClick={() => {
@@ -524,20 +528,10 @@ export default function WorkOrderDetailPage() {
                                 toast.success(lang === "th" ? `คัดลอก Job Code: ${jobCode}` : `Copied: ${jobCode}`);
                               }}
                               className="inline-flex items-center gap-1 rounded border border-line bg-surface px-1.5 py-0.5 text-[10px] font-semibold text-ink-muted hover:text-ink hover:border-focus-ring/60 transition cursor-pointer shadow-2xs"
-                              title={lang === "th" ? "คัดลอก Job Code สำหรับส่งให้ช่าง" : "Copy Job Code for technician"}
+                              title={lang === "th" ? "คัดลอก Job Code" : "Copy Job Code"}
                             >
                               <Copy className="h-3 w-3" />
                               <span>{lang === "th" ? "คัดลอก" : "Copy"}</span>
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => setSelectedJobCodeDispatch({ ...disp, jobCode })}
-                              className="inline-flex items-center gap-1 rounded bg-accent px-2 py-0.5 text-[10px] font-semibold text-white hover:bg-accent/90 transition cursor-pointer shadow-2xs"
-                              title={lang === "th" ? "ดู QR Code และข้อมูลงานสำหรับช่าง" : "View QR & Mobile Info"}
-                            >
-                              <QrCode className="h-3 w-3" />
-                              <span>QR</span>
                             </button>
                           </div>
                         </div>
@@ -615,27 +609,15 @@ export default function WorkOrderDetailPage() {
 
                       {/* Bottom action buttons */}
                       <div className="mt-4 flex items-center justify-between border-t border-line/60 pt-2.5">
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => openEditDispatch(disp)}
-                            className="inline-flex items-center gap-1.5 rounded-(--radius-sm) bg-accent-tint/60 px-2.5 py-1 text-[12px] font-semibold text-accent hover:bg-accent hover:text-white transition cursor-pointer"
-                            title={lang === "th" ? "คลิกเพื่อปรับแก้งานและเวลาช่าง" : "Edit assigned task and time"}
-                          >
-                            <Pencil className="h-3.5 w-3.5" />
-                            <span>{lang === "th" ? "ปรับแก้งาน & เวลา" : "Edit Task & Time"}</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => setSelectedJobCodeDispatch({ ...disp, jobCode })}
-                            className="inline-flex items-center gap-1.5 rounded-(--radius-sm) border border-line bg-chrome px-2 py-1 text-[12px] font-medium text-ink-muted hover:bg-surface hover:text-ink transition cursor-pointer"
-                            title={lang === "th" ? "ดู QR Code สำหรับช่างลงเวลา" : "View QR & Mobile Info"}
-                          >
-                            <QrCode className="h-3.5 w-3.5 text-accent" />
-                            <span>{lang === "th" ? "QR บัตรงาน" : "Job Pass"}</span>
-                          </button>
-                        </div>
+                        <button
+                          type="button"
+                          onClick={() => openEditDispatch(disp)}
+                          className="inline-flex items-center gap-1.5 rounded-(--radius-sm) bg-accent-tint/60 px-2.5 py-1 text-[12px] font-semibold text-accent hover:bg-accent hover:text-white transition cursor-pointer"
+                          title={lang === "th" ? "คลิกเพื่อปรับแก้งานและเวลาช่าง" : "Edit assigned task and time"}
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                          <span>{lang === "th" ? "ปรับแก้งาน & เวลา" : "Edit Task & Time"}</span>
+                        </button>
 
                         <ConfirmPopover
                           trigger={
@@ -1163,15 +1145,6 @@ export default function WorkOrderDetailPage() {
       />
 
       {/* Integration Modals */}
-      <JobCodeModal
-        open={Boolean(selectedJobCodeDispatch)}
-        onOpenChange={(open) => !open && setSelectedJobCodeDispatch(null)}
-        dispatch={selectedJobCodeDispatch}
-        vesselName={vessel?.name}
-        workOrderNumber={workOrder.number}
-        workOrderTitle={workOrder.title}
-      />
-
       <TechnicianApiModal
         open={techApiModalOpen}
         onOpenChange={setTechApiModalOpen}
