@@ -54,6 +54,9 @@ export type TechnicianReport = {
   findings: string | null;
   recommendations: string | null;
   status: "draft" | "submitted" | "approved";
+  workOrderId?: string | null;
+  customerSignature?: string | null;
+  customerName?: string | null;
 };
 
 const QC_STORAGE_KEY = "ems_project_qc_store";

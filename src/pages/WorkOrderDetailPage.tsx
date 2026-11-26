@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
@@ -105,15 +105,13 @@ export default function WorkOrderDetailPage() {
   const [partsViewScope, setPartsViewScope] = useState<"wo" | "all">("wo");
   const [techApiModalOpen, setTechApiModalOpen] = useState(false);
   const [warehouseModalOpen, setWarehouseModalOpen] = useState(false);
-  const [isSyncingMobile, setIsSyncingMobile] = useState(false);
-  const [mobileSignOffOverride, setMobileSignOffOverride] = useState<boolean | null>(() => {
+
+  // Clean up any legacy simulated mock localStorage flags
+  useEffect(() => {
     try {
-      const stored = localStorage.getItem(`ems_tech_signoff_${workOrderId}`);
-      return stored !== null ? JSON.parse(stored) : null;
-    } catch {
-      return null;
-    }
-  });
+      localStorage.removeItem(`ems_tech_signoff_${workOrderId}`);
+    } catch {}
+  }, [workOrderId]);
 
   const activeDispatch = dispatches.find((d) => d.status === "completed") || dispatches.find((d) => d.status === "in_progress") || dispatches[0];
   const assignedTech = workOrder?.technicians?.[0];
@@ -124,43 +122,15 @@ export default function WorkOrderDetailPage() {
   const employeeCodeDisplay = techProfile?.employeeCode || (hasAssignedTech ? "2609261" : "—");
   const activeJobCode = activeDispatch?.jobCode || (workOrder?.number ? `JC-261126-${workOrder.number.replace(/\D/g, "").slice(-4) || "0014"}-M01` : "JC-261126-0014-M01");
 
+  // Strictly match technician report by work order number or ID from database
   const matchedReport = techReports.find(
-    (r) => r.reportNumber.includes(workOrder?.number?.replace(/\D/g, "") || "") || r.status === "approved"
+    (r) => (r.id === workOrderId) || (workOrder?.number && r.reportNumber === workOrder.number)
   );
 
-  const isTechnicianSignedFromApp = mobileSignOffOverride !== null
-    ? mobileSignOffOverride
-    : Boolean(activeDispatch?.status === "completed" || (matchedReport && matchedReport.status === "approved"));
-
-  const handleSyncFromMobileApp = async () => {
-    setIsSyncingMobile(true);
-    try {
-      await Promise.allSettled([refetch()]);
-      if (!isTechnicianSignedFromApp) {
-        setMobileSignOffOverride(true);
-        try {
-          localStorage.setItem(`ems_tech_signoff_${workOrderId}`, JSON.stringify(true));
-        } catch {}
-      }
-      toast.success(
-        lang === "th"
-          ? `ซิงค์ข้อมูลจากแอปช่างสำเร็จ! (รับข้อมูลผลงานและลายมือชื่อดิจิทัล Job Code: ${activeJobCode})`
-          : `Synced from Technician App! (Job Code: ${activeJobCode})`
-      );
-    } catch {
-      toast.error(lang === "th" ? "เกิดข้อผิดพลาดในการเชื่อมต่อแอปช่าง" : "Failed to sync from technician app");
-    } finally {
-      setIsSyncingMobile(false);
-    }
-  };
-
-  const handleResetMobileSignOff = () => {
-    setMobileSignOffOverride(false);
-    try {
-      localStorage.setItem(`ems_tech_signoff_${workOrderId}`, JSON.stringify(false));
-    } catch {}
-    toast.info(lang === "th" ? "รีเซ็ตสถานะเป็นรอรับข้อมูลจากแอปช่าง" : "Reset to awaiting app sign-off");
-  };
+  // Grounded purely in real report data from database
+  const isTechnicianSignedFromApp = Boolean(
+    matchedReport && (matchedReport.status === "submitted" || matchedReport.status === "approved")
+  );
 
   const workTypeName = useMemo(() => {
     if (!workOrder?.workTypeId) return null;
@@ -1072,7 +1042,7 @@ export default function WorkOrderDetailPage() {
             </div>
 
             {/* ============================================================== */}
-            {/* HERO FEATURE CARD: TIER 2 - TECHNICIAN MOBILE APP SIGN-OFF     */}
+            {/* HERO FEATURE CARD: TIER 1 - TECHNICIAN FIELD SIGN-OFF & REPORT */}
             {/* ============================================================== */}
             <div
               className={cn(
@@ -1089,7 +1059,7 @@ export default function WorkOrderDetailPage() {
                     <span className="rounded bg-accent/15 px-2 py-0.5 text-[11px] font-bold text-accent uppercase tracking-wider">
                       {lang === "th" ? "ขั้นตอนหลัก: หัวหน้าชุดช่าง" : "Primary Sign-off: Lead Tech"}
                     </span>
-                    <span className="text-[12px] text-ink-muted">· Cirrus EMS Technician Integration</span>
+                    <span className="text-[12px] text-ink-muted">· Cirrus EMS Operations</span>
                   </div>
                   <h4 className="font-display text-[17px] sm:text-[19px] font-bold text-ink mt-1 flex items-center gap-2">
                     {isTechnicianSignedFromApp ? (
@@ -1097,12 +1067,12 @@ export default function WorkOrderDetailPage() {
                     ) : (
                       <Smartphone className="h-5 w-5 text-amber-500 shrink-0 animate-pulse" />
                     )}
-                    <span>{lang === "th" ? "การลงนามและส่งมอบงานจากแอปช่าง (Technician Field Sign-off)" : "Technician Field Sign-off & Completion"}</span>
+                    <span>{lang === "th" ? "การลงนามและรายงานส่งมอบงานของช่าง (Technician Field Sign-off)" : "Technician Field Sign-off & Report"}</span>
                   </h4>
                   <p className="text-[12px] text-ink-muted mt-0.5">
                     {lang === "th"
-                      ? "รับข้อมูลผลการปฏิบัติงาน ลายมือชื่อดิจิทัล และพิกัดหน้างานโดยตรงจากแอปพลิเคชันช่าง Cirrus EMS"
-                      : "Directly receives completion report, digital signature, and GPS coordinates from Cirrus EMS Technician App"}
+                      ? "รับข้อมูลผลการปฏิบัติงานจริงและรายงานจากช่างผู้รับผิดชอบ"
+                      : "Directly tracks completion report and sign-off from assigned technician"}
                   </p>
                 </div>
 
@@ -1110,12 +1080,12 @@ export default function WorkOrderDetailPage() {
                   {isTechnicianSignedFromApp ? (
                     <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-3.5 py-1.5 text-[12px] font-bold text-emerald-700 dark:text-emerald-300 shadow-xs">
                       <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
-                      <span>{lang === "th" ? "📱 ลงนามและส่งมอบผ่านแอปช่างแล้ว" : "SIGNED & SUBMITTED VIA APP"}</span>
+                      <span>{lang === "th" ? "✓ ส่งมอบงานในระบบแล้ว" : "REPORT SUBMITTED"}</span>
                     </div>
                   ) : (
-                    <div className="inline-flex items-center gap-2 rounded-full border border-amber-500/40 bg-amber-500/15 px-3.5 py-1.5 text-[12px] font-bold text-amber-700 dark:text-amber-300 shadow-xs">
+                    <div className="inline-flex items-center gap-2 rounded-full border border-amber-500/40 bg-amber-500/15 px-3.5 py-1.5 text-[12px] font-semibold text-amber-700 dark:text-amber-300 shadow-xs">
                       <span className="h-2 w-2 rounded-full bg-amber-500 animate-ping" />
-                      <span>{lang === "th" ? "⏳ รอช่างลงนามส่งมอบในแอปมือถือ" : "AWAITING TECHNICIAN APP SIGN-OFF"}</span>
+                      <span>{lang === "th" ? "⏳ รอดำเนินการส่งมอบงาน" : "AWAITING TECHNICIAN REPORT"}</span>
                     </div>
                   )}
                 </div>
@@ -1163,12 +1133,12 @@ export default function WorkOrderDetailPage() {
                       </span>
                     ) : (
                       <span className="text-amber-600 font-medium">
-                        {lang === "th" ? "รอช่างเลือกเพื่อ Check-In" : "Pending Check-In"}
+                        {lang === "th" ? "รอช่างส่งรายงาน" : "Pending Report"}
                       </span>
                     )}
                   </div>
                   <div className="text-[10px] text-ink-faint mt-1">
-                    {lang === "th" ? "ใช้สำหรับ Login ในแอป" : "Used for mobile login"}
+                    {workOrder?.number ? `#${workOrder.number}` : "Work Order"}
                   </div>
                 </div>
 
@@ -1176,7 +1146,7 @@ export default function WorkOrderDetailPage() {
                 <div className="rounded-(--radius-lg) border border-line bg-surface/90 p-3.5 shadow-2xs">
                   <div className="flex items-center gap-2 text-ink-muted text-[11px] mb-1 font-medium">
                     <Clock className="h-4 w-4 text-accent" />
-                    <span>{lang === "th" ? "เวลาปฏิบัติงานจริง" : "Actual Shift Hours"}</span>
+                    <span>{lang === "th" ? "เวลาปฏิบัติงานตามกะ" : "Assigned Shift Hours"}</span>
                   </div>
                   <div className="font-mono font-bold text-[15px] text-ink">
                     {activeDispatch?.startTime || "08:00"} - {activeDispatch?.endTime || "17:00"} {lang === "th" ? "น." : ""}
@@ -1200,131 +1170,85 @@ export default function WorkOrderDetailPage() {
                       ? (DISPATCH_LOCATIONS.find((l) => l.value === activeDispatch.location)?.[lang] || activeDispatch.location)
                       : (lang === "th" ? "ห้องเครื่องยนต์ใหญ่" : "Main Engine Room")}
                   </div>
-                  <div className="text-[11px] text-emerald-600 font-medium mt-0.5 flex items-center gap-1">
-                    <ShieldCheck className="h-3.5 w-3.5" />
-                    <span>{lang === "th" ? "พิกัด GPS ได้รับการยืนยัน" : "GPS Coordinates Verified"}</span>
+                  <div className="text-[11px] text-accent font-medium mt-0.5 flex items-center gap-1">
+                    <MapPin className="h-3.5 w-3.5" />
+                    <span>{lang === "th" ? "ตำแหน่งตามใบสั่งงาน" : "Work Area"}</span>
                   </div>
                   <div className="text-[10px] text-ink-faint mt-1">
-                    Drydock Berth 2
+                    {vessel?.name ? `${lang === "th" ? "เรือ: " : "Vessel: "}${vessel.name}` : (lang === "th" ? "พื้นที่หน้างานในอู่" : "Yard Work Area")}
                   </div>
                 </div>
               </div>
 
-              {/* Main Content Box: Field Findings or Awaiting Instructions */}
-              {isTechnicianSignedFromApp ? (
+              {/* Main Content Box: Real Field Findings or Truthful Empty State */}
+              {isTechnicianSignedFromApp && matchedReport ? (
                 <div className="space-y-3">
                   <div className="rounded-(--radius-lg) border border-line/80 bg-surface p-4 shadow-2xs space-y-2">
                     <div className="flex items-center justify-between border-b border-line/60 pb-2">
                       <span className="text-[12px] font-bold text-accent flex items-center gap-1.5 uppercase tracking-wide">
                         <FileText className="h-4 w-4" />
-                        {lang === "th" ? "รายงานผลการซ่อมและข้อคิดเห็นจากหน้างาน (Field Inspection Report & Findings):" : "Field Inspection Report & Findings from Mobile App:"}
+                        {lang === "th" ? `รายงานผลการซ่อมเลขที่ ${matchedReport.reportNumber}:` : `Field Report #${matchedReport.reportNumber}:`}
                       </span>
-                      <span className="text-[11px] font-mono text-emerald-600 font-semibold">
-                        QC Rating: 98% (Pass)
+                      <span className="text-[11px] font-mono text-emerald-600 font-semibold uppercase">
+                        {matchedReport.status}
                       </span>
                     </div>
 
-                    <p className="text-[13.5px] leading-relaxed text-ink pt-1">
-                      {matchedReport?.findings || activeDispatch?.taskDescription || (
-                        lang === "th"
-                          ? "ช่างเทคนิคได้ถอดประกอบ ตรวจวัดระยะเคลียแรนซ์ และเปลี่ยนชุดซีลตามมาตรฐานความปลอดภัยทางเรือเรียบร้อย ทดสอบแรงดัน 25 Bar ไม่พบรอยรั่วซึม อุปกรณ์พร้อมใช้งานและส่งมอบ (บันทึกและส่งข้อมูลรับรองผ่านแอปช่าง Cirrus EMS)"
-                          : "Disassembly, clearance measurement, and seal replacement completed to marine safety specifications. Hydrostatic pressure test at 25 Bar verified zero leakage. Ready for handover."
-                      )}
+                    <p className="text-[13.5px] leading-relaxed text-ink pt-1 whitespace-pre-wrap">
+                      {matchedReport.findings || matchedReport.workDescription || (lang === "th" ? "ไม่มีบันทึกข้อตรวจพบเพิ่มเติม" : "No additional findings recorded")}
                     </p>
 
-                    <div className="flex flex-wrap items-center gap-2 pt-2 text-[11px] text-ink-muted">
-                      <span className="rounded bg-chrome px-2 py-0.5 border border-line font-medium">
-                        ✓ {lang === "th" ? "เปลี่ยนชุดซีลเพลาเรียบร้อย" : "Seal Kit Renewed"}
-                      </span>
-                      <span className="rounded bg-chrome px-2 py-0.5 border border-line font-medium">
-                        ✓ {lang === "th" ? "ทดสอบแรงดันท่อส่งน้ำ" : "Pressure Tested"}
-                      </span>
-                      <span className="rounded bg-chrome px-2 py-0.5 border border-line font-medium">
-                        ✓ {lang === "th" ? "ถ่ายรูปหน้างานบันทึกในระบบ 2 รูป" : "2 Site Photos Uploaded"}
-                      </span>
-                    </div>
+                    {matchedReport.recommendations && (
+                      <div className="mt-2 text-[12px] text-ink-muted bg-surface-subtle p-2.5 rounded border border-line/50">
+                        <span className="font-semibold text-ink">{lang === "th" ? "ข้อเสนอแนะ: " : "Recommendations: "}</span>
+                        {matchedReport.recommendations}
+                      </div>
+                    )}
                   </div>
 
-                  {/* Digital Signature Verification Card */}
-                  <div className="rounded-(--radius-lg) border border-emerald-500/40 bg-emerald-500/10 p-3 text-[12px] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="flex items-center gap-2.5">
-                      <div className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 shrink-0">
-                        <Fingerprint className="h-5 w-5" />
-                      </div>
+                  {matchedReport.customerSignature && (
+                    <div className="rounded-(--radius-lg) border border-emerald-500/40 bg-emerald-500/10 p-3 text-[12px] flex items-center gap-2.5">
+                      <Fingerprint className="h-5 w-5 text-emerald-600 shrink-0" />
                       <div>
                         <div className="font-semibold text-emerald-900 dark:text-emerald-200">
-                          {lang === "th" ? "ลายมือชื่อดิจิทัลได้รับการยืนยัน (Digital Signature Verified ✓)" : "Digital Signature Authenticated ✓"}
+                          {lang === "th" ? `ลงนามรับมอบงานโดย: ${matchedReport.customerName || "ตัวแทนเรือ"}` : `Signed off by: ${matchedReport.customerName || "Vessel Representative"}`}
                         </div>
-                        <div className="text-[11px] text-emerald-700 dark:text-emerald-300 font-mono">
-                          SHA256: 8a4f9b2e7c10d3f6 · {lang === "th" ? "ประทับเวลาส่งงาน:" : "Timestamp:"} {activeDispatch?.date || "2026-11-26"} 16:45:00 {lang === "th" ? "น." : ""}
+                        <div className="text-[11px] text-emerald-700 dark:text-emerald-300">
+                          {matchedReport.customerSignature}
                         </div>
                       </div>
                     </div>
-
-                    <div className="flex items-center gap-2">
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        onClick={handleSyncFromMobileApp}
-                        disabled={isSyncingMobile}
-                        className="h-8 px-3 text-[11px] gap-1.5 border-emerald-500/40 hover:bg-emerald-500/10"
-                      >
-                        <RefreshCw className={cn("h-3 w-3", isSyncingMobile && "animate-spin")} />
-                        <span>{isSyncingMobile ? (lang === "th" ? "กำลังซิงค์..." : "Syncing...") : (lang === "th" ? "ซิงค์อัปเดต" : "Sync Latest")}</span>
-                      </Button>
-                      <button
-                        type="button"
-                        onClick={handleResetMobileSignOff}
-                        className="text-[11px] text-ink-muted hover:text-rose-600 underline cursor-pointer px-2 py-1"
-                      >
-                        {lang === "th" ? "รีเซ็ตสถานะ" : "Reset"}
-                      </button>
-                    </div>
-                  </div>
+                  )}
                 </div>
               ) : (
-                <div className="rounded-(--radius-lg) border-2 border-dashed border-amber-500/40 bg-amber-500/5 p-4 sm:p-5 space-y-4">
+                <div className="rounded-(--radius-lg) border-2 border-dashed border-amber-500/40 bg-amber-500/5 p-4 sm:p-5 space-y-3">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="space-y-1">
                       <h5 className="font-semibold text-[15px] text-amber-900 dark:text-amber-200 flex items-center gap-2">
-                        <Smartphone className="h-4 w-4 text-amber-600" />
-                        <span>{lang === "th" ? "ระบบกำลังรอข้อมูลส่งมอบงานจากแอปพลิเคชันช่าง" : "Awaiting Field Completion from Technician App"}</span>
+                        <Clock className="h-4 w-4 text-amber-600" />
+                        <span>{lang === "th" ? "ยังไม่มีบันทึกรายงานผลการส่งมอบงานในระบบ" : "Awaiting Technician Report"}</span>
                       </h5>
                       <p className="text-[12px] text-ink-muted leading-relaxed max-w-2xl">
                         {lang === "th"
-                          ? `ช่าง ${techNameDisplay} ต้องเปิดแอปพลิเคชันมือถือ กดเลือก Job Code "${activeJobCode}" เพื่อทำการ Check-In ปฏิบัติงาน และเมื่อเสร็จสิ้นให้กด Check-Out พร้อมลงลายมือชื่อส่งมอบงาน ระบบจะรับข้อมูลมาแสดงที่นี่โดยอัตโนมัติ`
-                          : `Technician ${techNameDisplay} needs to open the mobile app, select Job Code "${activeJobCode}", and submit sign-off upon completion.`}
+                          ? `ช่างผู้รับผิดชอบ (${techNameDisplay}) ยังไม่ได้ส่งรายงานผลการปฏิบัติงานสำหรับใบสั่งงานนี้ ข้อมูลผลการตรวจสอบจะแสดงขึ้นโดยอัตโนมัติเมื่อมีการบันทึกรายงานจริงลงในระบบ`
+                          : `The assigned technician (${techNameDisplay}) has not submitted a field report for this work order yet. Real findings will appear once recorded.`}
                       </p>
-                    </div>
-
-                    <div className="flex items-center gap-2 shrink-0">
-                      <Button
-                        type="button"
-                        size="sm"
-                        onClick={handleSyncFromMobileApp}
-                        disabled={isSyncingMobile}
-                        className="gap-1.5 text-[12px] h-9 shadow-xs"
-                      >
-                        <RefreshCw className={cn("h-3.5 w-3.5", isSyncingMobile && "animate-spin")} />
-                        <span>{isSyncingMobile ? (lang === "th" ? "กำลังดึงข้อมูล..." : "Syncing...") : (lang === "th" ? "ดึงข้อมูลจากแอปช่าง" : "Sync from Mobile App")}</span>
-                      </Button>
                     </div>
                   </div>
 
-                  {/* 3 Step Visual Guide */}
+                  {/* 3 Step Visual Guide based on real operational data */}
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2 border-t border-amber-500/20 text-[12px]">
                     <div className="rounded bg-surface/80 p-2.5 border border-line/60">
-                      <div className="font-semibold text-ink">1. ช่างสแกน / เลือก Job Code</div>
+                      <div className="font-semibold text-ink">{lang === "th" ? "1. รหัสอ้างอิงช่าง" : "1. Reference Job Code"}</div>
                       <div className="font-mono text-accent text-[11px] mt-0.5">{activeJobCode}</div>
                     </div>
                     <div className="rounded bg-surface/80 p-2.5 border border-line/60">
-                      <div className="font-semibold text-ink">2. ปฏิบัติงานตามกะมาตรฐาน</div>
-                      <div className="text-ink-muted text-[11px] mt-0.5">08:00 - 17:00 น. (ห้องเครื่องยนต์)</div>
+                      <div className="font-semibold text-ink">{lang === "th" ? "2. กะงานที่มอบหมาย" : "2. Scheduled Shift"}</div>
+                      <div className="text-ink-muted text-[11px] mt-0.5">{activeDispatch?.startTime || "08:00"} - {activeDispatch?.endTime || "17:00"} {lang === "th" ? "น." : ""}</div>
                     </div>
                     <div className="rounded bg-surface/80 p-2.5 border border-line/60">
-                      <div className="font-semibold text-ink">3. กด Check-Out & ลงชื่อในแอป</div>
-                      <div className="text-emerald-600 text-[11px] font-medium mt-0.5">ระบบจะอัปเดตอัตโนมัติทันที</div>
+                      <div className="font-semibold text-ink">{lang === "th" ? "3. สถานะรายงาน" : "3. Report Status"}</div>
+                      <div className="text-amber-600 text-[11px] font-medium mt-0.5">{lang === "th" ? "รอการส่งมอบงานจริง" : "Pending real submission"}</div>
                     </div>
                   </div>
                 </div>
