@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/Input.tsx";
 import { toast } from "sonner";
 import { useLanguage } from "@/contexts/language.tsx";
 import { useCreateTechnician } from "@/api/team-members.ts";
-import { UserPlus, Clock } from "lucide-react";
+import { UserPlus, Clock, Sparkles } from "lucide-react";
 
 export function AddTechnicianDrawer({
   open,
@@ -80,48 +80,84 @@ export function AddTechnicianDrawer({
     <Drawer
       open={open}
       onOpenChange={onOpenChange}
-      title={lang === "th" ? "เพิ่มช่างเทคนิคใหม่" : "Add New Technician"}
+      width="640px"
+      title={lang === "th" ? "👷 เพิ่มช่างเทคนิคใหม่" : "👷 Add New Technician"}
       subtitle={
         lang === "th"
           ? "บันทึกข้อมูลช่างใหม่เข้าสู่ทีมปฏิบัติงาน พร้อมจัดสรรกะงาน 08:00 - 17:00 น."
           : "Register a new technician to crew roster with 08:00 - 17:00 shift availability"
       }
+      footer={({ requestClose }) => (
+        <div className="flex w-full items-center justify-between">
+          <div className="hidden sm:flex items-center gap-1.5 text-[11px] text-ink-muted">
+            <Clock className="h-3.5 w-3.5 text-accent" />
+            <span>
+              {lang === "th"
+                ? "ตารางเวลางานเริ่มต้น: 08:00 - 17:00 น."
+                : "Default Working Hours: 08:00 - 17:00"}
+            </span>
+          </div>
+          <div className="flex items-center gap-2.5 ml-auto">
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={requestClose}
+              disabled={createTechnician.isPending}
+              className="text-[13px] h-9 px-4"
+            >
+              {t.common.cancel}
+            </Button>
+            <Button
+              type="submit"
+              form="add-technician-form"
+              disabled={createTechnician.isPending}
+              className="gap-2 bg-accent hover:bg-accent/90 text-white text-[13px] font-semibold h-9 px-5 shadow-sm"
+            >
+              <UserPlus className="h-4 w-4" />
+              {createTechnician.isPending
+                ? t.common.saving
+                : (lang === "th" ? "บันทึกข้อมูลช่างใหม่" : "Save Technician")}
+            </Button>
+          </div>
+        </div>
+      )}
     >
-      <form onSubmit={handleSubmit} className="flex flex-1 flex-col justify-between space-y-6">
-        <div className="space-y-4">
-          <Field label={lang === "th" ? "ชื่อ - นามสกุล ช่างเทคนิค *" : "Technician Name *"}>
+      <form id="add-technician-form" onSubmit={handleSubmit} className="space-y-4">
+        <Field label={lang === "th" ? "ชื่อ - นามสกุล ช่างเทคนิค *" : "Technician Name *"}>
+          <Input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder={lang === "th" ? "เช่น ช่างเอก ชัยชนะ หรือ ช่างโต้ง" : "e.g. John Miller"}
+            required
+            autoFocus
+          />
+        </Field>
+
+        <div className="grid grid-cols-2 gap-3">
+          <Field label={lang === "th" ? "รหัสพนักงาน" : "Employee Code"}>
             <Input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder={lang === "th" ? "เช่น ช่างเอก ชัยชนะ หรือ ช่างโต้ง" : "e.g. John Miller"}
-              required
+              value={employeeCode}
+              onChange={(e) => setEmployeeCode(e.target.value)}
+              placeholder="261101"
             />
           </Field>
 
-          <div className="grid grid-cols-2 gap-3">
-            <Field label={lang === "th" ? "รหัสพนักงาน" : "Employee Code"}>
-              <Input
-                value={employeeCode}
-                onChange={(e) => setEmployeeCode(e.target.value)}
-                placeholder="261101"
-              />
-            </Field>
+          <Field label={lang === "th" ? "ประสบการณ์ (ปี)" : "Years of Experience"}>
+            <Input
+              type="number"
+              min="0"
+              value={years}
+              onChange={(e) => setYears(e.target.value)}
+            />
+          </Field>
+        </div>
 
-            <Field label={lang === "th" ? "ประสบการณ์ (ปี)" : "Years of Experience"}>
-              <Input
-                type="number"
-                min="0"
-                value={years}
-                onChange={(e) => setYears(e.target.value)}
-              />
-            </Field>
-          </div>
-
+        <div className="grid grid-cols-2 gap-3">
           <Field label={lang === "th" ? "ตำแหน่ง / บทบาท" : "Role / Position"}>
             <Input
               value={roleTitleTh}
               onChange={(e) => setRoleTitleTh(e.target.value)}
-              placeholder={lang === "th" ? "เช่น ช่างเครื่องกลเรือ, ช่างไฟฟ้าเรือ, ช่างเชื่อม" : "e.g. Marine Mechanical Technician"}
+              placeholder={lang === "th" ? "เช่น ช่างเครื่องกลเรือ, ช่างไฟฟ้าเรือ" : "e.g. Marine Mechanical Tech"}
             />
           </Field>
 
@@ -129,56 +165,37 @@ export function AddTechnicianDrawer({
             <Input
               value={specializationTh}
               onChange={(e) => setSpecializationTh(e.target.value)}
-              placeholder={lang === "th" ? "เช่น ซ่อมโอเวอร์ฮอลเครื่องยนต์หลัก, ซ่อมปั๊มน้ำทะเล" : "e.g. Engine Overhaul & Sea Water Pumps"}
+              placeholder={lang === "th" ? "เช่น ซ่อมโอเวอร์ฮอลเครื่องยนต์หลัก" : "e.g. Engine Overhaul"}
             />
           </Field>
+        </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <Field label={lang === "th" ? "เบอร์โทรศัพท์ติดต่อ" : "Phone Number"}>
-              <Input
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                placeholder="+66 81 234 5678"
-              />
-            </Field>
-
-            <Field label={lang === "th" ? "อีเมล" : "Email"}>
-              <Input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="technician@cirrus.local"
-              />
-            </Field>
-          </div>
-
-          <Field label={lang === "th" ? "ทักษะความสามารถ (คั่นด้วยจุลภาค , )" : "Skills (comma separated)"}>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label={lang === "th" ? "เบอร์โทรศัพท์ติดต่อ" : "Phone Number"}>
             <Input
-              value={skillsRaw}
-              onChange={(e) => setSkillsRaw(e.target.value)}
-              placeholder={lang === "th" ? "เช่น Shaft Alignment, Valve Reseal, SMAW Welding" : "Shaft Alignment, Valve Reseal"}
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="+66 81 234 5678"
             />
           </Field>
 
-          <div className="flex items-center gap-2 rounded-(--radius-md) border border-accent/20 bg-accent-tint/40 p-3 text-[12px] text-accent">
-            <Clock className="h-4 w-4 shrink-0" />
-            <span>
-              {lang === "th"
-                ? "ตารางเวลาทำงานเริ่มต้น: 08:00 - 17:00 น. (อัตโนมัติ)"
-                : "Default Working Hours: 08:00 - 17:00 (Auto)"}
-            </span>
-          </div>
+          <Field label={lang === "th" ? "อีเมล" : "Email"}>
+            <Input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="technician@cirrus.local"
+            />
+          </Field>
         </div>
 
-        <div className="flex items-center justify-end gap-2 border-t border-line pt-4">
-          <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-            {t.common.cancel}
-          </Button>
-          <Button type="submit" disabled={createTechnician.isPending} className="gap-2">
-            <UserPlus className="h-4 w-4" />
-            {lang === "th" ? "บันทึกข้อมูลช่างใหม่" : "Save New Technician"}
-          </Button>
-        </div>
+        <Field label={lang === "th" ? "ทักษะความสามารถ (คั่นด้วยจุลภาค , )" : "Skills (comma separated)"}>
+          <Input
+            value={skillsRaw}
+            onChange={(e) => setSkillsRaw(e.target.value)}
+            placeholder={lang === "th" ? "เช่น Shaft Alignment, Valve Reseal, SMAW Welding" : "Shaft Alignment, Valve Reseal"}
+          />
+        </Field>
       </form>
     </Drawer>
   );

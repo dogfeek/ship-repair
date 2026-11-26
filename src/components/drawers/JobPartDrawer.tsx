@@ -104,7 +104,7 @@ export function JobPartDrawer({
       onOpenChange={onOpenChange}
       title={t.drawers.newJobPart}
       subtitle={lang === "th" ? "บันทึกอะไหล่ที่ต้องการเบิกใช้งานสำหรับโครงการนี้" : "Record parts or materials requested for this project"}
-      width="460px"
+      width="520px"
       dirty={formState.isDirty}
       footer={({ requestClose }) => (
         <>

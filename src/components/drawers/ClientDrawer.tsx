@@ -15,6 +15,7 @@ import { useCreateClient, useUpdateClient, CLIENT_STATUSES, PIPELINE_STAGES, typ
 import { useTeamMembers } from "@/api/team-members.ts";
 import { ApiError } from "@/api/client.ts";
 import { useLanguage } from "@/contexts/language.tsx";
+import { Building2, Briefcase, FileText } from "lucide-react";
 
 const NO_ONE = "__none__";
 
@@ -117,10 +118,10 @@ export function ClientDrawer({ open, onOpenChange, client }: { open: boolean; on
     try {
       if (isEditing) {
         await updateClient.mutateAsync(payload);
-        toast.success("Client updated");
+        toast.success(lang === "th" ? "บันทึกการแก้ไขข้อมูลลูกค้าเรียบร้อย" : "Client updated");
       } else {
         await createClient.mutateAsync(payload);
-        toast.success("Client created");
+        toast.success(lang === "th" ? "เพิ่มข้อมูลลูกค้าใหม่เรียบร้อย" : "Client created");
       }
       onOpenChange(false);
     } catch (err) {
@@ -128,7 +129,7 @@ export function ClientDrawer({ open, onOpenChange, client }: { open: boolean; on
       if (serverMessages) {
         setFormError(serverMessages.join("; "));
       } else {
-        toast.error(err instanceof ApiError ? err.message : "Something went wrong");
+        toast.error(err instanceof ApiError ? err.message : (lang === "th" ? "เกิดข้อผิดพลาดในการบันทึก" : "Something went wrong"));
       }
     }
   };
@@ -140,119 +141,166 @@ export function ClientDrawer({ open, onOpenChange, client }: { open: boolean; on
       title={
         isEditing
           ? (lang === "th" ? `✏️ แก้ไขข้อมูลลูกค้า: ${client?.name || ""}` : `✏️ Edit Client: ${client?.name || ""}`)
-          : (lang === "th" ? "➕ เพิ่มลูกค้าใหม่" : "New Client")
+          : (lang === "th" ? "🏢 เพิ่มลูกค้าใหม่" : "🏢 New Client")
       }
-      subtitle={lang === "th" ? "บันทึกข้อมูลติดต่อ บริษัท และรายละเอียดลูกค้า" : "Client or prospect."}
-      width="580px"
+      subtitle={lang === "th" ? "บันทึกข้อมูลติดต่อ บริษัท และรายละเอียดลูกค้า" : "Client or prospect company profile."}
+      width="660px"
       dirty={formState.isDirty}
       footer={({ requestClose }) => (
-        <>
-          <Button variant="ghost" onClick={requestClose} disabled={isPending}>
+        <div className="flex w-full items-center justify-end gap-2.5">
+          <Button variant="ghost" onClick={requestClose} disabled={isPending} className="text-[13px] h-9.5 px-4">
             {t.common.cancel}
           </Button>
-          <Button variant="primary" onClick={handleSubmit(onSubmit)} disabled={isPending}>
+          <Button
+            variant="primary"
+            onClick={handleSubmit(onSubmit)}
+            disabled={isPending}
+            className="gap-2 bg-accent hover:bg-accent/90 text-white text-[13px] font-semibold h-9.5 px-5 shadow-sm"
+          >
             {isPending ? t.common.saving : isEditing ? t.common.save : t.common.new}
           </Button>
-        </>
+        </div>
       )}
     >
       <form className="space-y-5" onSubmit={handleSubmit(onSubmit)}>
         <FormAlert message={formError} />
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Name" required error={formState.errors.name?.message} className="col-span-2">
-            <Input autoFocus {...register("name")} />
-          </Field>
-          <Field label="Company" className="col-span-2">
-            <Input {...register("companyName")} />
-          </Field>
-          <Field label="Email">
-            <Input type="email" {...register("email")} />
-          </Field>
-          <Field label="Phone">
-            <Input {...register("phone")} />
-          </Field>
-          <Field label="Address" className="col-span-2">
-            <Input {...register("address")} />
-          </Field>
-          <Field label="City">
-            <Input {...register("city")} />
-          </Field>
-          <Field label="Country">
-            <Input {...register("country")} />
-          </Field>
-          <Field label="Website">
-            <Input {...register("website")} />
-          </Field>
-          <Field label="Industry">
-            <Input {...register("industry")} />
-          </Field>
+
+        {/* Section 1: ข้อมูลบริษัท & ผู้ติดต่อ */}
+        <div className="space-y-3 rounded-(--radius-lg) border border-line/70 bg-surface-subtle/30 p-4">
+          <div className="flex items-center gap-2 pb-1 border-b border-line/50">
+            <Building2 className="h-4 w-4 text-accent" />
+            <h3 className="text-[13px] font-bold text-ink">
+              {lang === "th" ? "ข้อมูลบริษัท & ผู้ติดต่อ" : "Company & Contact Information"}
+            </h3>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <Field label={lang === "th" ? "ชื่อลูกค้า / ตัวแทน *" : "Contact Name *"} required error={formState.errors.name?.message} className="col-span-2">
+              <Input autoFocus placeholder={lang === "th" ? "เช่น คุณสมเกียรติ พงษ์ศิริ" : "e.g. John Doe"} {...register("name")} />
+            </Field>
+
+            <Field label={lang === "th" ? "ชื่อบริษัท / สายการเดินเรือ" : "Company / Shipping Line"} className="col-span-2">
+              <Input placeholder={lang === "th" ? "เช่น บจก. สยามมารีน โลจิสติกส์" : "e.g. Siam Marine Logistics Co., Ltd."} {...register("companyName")} />
+            </Field>
+
+            <Field label={lang === "th" ? "อีเมลติดต่อ" : "Email"}>
+              <Input type="email" placeholder="contact@company.com" {...register("email")} />
+            </Field>
+
+            <Field label={lang === "th" ? "เบอร์โทรศัพท์" : "Phone"}>
+              <Input placeholder="+66 81 234 5678" {...register("phone")} />
+            </Field>
+
+            <Field label={lang === "th" ? "ที่อยู่สำนักงาน" : "Address"} className="col-span-2">
+              <Input placeholder={lang === "th" ? "เลขที่ อาคาร ถนน แขวง/ตำบล" : "Street address"} {...register("address")} />
+            </Field>
+
+            <Field label={lang === "th" ? "เมือง / จังหวัด" : "City"}>
+              <Input placeholder={lang === "th" ? "สมุทรปราการ" : "Bangkok"} {...register("city")} />
+            </Field>
+
+            <Field label={lang === "th" ? "ประเทศ" : "Country"}>
+              <Input placeholder={lang === "th" ? "ไทย" : "Thailand"} {...register("country")} />
+            </Field>
+
+            <Field label={lang === "th" ? "เว็บไซต์" : "Website"}>
+              <Input placeholder="https://..." {...register("website")} />
+            </Field>
+
+            <Field label={lang === "th" ? "ประเภทธุรกิจ / อุตสาหกรรม" : "Industry"}>
+              <Input placeholder={lang === "th" ? "เช่น การขนส่งสินค้าทางเรือ, ประมง" : "e.g. Commercial Shipping"} {...register("industry")} />
+            </Field>
+          </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Status">
-            <Controller
-              control={control}
-              name="status"
-              render={({ field }) => (
-                <Select value={field.value} onValueChange={field.onChange}>
-                  {CLIENT_STATUSES.map((s) => (
-                    <SelectOption key={s} value={s}>
-                      {s}
-                    </SelectOption>
-                  ))}
-                </Select>
-              )}
-            />
-          </Field>
-          <Field label="Pipeline Stage">
-            <Controller
-              control={control}
-              name="pipelineStage"
-              render={({ field }) => (
-                <Select value={field.value} onValueChange={field.onChange}>
-                  {PIPELINE_STAGES.map((s) => (
-                    <SelectOption key={s} value={s}>
-                      {s}
-                    </SelectOption>
-                  ))}
-                </Select>
-              )}
-            />
-          </Field>
+        {/* Section 2: สถานะและการขาย */}
+        <div className="space-y-3 rounded-(--radius-lg) border border-line/70 bg-surface-subtle/30 p-4">
+          <div className="flex items-center gap-2 pb-1 border-b border-line/50">
+            <Briefcase className="h-4 w-4 text-accent" />
+            <h3 className="text-[13px] font-bold text-ink">
+              {lang === "th" ? "สถานะการขาย & ผู้ดูแลบัญชี" : "Sales Pipeline & Account"}
+            </h3>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <Field label={lang === "th" ? "สถานะลูกค้า" : "Client Status"}>
+              <Controller
+                control={control}
+                name="status"
+                render={({ field }) => (
+                  <Select value={field.value} onValueChange={field.onChange}>
+                    {CLIENT_STATUSES.map((s) => (
+                      <SelectOption key={s} value={s}>
+                        {s}
+                      </SelectOption>
+                    ))}
+                  </Select>
+                )}
+              />
+            </Field>
+
+            <Field label={lang === "th" ? "ขั้นตอนในกระบวนการขาย" : "Pipeline Stage"}>
+              <Controller
+                control={control}
+                name="pipelineStage"
+                render={({ field }) => (
+                  <Select value={field.value} onValueChange={field.onChange}>
+                    {PIPELINE_STAGES.map((s) => (
+                      <SelectOption key={s} value={s}>
+                        {s}
+                      </SelectOption>
+                    ))}
+                  </Select>
+                )}
+              />
+            </Field>
+
+            <Field label={lang === "th" ? "ผู้ดูแลบัญชีลูกค้า" : "Assigned To"}>
+              <Controller
+                control={control}
+                name="assignedTo"
+                render={({ field }) => (
+                  <Select value={field.value} onValueChange={field.onChange} placeholder={lang === "th" ? "ยังไม่ระบุ" : "Unassigned"}>
+                    <SelectOption value={NO_ONE}>{lang === "th" ? "ยังไม่ระบุ" : "Unassigned"}</SelectOption>
+                    {people.map((m) => (
+                      <SelectOption key={m.id} value={m.id}>
+                        {m.name}
+                      </SelectOption>
+                    ))}
+                  </Select>
+                )}
+              />
+            </Field>
+
+            <Field label={lang === "th" ? "มูลค่าสัญญาคาดการณ์ (บาท)" : "Deal Value (THB)"}>
+              <Input type="number" min={0} step="0.01" placeholder="0.00" {...register("dealValue")} />
+            </Field>
+          </div>
         </div>
 
-        <Field label="Assigned To">
-          <Controller
-            control={control}
-            name="assignedTo"
-            render={({ field }) => (
-              <Select value={field.value} onValueChange={field.onChange} placeholder="Unassigned">
-                <SelectOption value={NO_ONE}>Unassigned</SelectOption>
-                {people.map((m) => (
-                  <SelectOption key={m.id} value={m.id}>
-                    {m.name}
-                  </SelectOption>
-                ))}
-              </Select>
-            )}
-          />
-        </Field>
+        {/* Section 3: แท็กและบันทึกเพิ่มเติม */}
+        <div className="space-y-3 rounded-(--radius-lg) border border-line/70 bg-surface-subtle/30 p-4">
+          <div className="flex items-center gap-2 pb-1 border-b border-line/50">
+            <FileText className="h-4 w-4 text-accent" />
+            <h3 className="text-[13px] font-bold text-ink">
+              {lang === "th" ? "แท็ก & บันทึกเพิ่มเติม" : "Tags & Remarks"}
+            </h3>
+          </div>
 
-        <Field label="Deal Value">
-          <Input type="number" min={0} step="0.01" {...register("dealValue")} />
-        </Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label={lang === "th" ? "แหล่งที่มาลูกค้า" : "Source"}>
+              <Input placeholder={lang === "th" ? "เช่น ลูกค้าเก่าแนะนำ, งานจัดแสดง" : "e.g. Referral"} {...register("source")} />
+            </Field>
 
-        <Field label="Tags">
-          <Controller control={control} name="tags" render={({ field }) => <TagInput value={field.value} onChange={field.onChange} />} />
-        </Field>
+            <Field label={lang === "th" ? "แท็ก / ป้ายกำกับ" : "Tags"}>
+              <Controller control={control} name="tags" render={({ field }) => <TagInput value={field.value} onChange={field.onChange} />} />
+            </Field>
 
-        <Field label="Source">
-          <Input {...register("source")} />
-        </Field>
-
-        <Field label="Notes">
-          <Textarea rows={3} {...register("notes")} />
-        </Field>
+            <Field label={lang === "th" ? "บันทึกเพิ่มเติม" : "Notes"} className="col-span-2">
+              <Textarea rows={2} placeholder={lang === "th" ? "ระบุรายละเอียดข้อกำหนดเฉพาะของลูกค้า..." : "Notes..."} {...register("notes")} />
+            </Field>
+          </div>
+        </div>
       </form>
     </Drawer>
   );
