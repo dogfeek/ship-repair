@@ -1,8 +1,10 @@
 import { useState, useMemo } from "react";
 import { Link } from "react-router-dom";
+import { toast } from "sonner";
 import { Drawer } from "@/components/ui/Drawer.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { Input } from "@/components/ui/Input.tsx";
+import { ConfirmPopover } from "@/components/ui/ConfirmPopover.tsx";
 import {
   Calendar,
   Clock,
@@ -23,6 +25,7 @@ import {
   Briefcase,
   Layers,
   Sparkles,
+  Trash2,
 } from "lucide-react";
 import {
   type TechnicianDispatch,
@@ -30,6 +33,7 @@ import {
   DISPATCH_ROLE_LABELS,
   type DispatchRole,
   type DispatchStatus,
+  useDeleteDispatch,
 } from "@/api/technician-dispatches.ts";
 import { type TeamMember } from "@/api/team-members.ts";
 import { useLanguage } from "@/contexts/language.tsx";
@@ -93,8 +97,18 @@ export function TechnicianScheduleDrawer({
   const { lang, t } = useLanguage();
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
+  const deleteDispatch = useDeleteDispatch();
 
   const profile = technician?.profile;
+
+  const handleDeleteShift = async (shiftId: string) => {
+    try {
+      await deleteDispatch.mutateAsync(shiftId);
+      toast.success(lang === "th" ? "ลบกะงานของช่างเรียบร้อยแล้ว" : "Shift deleted successfully");
+    } catch {
+      toast.error(lang === "th" ? "เกิดข้อผิดพลาดในการลบกะงาน" : "Failed to delete shift");
+    }
+  };
 
   // Filter and sort dispatches
   const filteredDispatches = useMemo(() => {
@@ -403,9 +417,32 @@ export function TechnicianScheduleDrawer({
                               )}
                             </div>
 
-                            <span className={cn("rounded px-2 py-0.5 text-[10.5px] font-bold border", statusInfo.color)}>
-                              {statusInfo[lang]}
-                            </span>
+                            <div className="flex items-center gap-2">
+                              <span className={cn("rounded px-2 py-0.5 text-[10.5px] font-bold border", statusInfo.color)}>
+                                {statusInfo[lang]}
+                              </span>
+
+                              <ConfirmPopover
+                                trigger={
+                                  <button
+                                    type="button"
+                                    className="flex h-6 w-6 items-center justify-center rounded text-ink-faint hover:bg-rose-500/10 hover:text-rose-500 transition cursor-pointer"
+                                    title={lang === "th" ? "ลบกะงานนี้ออกจากตารางช่าง" : "Remove shift"}
+                                    aria-label={t.common.delete}
+                                  >
+                                    <Trash2 className="h-3 w-3" />
+                                  </button>
+                                }
+                                title={lang === "th" ? "ยืนยันการลบกะงานนี้?" : "Delete this shift?"}
+                                description={
+                                  lang === "th"
+                                    ? `ต้องการลบกะงานวันที่ ${shift.date} (${shift.startTime} - ${shift.endTime} น.) ออกจากตารางของ ${technician.name} ใช่หรือไม่?`
+                                    : `Are you sure you want to remove this shift on ${shift.date}?`
+                                }
+                                loading={deleteDispatch.isPending}
+                                onConfirm={() => handleDeleteShift(shift.id)}
+                              />
+                            </div>
                           </div>
 
                           {/* Task Description */}

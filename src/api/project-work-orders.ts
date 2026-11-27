@@ -6,6 +6,10 @@
 // authenticated caller.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "./client.ts";
+import {
+  deleteDispatchesByWorkOrderId,
+  reconcileDispatchesWithWorkOrders,
+} from "./technician-dispatches.ts";
 
 export const WORK_ORDER_PRIORITIES = ["low", "medium", "high", "urgent"] as const;
 export type WorkOrderPriority = (typeof WORK_ORDER_PRIORITIES)[number];
@@ -180,6 +184,9 @@ export function useProjectWorkOrders(projectId: string | undefined) {
     queryKey: projectId ? key(projectId) : ["projects", "work-orders"],
     queryFn: async () => {
       const list = await apiClient.get<ProjectWorkOrder[]>(`/projects/${projectId}/work-orders`);
+      if (projectId && Array.isArray(list)) {
+        reconcileDispatchesWithWorkOrders(projectId, list);
+      }
       const store = getExtrasStore();
       return (list || []).map((wo) => {
         const extra = store[wo.id];
@@ -272,7 +279,16 @@ export function useUpdateProjectWorkOrder(projectId: string, id?: string) {
 export function useDeleteProjectWorkOrder(projectId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => apiClient.delete<void>(`/projects/${projectId}/work-orders/${id}`),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: key(projectId) }),
+    mutationFn: async (id: string) => {
+      const res = await apiClient.delete<void>(`/projects/${projectId}/work-orders/${id}`);
+      deleteDispatchesByWorkOrderId(id);
+      return res;
+    },
+    onSuccess: (_, id) => {
+      queryClient.invalidateQueries({ queryKey: key(projectId) });
+      queryClient.invalidateQueries({ queryKey: ["technician-dispatches"] });
+      queryClient.invalidateQueries({ queryKey: ["technician-dispatches", "work-order", id] });
+      queryClient.invalidateQueries({ queryKey: ["projects"] });
+    },
   });
 }

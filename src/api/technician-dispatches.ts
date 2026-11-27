@@ -200,6 +200,78 @@ export function checkTechnicianScheduleConflict({
 }
 
 const DISPATCH_STORAGE_KEY = "ems_technician_dispatches_store";
+const DISPATCH_INITIALIZED_KEY = "ems_technician_dispatches_initialized_v3";
+const DELETED_WORK_ORDERS_KEY = "ems_deleted_work_orders_store";
+const DELETED_DISPATCHES_KEY = "ems_deleted_dispatches_store";
+
+export function getDeletedWorkOrderIds(): Set<string> {
+  try {
+    const raw = localStorage.getItem(DELETED_WORK_ORDERS_KEY);
+    return raw ? new Set(JSON.parse(raw)) : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+export function recordDeletedWorkOrder(workOrderId: string) {
+  try {
+    const set = getDeletedWorkOrderIds();
+    set.add(workOrderId);
+    localStorage.setItem(DELETED_WORK_ORDERS_KEY, JSON.stringify(Array.from(set)));
+  } catch {
+    // ignore
+  }
+}
+
+export function getDeletedDispatchIds(): Set<string> {
+  try {
+    const raw = localStorage.getItem(DELETED_DISPATCHES_KEY);
+    return raw ? new Set(JSON.parse(raw)) : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+export function recordDeletedDispatch(dispatchId: string) {
+  try {
+    const set = getDeletedDispatchIds();
+    set.add(dispatchId);
+    localStorage.setItem(DELETED_DISPATCHES_KEY, JSON.stringify(Array.from(set)));
+  } catch {
+    // ignore
+  }
+}
+
+export function deleteDispatchesByWorkOrderId(workOrderId: string): TechnicianDispatch[] {
+  recordDeletedWorkOrder(workOrderId);
+  const all = getStoredDispatches();
+  const remaining = all.filter((d) => d.workOrderId !== workOrderId);
+  saveStoredDispatches(remaining);
+  return remaining;
+}
+
+export function reconcileDispatchesWithWorkOrders(projectId: string, activeWorkOrders: { id: string }[]) {
+  try {
+    const activeIds = new Set(activeWorkOrders.map((w) => w.id));
+    const all = getStoredDispatches();
+    let changed = false;
+    const remaining = all.filter((d) => {
+      // If dispatch belongs to this project, but workOrderId is not in active work orders from DB, it's deleted!
+      if (d.projectId === projectId && !activeIds.has(d.workOrderId)) {
+        changed = true;
+        recordDeletedWorkOrder(d.workOrderId);
+        return false;
+      }
+      return true;
+    });
+    if (changed) {
+      saveStoredDispatches(remaining);
+    }
+    return remaining;
+  } catch {
+    return [];
+  }
+}
 
 function computeHours(startTime: string, endTime: string, slotType?: string): number {
   if (slotType === "full_day" || (startTime === "08:00" && endTime === "17:00")) {
@@ -328,22 +400,35 @@ export const REAL_DB_WORK_ASSIGNMENTS: TechnicianDispatch[] = [
 
 function getStoredDispatches(): TechnicianDispatch[] {
   try {
+    const deletedWOs = getDeletedWorkOrderIds();
+    const deletedDispatches = getDeletedDispatchIds();
     const raw = localStorage.getItem(DISPATCH_STORAGE_KEY);
+    const initialized = localStorage.getItem(DISPATCH_INITIALIZED_KEY);
+
     let list: TechnicianDispatch[] = [];
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) {
-        list = parsed.filter((d) => d.workOrderId !== "seed-wo-1" && d.workOrderId !== "seed-wo-2");
+        list = parsed;
       }
+    } else if (!initialized) {
+      // First-time seed only
+      list = [...REAL_DB_WORK_ASSIGNMENTS];
+      localStorage.setItem(DISPATCH_INITIALIZED_KEY, "true");
     }
 
-    // Merge in real DB work assignments if not present
+    // Strictly filter out any dispatch tied to a deleted work order or deleted dispatch ID
     let changed = false;
-    for (const realItem of REAL_DB_WORK_ASSIGNMENTS) {
-      if (!list.some((d) => d.id === realItem.id)) {
-        list.push(realItem);
-        changed = true;
-      }
+    const initialLen = list.length;
+    list = list.filter((d) => {
+      if (deletedWOs.has(d.workOrderId)) return false;
+      if (deletedDispatches.has(d.id)) return false;
+      if (d.workOrderId === "seed-wo-1" || d.workOrderId === "seed-wo-2") return false;
+      return true;
+    });
+
+    if (list.length !== initialLen) {
+      changed = true;
     }
 
     // Ensure valid jobCodes
@@ -363,7 +448,7 @@ function getStoredDispatches(): TechnicianDispatch[] {
     }
     return cleaned;
   } catch {
-    return REAL_DB_WORK_ASSIGNMENTS;
+    return [];
   }
 }
 
@@ -517,6 +602,7 @@ export function useDeleteDispatch() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (id: string) => {
+      recordDeletedDispatch(id);
       const all = getStoredDispatches();
       const filtered = all.filter((d) => d.id !== id);
       saveStoredDispatches(filtered);
