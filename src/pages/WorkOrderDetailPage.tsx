@@ -583,85 +583,121 @@ export default function WorkOrderDetailPage() {
                 </Button>
               </div>
             ) : (
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                {dispatches.map((disp) => {
-                  const roleKey = disp.role as DispatchRole;
-                  const roleLabel = DISPATCH_ROLE_LABELS[roleKey] ? DISPATCH_ROLE_LABELS[roleKey][lang] : disp.role;
-                  const statusInfo = DISPATCH_STATUS_LABELS[disp.status] ?? DISPATCH_STATUS_LABELS.scheduled;
-                  const jobCode = disp.jobCode || generateJobCode(disp.date, workOrder.number, disp.technicianName);
+              <div className="space-y-4">
+                {/* Dashboard 3: On-Duty Team Roster Summary Header */}
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-(--radius-md) border border-line bg-surface px-4 py-2.5 shadow-2xs">
+                  <div className="flex items-center gap-2.5">
+                    <div className="flex h-7 w-7 items-center justify-center rounded-full bg-[#0b1b33] text-[#40E0D0]">
+                      <UserCheck className="h-4 w-4" />
+                    </div>
+                    <span className="font-semibold text-[13.5px] text-ink">
+                      {lang === "th" ? "ช่างประจำการในใบสั่งงานนี้ (On-Duty Crew Roster)" : "Active Crew On-Duty"}
+                    </span>
+                    <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#0b1b33] text-[#40E0D0]">
+                      {dispatches.filter((d) => d.status !== "cancelled").length} {lang === "th" ? "คน" : "techs"}
+                    </span>
+                  </div>
 
-                  return (
-                    <div
-                      key={disp.id}
-                      className="flex flex-col justify-between rounded-(--radius-lg) border border-line bg-surface p-4 shadow-2xs transition hover:border-accent/40"
-                    >
-                      <div>
-                        {/* Job Code Banner */}
-                        <div className="mb-3 flex items-center justify-between rounded-md border border-accent/40 bg-accent-tint/30 px-2.5 py-1.5">
-                          <div className="flex items-center gap-1.5 min-w-0">
-                            <Ticket className="h-3.5 w-3.5 text-accent shrink-0" />
-                            <span className="text-[11px] font-medium text-ink-muted">Job Code:</span>
-                            <span className="font-mono text-[12px] font-bold text-accent tracking-wider truncate">
-                              {jobCode}
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-2 shrink-0 ml-2">
-                            <span
-                              className="inline-flex items-center gap-1 rounded bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 border border-emerald-300/40"
-                              title={lang === "th" ? "ส่ง Job Code นี้ไปยังระบบช่างแล้ว พร้อมให้ช่างเลือกเพื่อเข้าทำงาน" : "Dispatched to Technician Mobile System"}
-                            >
-                              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                              {lang === "th" ? "ส่งไประบบช่างแล้ว" : "Synced to App"}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                navigator.clipboard.writeText(jobCode);
-                                toast.success(lang === "th" ? `คัดลอก Job Code: ${jobCode}` : `Copied: ${jobCode}`);
-                              }}
-                              className="inline-flex items-center gap-1 rounded border border-line bg-surface px-1.5 py-0.5 text-[10px] font-semibold text-ink-muted hover:text-ink hover:border-focus-ring/60 transition cursor-pointer shadow-2xs"
-                              title={lang === "th" ? "คัดลอก Job Code" : "Copy Job Code"}
-                            >
-                              <Copy className="h-3 w-3" />
-                              <span>{lang === "th" ? "คัดลอก" : "Copy"}</span>
-                            </button>
-                          </div>
-                        </div>
+                  <div className="flex items-center gap-3 text-[12px] font-mono text-ink-muted">
+                    <span>
+                      {lang === "th" ? "ชั่วโมงรวม:" : "Total Hours:"}{" "}
+                      <strong className="text-ink">{totalDispatchedHours} {t.common.hours}</strong>
+                    </span>
+                    <span>•</span>
+                    <span className="text-emerald-600 font-semibold">
+                      {lang === "th" ? "กะปกติ 08:00-17:00 น." : "Normal Shift 08:00-17:00"}
+                    </span>
+                  </div>
+                </div>
 
-                        {/* Top: Tech Name, Role & Status */}
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="flex items-center gap-2.5">
-                            <div className="flex h-8 px-2.5 shrink-0 items-center justify-center rounded-md border border-line bg-chrome text-ink font-mono text-[11px] font-semibold">
-                              <User className="h-3.5 w-3.5 mr-1 text-accent" />
-                              <span>{disp.technicianName}</span>
-                            </div>
-                            <div>
-                              <div className="flex items-center gap-1.5">
-                                <span className="text-[12px] font-medium text-accent">· {roleLabel}</span>
-                              </div>
-                              <span className="text-[11px] text-ink-faint">
-                                {lang === "th" ? "วันที่ปฏิบัติงาน:" : "Shift Date:"} {disp.date}
+                {/* Dashboard 3 Dispatch Cards Grid */}
+                <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
+                  {dispatches.map((disp) => {
+                    const roleKey = disp.role as DispatchRole;
+                    const roleLabel = DISPATCH_ROLE_LABELS[roleKey] ? DISPATCH_ROLE_LABELS[roleKey][lang] : disp.role;
+                    const statusInfo = DISPATCH_STATUS_LABELS[disp.status] ?? DISPATCH_STATUS_LABELS.scheduled;
+                    const jobCode = disp.jobCode || generateJobCode(disp.date, workOrder.number, disp.technicianName);
+
+                    return (
+                      <div
+                        key={disp.id}
+                        className={cn(
+                          "flex flex-col justify-between rounded-(--radius-lg) border p-4 shadow-2xs transition-all",
+                          disp.status === "in_progress"
+                            ? "border-accent/40 bg-accent-tint/15 shadow-sm"
+                            : disp.status === "completed"
+                              ? "border-emerald-300/40 bg-emerald-500/[0.02]"
+                              : disp.status === "cancelled"
+                                ? "border-line bg-surface/50 opacity-60"
+                                : "border-line bg-surface hover:border-accent/40 hover:shadow-xs",
+                        )}
+                      >
+                        <div>
+                          {/* Job Code Banner */}
+                          <div className="mb-3 flex items-center justify-between rounded-md border border-accent/40 bg-accent-tint/30 px-2.5 py-1.5">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <Ticket className="h-3.5 w-3.5 text-accent shrink-0" />
+                              <span className="text-[11px] font-medium text-ink-muted">Job Code:</span>
+                              <span className="font-mono text-[12px] font-bold text-accent tracking-wider truncate">
+                                {jobCode}
                               </span>
                             </div>
+                            <div className="flex items-center gap-2 shrink-0 ml-2">
+                              <span
+                                className="inline-flex items-center gap-1 rounded bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 border border-emerald-300/40"
+                                title={lang === "th" ? "ส่ง Job Code นี้ไปยังระบบช่างแล้ว พร้อมให้ช่างเลือกเพื่อเข้าทำงาน" : "Dispatched to Technician Mobile System"}
+                              >
+                                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                                {lang === "th" ? "ส่งไประบบช่างแล้ว" : "Synced to App"}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  navigator.clipboard.writeText(jobCode);
+                                  toast.success(lang === "th" ? `คัดลอก Job Code: ${jobCode}` : `Copied: ${jobCode}`);
+                                }}
+                                className="inline-flex items-center gap-1 rounded border border-line bg-surface px-1.5 py-0.5 text-[10px] font-semibold text-ink-muted hover:text-ink hover:border-focus-ring/60 transition cursor-pointer shadow-2xs"
+                                title={lang === "th" ? "คัดลอก Job Code" : "Copy Job Code"}
+                              >
+                                <Copy className="h-3 w-3" />
+                                <span>{lang === "th" ? "คัดลอก" : "Copy"}</span>
+                              </button>
+                            </div>
                           </div>
 
-                          <div className="flex items-center gap-1">
-                            {/* Status dropdown */}
-                            <select
-                              value={disp.status}
-                              onChange={(e) => handleUpdateDispatchStatus(disp.id, e.target.value as DispatchStatus)}
-                              className={cn(
-                                "rounded px-2 py-0.5 text-[11px] font-semibold border cursor-pointer",
-                                statusInfo.color,
-                              )}
-                            >
-                              <option value="scheduled">{lang === "th" ? "ตามกำหนดการ" : "Scheduled"}</option>
-                              <option value="in_progress">{lang === "th" ? "กำลังทำ" : "In Progress"}</option>
-                              <option value="completed">{lang === "th" ? "เสร็จสิ้น" : "Completed"}</option>
-                              <option value="cancelled">{lang === "th" ? "ยกเลิก" : "Cancelled"}</option>
-                            </select>
+                          {/* Top: Tech Name, Role & Status (With Navy/Turquoise Avatar) */}
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#0b1b33] text-[#40E0D0] font-bold text-[13px] border border-[#40E0D0]/30 shadow-xs">
+                                {disp.technicianName.charAt(0)}
+                              </div>
+                              <div className="min-w-0">
+                                <h4 className="font-bold text-[14px] text-ink truncate">{disp.technicianName}</h4>
+                                <div className="flex items-center gap-1.5 text-[11.5px] text-ink-muted">
+                                  <span className="font-medium text-accent">{roleLabel}</span>
+                                  <span>·</span>
+                                  <span className="font-mono text-ink-faint">{disp.date}</span>
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-1">
+                              {/* Status dropdown */}
+                              <select
+                                value={disp.status}
+                                onChange={(e) => handleUpdateDispatchStatus(disp.id, e.target.value as DispatchStatus)}
+                                className={cn(
+                                  "rounded px-2 py-0.5 text-[11px] font-semibold border cursor-pointer",
+                                  statusInfo.color,
+                                )}
+                              >
+                                <option value="scheduled">{lang === "th" ? "ตามกำหนดการ" : "Scheduled"}</option>
+                                <option value="in_progress">{lang === "th" ? "กำลังทำ" : "In Progress"}</option>
+                                <option value="completed">{lang === "th" ? "เสร็จสิ้น" : "Completed"}</option>
+                                <option value="cancelled">{lang === "th" ? "ยกเลิก" : "Cancelled"}</option>
+                              </select>
+                            </div>
                           </div>
-                        </div>
 
                         {/* Middle: Working Time Badge (08:00 - 17:00) */}
                         <div className="mt-3 flex items-center gap-2">
@@ -730,7 +766,8 @@ export default function WorkOrderDetailPage() {
                   );
                 })}
               </div>
-            )}
+            </div>
+          )}
           </div>
         )}
 

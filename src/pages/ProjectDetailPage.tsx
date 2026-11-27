@@ -103,8 +103,22 @@ function WorkOrderRow({
   const jobSys = workOrder.jobSystem as JobSystem | undefined;
   const jobSystemLabel = jobSys && JOB_SYSTEM_LABELS[jobSys] ? JOB_SYSTEM_LABELS[jobSys][lang] : null;
 
+  const priorityColorClass = useMemo(() => {
+    switch (workOrder.priority) {
+      case "urgent":
+        return "border-l-[3.5px] border-l-rose-500 bg-rose-500/[0.02]";
+      case "high":
+        return "border-l-[3.5px] border-l-amber-500 bg-amber-500/[0.02]";
+      case "medium":
+        return "border-l-[3.5px] border-l-[#40E0D0] bg-[#40E0D0]/[0.02]";
+      case "low":
+      default:
+        return "border-l-[3.5px] border-l-slate-300";
+    }
+  }, [workOrder.priority]);
+
   return (
-    <TableRow className="group">
+    <TableRow className={cn("group transition-colors", priorityColorClass)}>
       <TableCell className="pl-4 sm:pl-5">
         <div className="flex items-start gap-3 py-1">
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-(--radius-md) border border-accent/20 bg-accent-tint text-accent mt-0.5">
@@ -246,6 +260,8 @@ export default function ProjectDetailPage() {
 
   const [woSearch, setWoSearch] = useState("");
   const [woPage, setWoPage] = useState(1);
+  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [priorityFilter, setPriorityFilter] = useState<string>("all");
 
   const [editProjectOpen, setEditProjectOpen] = useState(false);
   const [workOrderDrawer, setWorkOrderDrawer] = useState<{ open: boolean; workOrder: ProjectWorkOrder | null }>({
@@ -276,12 +292,34 @@ export default function ProjectDetailPage() {
     };
   }, [workOrders, jobParts]);
 
-  // Work orders filtering
+  // Status counts for AdminCN filter tabs
+  const statusCounts = useMemo(() => {
+    const list = workOrders ?? [];
+    return {
+      all: list.length,
+      open: list.filter((w) => w.status === "open").length,
+      in_progress: list.filter((w) => w.status === "in_progress").length,
+      on_hold: list.filter((w) => w.status === "on_hold").length,
+      completed: list.filter((w) => w.status === "completed").length,
+    };
+  }, [workOrders]);
+
+  // Work orders filtering (AdminCN multi-axis filter: status + priority + search)
   const filteredWorkOrders = useMemo(() => {
     if (!workOrders) return [];
+    let list = workOrders;
+
+    if (statusFilter !== "all") {
+      list = list.filter((w) => w.status === statusFilter);
+    }
+
+    if (priorityFilter !== "all") {
+      list = list.filter((w) => w.priority === priorityFilter);
+    }
+
     const q = woSearch.trim().toLowerCase();
-    if (!q) return workOrders;
-    return workOrders.filter(
+    if (!q) return list;
+    return list.filter(
       (w) =>
         w.title.toLowerCase().includes(q) ||
         w.number.toLowerCase().includes(q) ||
@@ -290,7 +328,7 @@ export default function ProjectDetailPage() {
         w.jobSystem?.toLowerCase().includes(q) ||
         w.technicians.some((t) => t.name.toLowerCase().includes(q)),
     );
-  }, [workOrders, woSearch]);
+  }, [workOrders, statusFilter, priorityFilter, woSearch]);
 
   const totalPages = Math.ceil(filteredWorkOrders.length / PAGE_SIZE) || 1;
 
@@ -537,46 +575,102 @@ export default function ProjectDetailPage() {
           </div>
         </div>
 
-        {/* WORK ORDERS LIST (Direct, clean international UX) */}
-        <div>
-          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <h2 className="font-label text-[13px] font-medium uppercase tracking-[0.12em] text-ink">
-                  {t.projectDetail.orders.title} ({filteredWorkOrders.length})
-                </h2>
-              </div>
-              <div className="flex items-center gap-3">
-                <div className="relative w-64">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-faint" />
-                  <Input
-                    className="h-8 pl-8 pr-7 text-xs"
-                    placeholder={t.projectDetail.orders.searchOrders}
-                    value={woSearch}
-                    onChange={(e) => {
-                      setWoSearch(e.target.value);
+        {/* WORK ORDERS LIST (AdminCN Data Table & Interactive Filter Bar) */}
+        <div className="space-y-3.5">
+          {/* AdminCN Segmented Status Pills & Multi-Filter Bar */}
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-line pb-3">
+            {/* Status Pills */}
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
+              {[
+                { id: "all", labelTh: "ทั้งหมด", labelEn: "All", count: statusCounts.all },
+                { id: "open", labelTh: "รอดำเนินการ", labelEn: "Open", count: statusCounts.open },
+                { id: "in_progress", labelTh: "กำลังปฏิบัติงาน", labelEn: "In Progress", count: statusCounts.in_progress },
+                { id: "on_hold", labelTh: "รอตรวจ QC / พักงาน", labelEn: "Under QC / Hold", count: statusCounts.on_hold },
+                { id: "completed", labelTh: "เสร็จสิ้น", labelEn: "Completed", count: statusCounts.completed },
+              ].map((pill) => (
+                <button
+                  key={pill.id}
+                  type="button"
+                  onClick={() => {
+                    setStatusFilter(pill.id);
+                    setWoPage(1);
+                  }}
+                  className={cn(
+                    "flex items-center gap-1.5 rounded-(--radius-md) px-3 py-1.5 text-[12.5px] font-semibold transition cursor-pointer shrink-0",
+                    statusFilter === pill.id
+                      ? "bg-[#0b1b33] text-white shadow-xs"
+                      : "bg-surface text-ink-muted border border-line hover:border-line-strong hover:text-ink hover:bg-chrome/50",
+                  )}
+                >
+                  <span>{lang === "th" ? pill.labelTh : pill.labelEn}</span>
+                  <span
+                    className={cn(
+                      "font-mono text-[10.5px] px-1.5 py-0.2 rounded-full",
+                      statusFilter === pill.id
+                        ? "bg-[#40E0D0]/25 text-[#40E0D0] font-bold"
+                        : "bg-chrome text-ink-muted",
+                    )}
+                  >
+                    {pill.count}
+                  </span>
+                </button>
+              ))}
+            </div>
+
+            {/* Right side controls: Search + Priority Dropdown + New Order Button */}
+            <div className="flex items-center gap-2.5">
+              <div className="relative w-48 sm:w-60">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-faint" />
+                <Input
+                  className="h-8.5 pl-8 pr-7 text-xs bg-surface"
+                  placeholder={lang === "th" ? "ค้นหาชื่องาน, รหัส, ช่าง..." : t.projectDetail.orders.searchOrders}
+                  value={woSearch}
+                  onChange={(e) => {
+                    setWoSearch(e.target.value);
+                    setWoPage(1);
+                  }}
+                />
+                {woSearch && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setWoSearch("");
                       setWoPage(1);
                     }}
-                  />
-                  {woSearch && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setWoSearch("");
-                        setWoPage(1);
-                      }}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 text-ink-faint hover:text-ink"
-                      aria-label={t.common.clearSearch}
-                    >
-                      <X className="h-3 w-3" />
-                    </button>
-                  )}
-                </div>
-                <Button size="sm" variant="primary" onClick={() => setWorkOrderDrawer({ open: true, workOrder: null })}>
-                  <Plus className="h-4 w-4" />
-                  {t.projectDetail.orders.newOrder}
-                </Button>
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-ink-faint hover:text-ink cursor-pointer"
+                    aria-label={t.common.clearSearch}
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
               </div>
+
+              <select
+                value={priorityFilter}
+                onChange={(e) => {
+                  setPriorityFilter(e.target.value);
+                  setWoPage(1);
+                }}
+                className="h-8.5 rounded-(--radius-md) border border-line bg-surface px-2.5 text-[12px] text-ink outline-none cursor-pointer focus:border-focus-ring"
+              >
+                <option value="all">{lang === "th" ? "ทุกระดับความสำคัญ" : "All Priorities"}</option>
+                <option value="urgent">{lang === "th" ? "เร่งด่วน (Urgent)" : "Urgent"}</option>
+                <option value="high">{lang === "th" ? "สูง (High)" : "High"}</option>
+                <option value="medium">{lang === "th" ? "ปานกลาง (Medium)" : "Medium"}</option>
+                <option value="low">{lang === "th" ? "ต่ำ (Low)" : "Low"}</option>
+              </select>
+
+              <Button
+                size="sm"
+                variant="primary"
+                onClick={() => setWorkOrderDrawer({ open: true, workOrder: null })}
+                className="gap-1.5 bg-[#40E0D0] text-[#0b1b33] font-bold hover:bg-[#2cd4c3] h-8.5 px-3.5 shadow-xs shrink-0"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">{t.projectDetail.orders.newOrder}</span>
+              </Button>
             </div>
+          </div>
 
             {workOrdersLoading ? (
               <div className="h-32 animate-pulse rounded-(--radius-lg) bg-chrome" />
