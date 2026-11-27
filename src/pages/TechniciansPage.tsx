@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/Button.tsx";
 import { Input } from "@/components/ui/Input.tsx";
 import { AddTechnicianDrawer } from "@/components/drawers/AddTechnicianDrawer.tsx";
 import { AllDispatchesDrawer } from "@/components/drawers/AllDispatchesDrawer.tsx";
+import { TechnicianScheduleDrawer, parseAndFormatWorkDate } from "@/components/drawers/TechnicianScheduleDrawer.tsx";
 import { useLanguage } from "@/contexts/language.tsx";
 import { useTeamMembers, type TeamMember } from "@/api/team-members.ts";
 import { useAllDispatches, type TechnicianDispatch } from "@/api/technician-dispatches.ts";
@@ -34,6 +35,7 @@ export default function TechniciansPage() {
   const [filterRole, setFilterRole] = useState("all");
   const [addDrawerOpen, setAddDrawerOpen] = useState(false);
   const [allDispatchesDrawerOpen, setAllDispatchesDrawerOpen] = useState(false);
+  const [selectedTechForSchedule, setSelectedTechForSchedule] = useState<TeamMember | null>(null);
 
   const technicians = useMemo(() => {
     return teamMembers.filter((m) => m.isTechnician);
@@ -339,21 +341,84 @@ export default function TechniciansPage() {
                     </div>
                   )}
 
-                  {/* Active Dispatches Preview */}
-                  {activeJobs.length > 0 && (
-                    <div className="mt-4 rounded-(--radius-md) border border-accent/20 bg-accent-tint/30 p-2.5">
-                      <div className="flex items-center justify-between text-[11px] font-semibold text-accent">
-                        <span>{lang === "th" ? "ตารางงานที่ได้รับมอบหมาย" : "Assigned Shift Today"}</span>
-                        <span>{activeJobs.length} {lang === "th" ? "กะงาน" : "shifts"}</span>
+                  {/* Active Dispatches & Work Dates Preview */}
+                  {activeJobs.length > 0 ? (
+                    <div
+                      onClick={() => setSelectedTechForSchedule(tech)}
+                      className="mt-4 rounded-(--radius-md) border border-accent/25 bg-accent-tint/25 p-3 cursor-pointer hover:border-accent hover:shadow-xs hover:bg-accent-tint/40 transition group"
+                      title={lang === "th" ? "คลิกเพื่อดูรายละเอียดตารางงานตามวันที่" : "Click to view full work schedule by dates"}
+                    >
+                      <div className="flex items-center justify-between text-[11px] font-bold text-accent">
+                        <span className="flex items-center gap-1.5">
+                          <Calendar className="h-3.5 w-3.5" />
+                          <span>{lang === "th" ? "ตารางวันปฏิบัติงาน" : "Assigned Work Dates"}</span>
+                        </span>
+                        <span className="rounded bg-accent/15 px-1.5 py-0.2 text-[10px] font-mono">
+                          {Array.from(new Set(activeJobs.map((j) => j.date))).length} {lang === "th" ? "วัน" : "days"} · {activeJobs.length} {lang === "th" ? "กะ" : "shifts"}
+                        </span>
                       </div>
-                      <div className="mt-1 space-y-1">
-                        {activeJobs.slice(0, 2).map((j) => (
-                          <div key={j.id} className="text-[11px] text-ink flex items-center justify-between">
-                            <span className="truncate max-w-[180px]">· {j.taskDescription}</span>
-                            <span className="font-mono text-accent font-semibold">{j.startTime}-{j.endTime}</span>
-                          </div>
-                        ))}
+
+                      {/* Unique Dates Chips Strip */}
+                      <div className="mt-2 flex items-center gap-1 flex-wrap">
+                        {Array.from(new Set(activeJobs.map((j) => j.date)))
+                          .sort()
+                          .slice(0, 4)
+                          .map((dateStr) => {
+                            const dateMeta = parseAndFormatWorkDate(dateStr, lang);
+                            return (
+                              <span
+                                key={dateStr}
+                                className={cn(
+                                  "rounded px-1.5 py-0.5 text-[10px] font-mono font-medium border",
+                                  dateMeta.isToday
+                                    ? "bg-accent text-white border-accent font-bold"
+                                    : "bg-surface text-ink border-line",
+                                )}
+                              >
+                                {dateMeta.monthDay} {dateMeta.isToday ? `(${lang === "th" ? "วันนี้" : "Today"})` : ""}
+                              </span>
+                            );
+                          })}
+                        {Array.from(new Set(activeJobs.map((j) => j.date))).length > 4 && (
+                          <span className="text-[10px] text-ink-muted font-mono">
+                            +{Array.from(new Set(activeJobs.map((j) => j.date))).length - 4} {lang === "th" ? "วัน" : "more"}
+                          </span>
+                        )}
                       </div>
+
+                      {/* Shifts Preview with Specific Date */}
+                      <div className="mt-2.5 space-y-1.5 border-t border-accent/20 pt-2">
+                        {activeJobs.slice(0, 2).map((j) => {
+                          const dateMeta = parseAndFormatWorkDate(j.date, lang);
+                          return (
+                            <div key={j.id} className="text-[11.5px] text-ink flex items-baseline justify-between gap-1.5">
+                              <span className="truncate max-w-[175px] text-ink">
+                                <span className="font-mono text-accent font-semibold mr-1">{dateMeta.monthDay}:</span>
+                                {j.taskDescription}
+                              </span>
+                              <span className="font-mono text-ink-muted text-[10.5px] shrink-0 font-medium">
+                                {j.startTime}-{j.endTime}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {/* Action Prompt */}
+                      <div className="mt-2 text-right">
+                        <span className="text-[11px] font-semibold text-accent group-hover:underline inline-flex items-center gap-0.5">
+                          <span>{lang === "th" ? `ดูรายละเอียดทุกวัน (${activeJobs.length} รายการ)` : `View all dates (${activeJobs.length})`}</span>
+                          <span>→</span>
+                        </span>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="mt-4 rounded-(--radius-md) border border-dashed border-line bg-surface/50 p-2.5 text-[11px] text-ink-muted flex items-center justify-between">
+                      <span className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-medium">
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        <span>{lang === "th" ? "ว่างพร้อมรับงาน" : "Available for assignment"}</span>
+                      </span>
+                      <span className="font-mono text-ink-faint">08:00 - 17:00</span>
                     </div>
                   )}
                 </div>
@@ -394,6 +459,16 @@ export default function TechniciansPage() {
         open={allDispatchesDrawerOpen}
         onOpenChange={setAllDispatchesDrawerOpen}
         dispatches={allDispatches}
+      />
+      <TechnicianScheduleDrawer
+        open={!!selectedTechForSchedule}
+        onOpenChange={(open) => !open && setSelectedTechForSchedule(null)}
+        technician={selectedTechForSchedule}
+        dispatches={
+          selectedTechForSchedule
+            ? dispatchesByTech.get(selectedTechForSchedule.id) ?? []
+            : []
+        }
       />
     </div>
   );
