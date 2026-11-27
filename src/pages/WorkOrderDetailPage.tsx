@@ -282,165 +282,182 @@ export default function WorkOrderDetailPage() {
       />
 
       <div className="mx-auto max-w-[1400px] px-4 sm:px-5 pt-4 sm:pt-6">
-        {/* Top Action Bar */}
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => navigate(`/vessels/${vesselId}/projects/${projectId}`)}
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-(--radius-md) border border-line bg-surface text-ink-muted transition hover:border-focus-ring/60 hover:bg-chrome hover:text-ink cursor-pointer shadow-2xs"
-              title={lang === "th" ? "กลับไปหน้าโครงการ" : "Back to project"}
-              aria-label={lang === "th" ? "กลับไปหน้าโครงการ" : "Back to project"}
-            >
-              <ArrowLeft className="h-4 w-4" />
-            </button>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="font-mono text-[13px] font-semibold text-accent">#{workOrder.number}</span>
-                {workOrder.billable && (
-                  <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-300/40">
-                    {t.projectDetail.orders.billable}
+        {/* Command Deck Hero Card (30% Deep Navy, 10% Turquoise Highlights, 60% Canvas Context) */}
+        <div className="mb-6 rounded-(--radius-lg) border border-navy-800/80 bg-gradient-to-br from-[#0b1b33] via-[#0e223d] to-[#071324] p-5 sm:p-6 text-white shadow-md relative overflow-hidden">
+          {/* Subtle maritime decorative glow */}
+          <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-[#40E0D0]/10 blur-3xl" />
+          <div className="pointer-events-none absolute -left-20 -bottom-20 h-64 w-64 rounded-full bg-[#142945]/50 blur-2xl" />
+
+          {/* Top Header Row: Back button, Title & Actions */}
+          <div className="relative z-10 flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-start sm:items-center gap-3 min-w-0">
+              <button
+                type="button"
+                onClick={() => navigate(`/vessels/${vesselId}/projects/${projectId}`)}
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-(--radius-md) border border-white/15 bg-white/5 text-white/80 transition hover:border-[#40E0D0]/50 hover:bg-white/10 hover:text-white cursor-pointer shadow-xs mt-0.5 sm:mt-0"
+                title={lang === "th" ? "กลับไปหน้าโครงการ" : "Back to project"}
+                aria-label={lang === "th" ? "กลับไปหน้าโครงการ" : "Back to project"}
+              >
+                <ArrowLeft className="h-4 w-4" />
+              </button>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="font-mono text-[12px] font-bold px-2.5 py-0.5 rounded bg-[#40E0D0]/20 text-[#40E0D0] border border-[#40E0D0]/40 tracking-wider">
+                    #{workOrder.number}
                   </span>
-                )}
-                {jobSystemLabel && (
-                  <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-accent-tint text-accent">
-                    {jobSystemLabel}
-                  </span>
-                )}
+                  {workOrder.billable && (
+                    <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
+                      {t.projectDetail.orders.billable}
+                    </span>
+                  )}
+                  {jobSystemLabel && (
+                    <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-medium bg-white/10 text-white/90 border border-white/15">
+                      {jobSystemLabel}
+                    </span>
+                  )}
+                  {vessel?.name && (
+                    <span className="text-[12px] text-white/60 font-medium">
+                      🚢 {vessel.name} {project?.name ? `· ${project.name}` : ""}
+                    </span>
+                  )}
+                </div>
+                <h1 className="mt-1.5 font-display text-[22px] sm:text-[26px] font-bold text-white tracking-tight leading-snug">
+                  {workOrder.title}
+                </h1>
               </div>
-              <h1 className="mt-1 font-display text-[24px] sm:text-[28px] font-semibold text-ink leading-tight">
-                {workOrder.title}
-              </h1>
+            </div>
+
+            <div className="relative z-10 flex items-center gap-2.5 ml-auto sm:ml-0">
+              <Button
+                onClick={openNewDispatch}
+                className="gap-2 bg-[#40E0D0] text-[#0b1b33] font-bold hover:bg-[#2cd4c3] shadow-sm hover:shadow-[0_0_16px_rgba(64,224,208,0.35)] transition-all h-9.5 px-4"
+              >
+                <Plus className="h-4 w-4" />
+                <span>{lang === "th" ? "กระจายงานให้ช่าง" : "Dispatch Technician"}</span>
+              </Button>
+
+              <Button
+                variant="secondary"
+                onClick={() => setWorkOrderDrawerOpen(true)}
+                className="gap-1.5 border-white/20 bg-white/10 text-white hover:bg-white/20 hover:text-white h-9.5"
+              >
+                <Pencil className="h-3.5 w-3.5" />
+                <span>{t.common.edit}</span>
+              </Button>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-2.5">
-            <Button
-              onClick={openNewDispatch}
-              className="gap-2 bg-accent text-white shadow-xs hover:bg-accent/90"
-            >
-              <Plus className="h-4 w-4" />
-              {lang === "th" ? "กระจายงานให้ช่าง" : "Dispatch Technician"}
-            </Button>
-
-            <Button
-              variant="secondary"
-              onClick={() => setWorkOrderDrawerOpen(true)}
-              className="gap-1.5"
-            >
-              <Pencil className="h-3.5 w-3.5" />
-              {t.common.edit}
-            </Button>
-          </div>
-        </div>
-
-        {/* KPI & Status Overview Cards */}
-        <div className="mb-6 grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-5">
-          {/* Status & Priority */}
-          <div className="rounded-(--radius-lg) border border-line bg-surface p-4 shadow-2xs">
-            <p className="text-[11px] font-medium uppercase tracking-wider text-ink-muted">{t.common.status} / {t.common.priority}</p>
-            <div className="mt-2.5 flex items-center gap-2 flex-wrap">
-              <InlineEnumCell
-                kind="status"
-                value={workOrder.status}
-                options={WORK_ORDER_STATUSES}
-                onChange={(v) => patchWorkOrder("status", v)}
-                disabled={updateWorkOrder.isPending}
-              />
-              <InlineEnumCell
-                kind="priority"
-                value={workOrder.priority}
-                options={WORK_ORDER_PRIORITIES}
-                onChange={(v) => patchWorkOrder("priority", v)}
-                disabled={updateWorkOrder.isPending}
-              />
+          {/* Integrated Operational Metrics Strip (5 High-Density KPI Blocks) */}
+          <div className="relative z-10 mt-5 pt-4.5 border-t border-white/10 grid grid-cols-2 gap-3 sm:gap-3.5 lg:grid-cols-5">
+            {/* Status & Priority */}
+            <div className="rounded-(--radius-md) border border-white/10 bg-white/5 p-3 backdrop-blur-xs">
+              <p className="text-[10.5px] font-bold uppercase tracking-wider text-white/60">{t.common.status} / {t.common.priority}</p>
+              <div className="mt-2 flex items-center gap-1.5 flex-wrap">
+                <InlineEnumCell
+                  kind="status"
+                  value={workOrder.status}
+                  options={WORK_ORDER_STATUSES}
+                  onChange={(v) => patchWorkOrder("status", v)}
+                  disabled={updateWorkOrder.isPending}
+                />
+                <InlineEnumCell
+                  kind="priority"
+                  value={workOrder.priority}
+                  options={WORK_ORDER_PRIORITIES}
+                  onChange={(v) => patchWorkOrder("priority", v)}
+                  disabled={updateWorkOrder.isPending}
+                />
+              </div>
             </div>
-          </div>
 
-          {/* Assigned Technicians / Lead Tech */}
-          <div className="rounded-(--radius-lg) border border-line bg-surface p-4 shadow-2xs">
-            <p className="text-[11px] font-medium uppercase tracking-wider text-ink-muted">
-              {lang === "th" ? "ช่างผู้รับผิดชอบหลัก" : "Lead Technician"}
-            </p>
-            <div className="mt-2 flex items-center gap-1.5 font-semibold text-ink text-[13px] truncate">
-              <UserCheck className="h-4 w-4 text-accent shrink-0" />
-              <span className="truncate">{techNameDisplay}</span>
+            {/* Assigned Technicians / Lead Tech */}
+            <div className="rounded-(--radius-md) border border-white/10 bg-white/5 p-3 backdrop-blur-xs">
+              <p className="text-[10.5px] font-bold uppercase tracking-wider text-white/60">
+                {lang === "th" ? "ช่างผู้รับผิดชอบหลัก" : "Lead Technician"}
+              </p>
+              <div className="mt-2 flex items-center gap-1.5 font-semibold text-white text-[13px] truncate">
+                <UserCheck className="h-4 w-4 text-[#40E0D0] shrink-0" />
+                <span className="truncate">{techNameDisplay}</span>
+              </div>
+              <p className="mt-1 text-[11px] text-white/50 truncate">
+                {assignedTech ? `#${employeeCodeDisplay}` : (lang === "th" ? "จัดผ่านหน้าช่าง" : "Assign via Dispatch")}
+              </p>
             </div>
-            <p className="mt-1 text-[11px] text-ink-faint">
-              {assignedTech ? `#${employeeCodeDisplay}` : (lang === "th" ? "มอบหมายผ่านหน้าจัดเวลาช่าง" : "Assign via Dispatch")}
-            </p>
-          </div>
 
-          {/* Schedule */}
-          <div className="rounded-(--radius-lg) border border-line bg-surface p-4 shadow-2xs">
-            <p className="text-[11px] font-medium uppercase tracking-wider text-ink-muted">{t.common.schedule}</p>
-            <div className="mt-2 flex items-center gap-1.5 font-mono text-[13px] font-semibold text-ink">
-              <Calendar className="h-4 w-4 text-accent" />
-              <span>{workOrder.scheduleStart}</span>
+            {/* Schedule */}
+            <div className="rounded-(--radius-md) border border-white/10 bg-white/5 p-3 backdrop-blur-xs">
+              <p className="text-[10.5px] font-bold uppercase tracking-wider text-white/60">{t.common.schedule}</p>
+              <div className="mt-2 flex items-center gap-1.5 font-mono text-[13px] font-semibold text-white">
+                <Calendar className="h-4 w-4 text-[#40E0D0]" />
+                <span>{workOrder.scheduleStart}</span>
+              </div>
+              <p className="mt-1 font-mono text-[11px] text-white/50">
+                {lang === "th" ? "ถึง" : "to"} {workOrder.scheduleEnd}
+              </p>
             </div>
-            <p className="mt-1 font-mono text-[11px] text-ink-muted">
-              {lang === "th" ? "ถึง" : "to"} {workOrder.scheduleEnd}
-            </p>
-          </div>
 
-          {/* Working Hours (Estimated vs Dispatched) */}
-          <div className="rounded-(--radius-lg) border border-line bg-surface p-4 shadow-2xs">
-            <p className="text-[11px] font-medium uppercase tracking-wider text-ink-muted">
-              {lang === "th" ? "ชั่วโมงทำงาน / มอบหมาย" : "Working Hours"}
-            </p>
-            <div className="mt-2 flex items-baseline gap-1 font-mono text-[18px] font-bold text-ink">
-              <Clock className="h-4 w-4 text-amber-500 self-center" />
-              <span>{totalDispatchedHours}</span>
-              <span className="text-[12px] font-normal text-ink-muted">/ {workOrder.estimatedHours ?? "—"} {t.common.hours}</span>
+            {/* Working Hours (Estimated vs Dispatched) */}
+            <div className="rounded-(--radius-md) border border-white/10 bg-white/5 p-3 backdrop-blur-xs">
+              <p className="text-[10.5px] font-bold uppercase tracking-wider text-white/60">
+                {lang === "th" ? "ชั่วโมงทำงาน / มอบหมาย" : "Working Hours"}
+              </p>
+              <div className="mt-2 flex items-baseline gap-1 font-mono text-[17px] font-bold text-white">
+                <Clock className="h-4 w-4 text-[#40E0D0] self-center" />
+                <span>{totalDispatchedHours}</span>
+                <span className="text-[11.5px] font-normal text-white/60">/ {workOrder.estimatedHours ?? "—"} {t.common.hours}</span>
+              </div>
+              <p className="mt-1 text-[11px] text-white/50">
+                {lang === "th" ? `กระจายงานแล้ว ${dispatches.length} กะ` : `${dispatches.length} shifts assigned`}
+              </p>
             </div>
-            <p className="mt-1 text-[11px] text-ink-faint">
-              {lang === "th" ? `กระจายงานแล้ว ${dispatches.length} กะ` : `${dispatches.length} shifts assigned`}
-            </p>
-          </div>
 
-          {/* Budget / Cost */}
-          <div className="col-span-2 sm:col-span-1 rounded-(--radius-lg) border border-line bg-surface p-4 shadow-2xs">
-            <p className="text-[11px] font-medium uppercase tracking-wider text-ink-muted">
-              {lang === "th" ? "ต้นทุน & ค่าใช้จ่าย" : "Estimated Cost"}
-            </p>
-            <div className="mt-2 font-mono text-[18px] font-bold text-ink">
-              {t.common.currency}{workOrder.estimatedCost ? Number(workOrder.estimatedCost).toLocaleString() : "—"}
+            {/* Budget / Cost */}
+            <div className="col-span-2 sm:col-span-1 rounded-(--radius-md) border border-white/10 bg-white/5 p-3 backdrop-blur-xs">
+              <p className="text-[10.5px] font-bold uppercase tracking-wider text-white/60">
+                {lang === "th" ? "ต้นทุน & ค่าใช้จ่าย" : "Estimated Cost"}
+              </p>
+              <div className="mt-2 font-mono text-[17px] font-bold text-[#40E0D0]">
+                {t.common.currency}{workOrder.estimatedCost ? Number(workOrder.estimatedCost).toLocaleString() : "—"}
+              </div>
+              <p className="mt-1 text-[11px] text-white/50 truncate">
+                {workOrder.actualCost
+                  ? `${lang === "th" ? "ใช้จริง:" : "Actual:"} ${t.common.currency}${Number(workOrder.actualCost).toLocaleString()}`
+                  : (lang === "th" ? "รอช่างบันทึกจบงาน" : "Pending completion")}
+              </p>
             </div>
-            <p className="mt-1 text-[11px] text-ink-faint">
-              {workOrder.actualCost
-                ? `${lang === "th" ? "ใช้จริง:" : "Actual:"} ${t.common.currency}${Number(workOrder.actualCost).toLocaleString()}`
-                : (lang === "th" ? "ยังไม่มีบันทึกต้นทุนจริง" : "No actual cost recorded")}
-            </p>
           </div>
         </div>
 
         {/* Tab Navigation (Ordered by Operational Lifecycle: Scope -> Dispatches -> Parts -> QC) */}
-        <div className="mb-6 flex border-b border-line overflow-x-auto no-scrollbar whitespace-nowrap">
+        <div className="mb-6 flex border border-line bg-surface/90 backdrop-blur-xs rounded-(--radius-lg) p-1.5 shadow-2xs gap-1.5 overflow-x-auto no-scrollbar whitespace-nowrap">
           <button
             onClick={() => setActiveTab("scope")}
             className={cn(
-              "flex shrink-0 items-center gap-2 border-b-2 px-4 sm:px-5 py-3 text-[13px] sm:text-[14px] font-semibold transition min-h-[44px] cursor-pointer",
+              "flex shrink-0 items-center gap-2 rounded-(--radius-md) px-4 py-2 text-[13px] sm:text-[13.5px] font-semibold transition min-h-[40px] cursor-pointer",
               activeTab === "scope"
-                ? "border-focus-ring text-accent font-bold"
-                : "border-transparent text-ink-muted hover:text-ink",
+                ? "bg-[#0b1b33] text-white shadow-xs"
+                : "text-ink-muted hover:text-ink hover:bg-chrome/60",
             )}
           >
-            <Wrench className="h-4 w-4" />
+            <Wrench className={cn("h-4 w-4", activeTab === "scope" ? "text-[#40E0D0]" : "text-ink-muted")} />
             <span>{lang === "th" ? "ขอบเขตงาน & ระบบเรือ" : "Scope & Vessel Systems"}</span>
           </button>
 
           <button
             onClick={() => setActiveTab("dispatches")}
             className={cn(
-              "flex shrink-0 items-center gap-2 border-b-2 px-4 sm:px-5 py-3 text-[13px] sm:text-[14px] font-semibold transition min-h-[44px] cursor-pointer",
+              "flex shrink-0 items-center gap-2 rounded-(--radius-md) px-4 py-2 text-[13px] sm:text-[13.5px] font-semibold transition min-h-[40px] cursor-pointer",
               activeTab === "dispatches"
-                ? "border-focus-ring text-accent font-bold"
-                : "border-transparent text-ink-muted hover:text-ink",
+                ? "bg-[#0b1b33] text-white shadow-xs"
+                : "text-ink-muted hover:text-ink hover:bg-chrome/60",
             )}
           >
-            <Clock className="h-4 w-4" />
+            <Clock className={cn("h-4 w-4", activeTab === "dispatches" ? "text-[#40E0D0]" : "text-ink-muted")} />
             <span>{lang === "th" ? "การกระจายงานให้ช่าง" : "Technician Dispatches"}</span>
-            <span className="rounded-full bg-accent-tint px-2 py-0.5 text-[11px] font-mono text-accent">
+            <span className={cn(
+              "rounded-full px-2 py-0.5 text-[11px] font-mono font-bold",
+              activeTab === "dispatches" ? "bg-[#40E0D0]/20 text-[#40E0D0]" : "bg-accent-tint text-accent"
+            )}>
               {dispatches.length}
             </span>
           </button>
@@ -448,15 +465,18 @@ export default function WorkOrderDetailPage() {
           <button
             onClick={() => setActiveTab("parts")}
             className={cn(
-              "flex shrink-0 items-center gap-2 border-b-2 px-4 sm:px-5 py-3 text-[13px] sm:text-[14px] font-semibold transition min-h-[44px] cursor-pointer",
+              "flex shrink-0 items-center gap-2 rounded-(--radius-md) px-4 py-2 text-[13px] sm:text-[13.5px] font-semibold transition min-h-[40px] cursor-pointer",
               activeTab === "parts"
-                ? "border-focus-ring text-accent font-bold"
-                : "border-transparent text-ink-muted hover:text-ink",
+                ? "bg-[#0b1b33] text-white shadow-xs"
+                : "text-ink-muted hover:text-ink hover:bg-chrome/60",
             )}
           >
-            <Package className="h-4 w-4" />
+            <Package className={cn("h-4 w-4", activeTab === "parts" ? "text-[#40E0D0]" : "text-ink-muted")} />
             <span>{lang === "th" ? "อะไหล่และอุปกรณ์" : "Job Parts & Materials"}</span>
-            <span className="rounded-full bg-chrome px-2 py-0.5 text-[11px] font-mono text-ink-muted">
+            <span className={cn(
+              "rounded-full px-2 py-0.5 text-[11px] font-mono font-bold",
+              activeTab === "parts" ? "bg-[#40E0D0]/20 text-[#40E0D0]" : "bg-chrome text-ink-muted"
+            )}>
               {relatedParts.length}
             </span>
           </button>
@@ -464,13 +484,13 @@ export default function WorkOrderDetailPage() {
           <button
             onClick={() => setActiveTab("qc")}
             className={cn(
-              "flex shrink-0 items-center gap-2 border-b-2 px-4 sm:px-5 py-3 text-[13px] sm:text-[14px] font-semibold transition min-h-[44px] cursor-pointer",
+              "flex shrink-0 items-center gap-2 rounded-(--radius-md) px-4 py-2 text-[13px] sm:text-[13.5px] font-semibold transition min-h-[40px] cursor-pointer",
               activeTab === "qc"
-                ? "border-focus-ring text-accent font-bold"
-                : "border-transparent text-ink-muted hover:text-ink",
+                ? "bg-[#0b1b33] text-white shadow-xs"
+                : "text-ink-muted hover:text-ink hover:bg-chrome/60",
             )}
           >
-            <ShieldCheck className="h-4 w-4" />
+            <ShieldCheck className={cn("h-4 w-4", activeTab === "qc" ? "text-[#40E0D0]" : "text-ink-muted")} />
             <span>{lang === "th" ? "รายงานช่าง & ตรวจสอบคุณภาพ" : "Tech Reports & QC"}</span>
           </button>
         </div>

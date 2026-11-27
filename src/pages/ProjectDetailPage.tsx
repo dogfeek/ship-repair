@@ -16,6 +16,8 @@ import {
   Wrench,
   Percent,
   ExternalLink,
+  Ship,
+  ArrowLeft,
 } from "lucide-react";
 import { Breadcrumb } from "@/components/Breadcrumb.tsx";
 import { Button } from "@/components/ui/Button.tsx";
@@ -348,31 +350,70 @@ export default function ProjectDetailPage() {
         ]}
       />
 
-      <div className="mx-auto max-w-[1080px] px-4 sm:px-5 py-4 sm:py-6">
-        <PageHeader
-          title={project.name}
-          backTo={`/vessels/${vesselId}`}
-          backTitle={lang === "th" ? "กลับไปหน้ารายละเอียดเรือ" : "Back to vessel"}
-          leading={<span className="h-3.5 w-3.5 shrink-0 rounded-full" style={{ backgroundColor: project.color }} />}
-          actions={
-            <div className="flex items-center gap-1.5">
+      <div className="mx-auto max-w-[1200px] px-4 sm:px-5 py-4 sm:py-6">
+        {/* Project Command Deck Hero (30% Deep Navy, 10% Turquoise Highlights, 60% Canvas Context) */}
+        <div className="mb-6 rounded-(--radius-lg) border border-navy-800/80 bg-gradient-to-br from-[#0b1b33] via-[#0e223d] to-[#071324] p-5 sm:p-6 text-white shadow-md relative overflow-hidden">
+          {/* Subtle maritime decorative glow */}
+          <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-[#40E0D0]/10 blur-3xl" />
+          <div className="pointer-events-none absolute -left-20 -bottom-20 h-64 w-64 rounded-full bg-[#142945]/50 blur-2xl" />
+
+          {/* Top Header Row: Back button, Title & Actions */}
+          <div className="relative z-10 flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-start sm:items-center gap-3 min-w-0">
+              <Link
+                to={`/vessels/${vesselId}`}
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-(--radius-md) border border-white/15 bg-white/5 text-white/80 transition hover:border-[#40E0D0]/50 hover:bg-white/10 hover:text-white cursor-pointer shadow-xs mt-0.5 sm:mt-0"
+                title={lang === "th" ? "กลับไปหน้ารายละเอียดเรือ" : "Back to vessel"}
+              >
+                <ArrowLeft className="h-4 w-4" />
+              </Link>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="h-3 w-3 shrink-0 rounded-full border border-white/20" style={{ backgroundColor: project.color }} />
+                  <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded bg-white/10 text-white/90 border border-white/15 uppercase">
+                    {project.status}
+                  </span>
+                  <span className="font-mono text-[11px] font-medium px-2 py-0.5 rounded bg-[#40E0D0]/15 text-[#40E0D0] border border-[#40E0D0]/30 uppercase">
+                    {project.priority} priority
+                  </span>
+                  <span className="text-[12px] text-white/60 font-medium">
+                    🚢 {vessel?.name ?? "Vessel"} {client?.name ? `· ${client.name}` : ""}
+                  </span>
+                </div>
+                <h1 className="mt-1.5 font-display text-[22px] sm:text-[26px] font-bold text-white tracking-tight leading-snug">
+                  {project.name}
+                </h1>
+              </div>
+            </div>
+
+            <div className="relative z-10 flex items-center gap-2.5 ml-auto sm:ml-0">
+              <Button
+                size="sm"
+                onClick={() => setWorkOrderDrawer({ open: true, workOrder: null })}
+                className="gap-2 bg-[#40E0D0] text-[#0b1b33] font-bold hover:bg-[#2cd4c3] shadow-sm hover:shadow-[0_0_16px_rgba(64,224,208,0.35)] transition-all h-9 px-4"
+              >
+                <Plus className="h-4 w-4" />
+                <span>{t.projectDetail.orders.newOrder}</span>
+              </Button>
+
               <Button
                 size="sm"
                 variant="secondary"
                 onClick={() => setEditProjectOpen(true)}
+                className="gap-1.5 border-white/20 bg-white/10 text-white hover:bg-white/20 hover:text-white h-9"
                 title={t.common.edit}
-                aria-label={t.common.edit}
               >
                 <Pencil className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">{t.common.edit}</span>
               </Button>
+
               <ConfirmPopover
                 trigger={
                   <Button
                     size="sm"
                     variant="secondary"
-                    className="text-danger hover:bg-danger-tint"
+                    className="border-white/20 bg-white/10 text-rose-300 hover:bg-rose-500/20 hover:text-rose-200 h-9"
                     title={t.common.delete}
-                    aria-label={t.common.delete}
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </Button>
@@ -390,105 +431,108 @@ export default function ProjectDetailPage() {
                 onConfirm={handleDeleteProject}
               />
             </div>
-          }
-        />
+          </div>
 
-        {facts.length > 0 && (
-          <div className="mb-5 flex flex-wrap gap-x-6 gap-y-2 rounded-(--radius-lg) border border-line bg-surface/80 px-4 py-3 shadow-xs">
-            {facts.map((f) => (
-              <div key={f.label}>
-                <div className="font-label text-[10px] font-medium uppercase tracking-[0.12em] text-ink-faint">{f.label}</div>
-                <div className="text-[13px] font-semibold text-ink">{f.value}</div>
+          {/* Project Facts Strip */}
+          {facts.length > 0 && (
+            <div className="relative z-10 mt-4 flex flex-wrap gap-x-5 gap-y-2 rounded-(--radius-md) border border-white/10 bg-white/5 px-3.5 py-2 text-white/80 text-[12px]">
+              {facts.map((f) => (
+                <div key={f.label} className="flex items-center gap-1.5">
+                  <span className="text-white/40 uppercase tracking-wider text-[10.5px] font-semibold">{f.label}:</span>
+                  <span className="font-semibold text-white">{f.value}</span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {project.description && (
+            <p className="relative z-10 mt-3 text-[12.5px] text-white/70 leading-relaxed max-w-3xl">
+              {project.description}
+            </p>
+          )}
+
+          {/* 4 KPI Metrics Deck inside Navy Card */}
+          <div className="relative z-10 mt-5 pt-4.5 border-t border-white/10 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {/* KPI 1: Work Orders */}
+            <div className="rounded-(--radius-md) border border-white/10 bg-white/5 p-3 backdrop-blur-xs">
+              <div className="flex items-center gap-2 text-white/60">
+                <ClipboardList className="h-4 w-4 text-[#40E0D0]" />
+                <span className="text-[10.5px] font-bold uppercase tracking-wider">{t.projectDetail.kpi.workOrders}</span>
               </div>
-            ))}
-          </div>
-        )}
-
-        {project.description && <p className="mb-5 text-[13px] text-ink-muted">{project.description}</p>}
-
-        {/* Top KPI Metrics Banner */}
-        <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <div className="rounded-(--radius-lg) border border-line bg-surface p-3.5 shadow-xs">
-            <div className="flex items-center gap-2 text-ink-muted">
-              <ClipboardList className="h-4 w-4 text-accent" />
-              <span className="text-[12px] font-medium">{t.projectDetail.kpi.workOrders}</span>
-            </div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <span className="text-xl font-bold text-ink">{stats.totalCount}</span>
-              <span className="text-[11px] text-ink-muted">
-                {t.projectDetail.kpi.completed} {stats.completedCount}
-              </span>
-            </div>
-          </div>
-
-          <div className="rounded-(--radius-lg) border border-line bg-surface p-3.5 shadow-xs">
-            <div className="flex items-center gap-2 text-ink-muted">
-              <Percent className="h-4 w-4 text-accent" />
-              <span className="text-[12px] font-medium">{t.projectDetail.kpi.overallProgress}</span>
-            </div>
-            <div className="mt-2 flex items-center justify-between">
-              <span className="text-xl font-bold text-ink">{stats.totalProgress}%</span>
-              <div className="h-2 w-16 overflow-hidden rounded-full bg-chrome">
-                <div
-                  className="h-full bg-accent transition-all duration-500"
-                  style={{ width: `${stats.totalProgress}%` }}
-                />
-              </div>
-            </div>
-          </div>
-
-          <div className="rounded-(--radius-lg) border border-line bg-surface p-3.5 shadow-xs">
-            <div className="flex items-center gap-2 text-ink-muted">
-              <Clock className="h-4 w-4 text-accent" />
-              <span className="text-[12px] font-medium">{t.projectDetail.kpi.hours}</span>
-            </div>
-            <div className="mt-2 flex items-baseline gap-1.5">
-              <span className="text-xl font-bold text-ink">{stats.totalActHours}</span>
-              <span className="text-[11px] text-ink-muted">/ {t.projectDetail.kpi.est} {stats.totalEstHours}</span>
-            </div>
-          </div>
-
-          <div className="rounded-(--radius-lg) border border-line bg-surface p-3.5 shadow-xs">
-            <div className="flex items-center justify-between text-ink-muted">
-              <div className="flex items-center gap-1.5 min-w-0">
-                <DollarSign className="h-4 w-4 text-accent shrink-0" />
-                <span className="text-[12px] font-medium truncate">
-                  {project.budget
-                    ? (lang === "th" ? "งบประมาณ / ค่าอะไหล่" : "Budget / Parts Cost")
-                    : (lang === "th" ? "ต้นทุนค่าอะไหล่รวม" : "Total Parts Cost")}
+              <div className="mt-2 flex items-baseline gap-2">
+                <span className="text-2xl font-bold text-white">{stats.totalCount}</span>
+                <span className="text-[11px] text-white/50">
+                  {t.projectDetail.kpi.completed} {stats.completedCount}
                 </span>
               </div>
-              <button
-                type="button"
-                onClick={() => setEditProjectOpen(true)}
-                className="text-[10px] font-semibold text-accent hover:underline shrink-0 cursor-pointer ml-1"
-                title={lang === "th" ? "แก้ไขงบประมาณโครงการ" : "Edit project budget"}
-              >
-                {project.budget ? (lang === "th" ? "แก้ไขงบ" : "Edit") : (lang === "th" ? "+ ตั้งงบ" : "+ Set Budget")}
-              </button>
             </div>
-            <div className="mt-2 flex items-baseline gap-1.5 truncate">
-              {project.budget ? (
-                <>
-                  <span className="text-lg font-bold text-ink">
-                    {currencySymbol}{Number(project.budget).toLocaleString()}
+
+            {/* KPI 2: Overall Progress */}
+            <div className="rounded-(--radius-md) border border-white/10 bg-white/5 p-3 backdrop-blur-xs">
+              <div className="flex items-center gap-2 text-white/60">
+                <Percent className="h-4 w-4 text-[#40E0D0]" />
+                <span className="text-[10.5px] font-bold uppercase tracking-wider">{t.projectDetail.kpi.overallProgress}</span>
+              </div>
+              <div className="mt-2 flex items-center justify-between">
+                <span className="text-2xl font-bold text-white">{stats.totalProgress}%</span>
+                <div className="h-2 w-16 overflow-hidden rounded-full bg-white/15">
+                  <div
+                    className="h-full bg-[#40E0D0] transition-all duration-500 shadow-[0_0_8px_rgba(64,224,208,0.5)]"
+                    style={{ width: `${stats.totalProgress}%` }}
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* KPI 3: Labor Hours */}
+            <div className="rounded-(--radius-md) border border-white/10 bg-white/5 p-3 backdrop-blur-xs">
+              <div className="flex items-center gap-2 text-white/60">
+                <Clock className="h-4 w-4 text-[#40E0D0]" />
+                <span className="text-[10.5px] font-bold uppercase tracking-wider">{t.projectDetail.kpi.hours}</span>
+              </div>
+              <div className="mt-2 flex items-baseline gap-1.5 font-mono">
+                <span className="text-2xl font-bold text-white">{stats.totalActHours}</span>
+                <span className="text-[11px] text-white/50">/ {t.projectDetail.kpi.est} {stats.totalEstHours}</span>
+              </div>
+            </div>
+
+            {/* KPI 4: Budget & Parts */}
+            <div className="rounded-(--radius-md) border border-white/10 bg-white/5 p-3 backdrop-blur-xs">
+              <div className="flex items-center justify-between text-white/60">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <DollarSign className="h-4 w-4 text-[#40E0D0] shrink-0" />
+                  <span className="text-[10.5px] font-bold uppercase tracking-wider truncate">
+                    {project.budget
+                      ? (lang === "th" ? "งบ / อะไหล่" : "Budget / Parts")
+                      : (lang === "th" ? "ต้นทุนอะไหล่รวม" : "Total Parts Cost")}
                   </span>
-                  {stats.totalPartsCost > 0 && (
-                    <span className="text-[10px] text-ink-muted truncate">
-                      ({lang === "th" ? "อะไหล่" : "Parts"} {currencySymbol}{stats.totalPartsCost.toLocaleString()} · {Math.round((stats.totalPartsCost / Number(project.budget)) * 100)}%)
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setEditProjectOpen(true)}
+                  className="text-[10px] font-semibold text-[#40E0D0] hover:underline shrink-0 cursor-pointer ml-1"
+                >
+                  {project.budget ? (lang === "th" ? "แก้" : "Edit") : (lang === "th" ? "+ ตั้งงบ" : "+ Set")}
+                </button>
+              </div>
+              <div className="mt-2 flex items-baseline gap-1.5 truncate">
+                {project.budget ? (
+                  <>
+                    <span className="text-xl font-bold text-[#40E0D0]">
+                      {currencySymbol}{Number(project.budget).toLocaleString()}
                     </span>
-                  )}
-                </>
-              ) : (
-                <>
-                  <span className="text-lg font-bold text-accent">
+                    {stats.totalPartsCost > 0 && (
+                      <span className="text-[10px] text-white/50 truncate">
+                        ({currencySymbol}{stats.totalPartsCost.toLocaleString()})
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  <span className="text-xl font-bold text-[#40E0D0]">
                     {stats.totalPartsCost > 0 ? `${currencySymbol}${stats.totalPartsCost.toLocaleString()}` : "—"}
                   </span>
-                  <span className="text-[10px] text-ink-faint truncate">
-                    {lang === "th" ? "(ยังไม่กำหนดเพดานงบ)" : "(No budget cap set)"}
-                  </span>
-                </>
-              )}
+                )}
+              </div>
             </div>
           </div>
         </div>
