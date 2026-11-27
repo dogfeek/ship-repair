@@ -305,6 +305,7 @@ export default function ProjectDetailPage() {
   }, [workOrders]);
 
   // Work orders filtering (AdminCN multi-axis filter: status + priority + search)
+  // Sorted by operational importance: urgent/high priority and active (in_progress/on_hold) first
   const filteredWorkOrders = useMemo(() => {
     if (!workOrders) return [];
     let list = workOrders;
@@ -318,16 +319,39 @@ export default function ProjectDetailPage() {
     }
 
     const q = woSearch.trim().toLowerCase();
-    if (!q) return list;
-    return list.filter(
-      (w) =>
-        w.title.toLowerCase().includes(q) ||
-        w.number.toLowerCase().includes(q) ||
-        w.status.toLowerCase().includes(q) ||
-        w.priority.toLowerCase().includes(q) ||
-        w.jobSystem?.toLowerCase().includes(q) ||
-        w.technicians.some((t) => t.name.toLowerCase().includes(q)),
-    );
+    if (q) {
+      list = list.filter(
+        (w) =>
+          w.title.toLowerCase().includes(q) ||
+          w.number.toLowerCase().includes(q) ||
+          w.status.toLowerCase().includes(q) ||
+          w.priority.toLowerCase().includes(q) ||
+          w.jobSystem?.toLowerCase().includes(q) ||
+          w.technicians.some((t) => t.name.toLowerCase().includes(q)),
+      );
+    }
+
+    // Rank from most critical/urgent down to completed
+    const priorityWeight: Record<string, number> = {
+      urgent: 40,
+      high: 30,
+      medium: 20,
+      low: 10,
+    };
+    const statusWeight: Record<string, number> = {
+      in_progress: 50,
+      on_hold: 40,
+      open: 30,
+      completed: 10,
+      cancelled: 0,
+    };
+
+    return [...list].sort((a, b) => {
+      const scoreA = (priorityWeight[a.priority] || 0) + (statusWeight[a.status] || 0);
+      const scoreB = (priorityWeight[b.priority] || 0) + (statusWeight[b.status] || 0);
+      if (scoreB !== scoreA) return scoreB - scoreA;
+      return (b.number || "").localeCompare(a.number || "");
+    });
   }, [workOrders, statusFilter, priorityFilter, woSearch]);
 
   const totalPages = Math.ceil(filteredWorkOrders.length / PAGE_SIZE) || 1;
@@ -579,13 +603,13 @@ export default function ProjectDetailPage() {
         <div className="space-y-3.5">
           {/* AdminCN Segmented Status Pills & Multi-Filter Bar */}
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-line pb-3">
-            {/* Status Pills */}
+            {/* Status Pills: Ranked from most operationally important down to completed */}
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
               {[
                 { id: "all", labelTh: "ทั้งหมด", labelEn: "All", count: statusCounts.all },
-                { id: "open", labelTh: "รอดำเนินการ", labelEn: "Open", count: statusCounts.open },
                 { id: "in_progress", labelTh: "กำลังปฏิบัติงาน", labelEn: "In Progress", count: statusCounts.in_progress },
                 { id: "on_hold", labelTh: "รอตรวจ QC / พักงาน", labelEn: "Under QC / Hold", count: statusCounts.on_hold },
+                { id: "open", labelTh: "รอดำเนินการ", labelEn: "Open", count: statusCounts.open },
                 { id: "completed", labelTh: "เสร็จสิ้น", labelEn: "Completed", count: statusCounts.completed },
               ].map((pill) => (
                 <button

@@ -105,7 +105,9 @@ export type CreateProjectWorkOrderInput = {
   technicianIds?: string[];
 };
 
-export type UpdateProjectWorkOrderInput = Partial<CreateProjectWorkOrderInput>;
+export type UpdateProjectWorkOrderInput = Partial<CreateProjectWorkOrderInput> & {
+  id?: string;
+};
 
 // DTO shape strictly accepted by NestJS ValidationPipe (CreateProjectWorkOrderDto / UpdateProjectWorkOrderDto)
 type StrictBackendWorkOrderDto = {
@@ -157,7 +159,9 @@ function sanitizeForBackend(input: CreateProjectWorkOrderInput | UpdateProjectWo
   const dto: StrictBackendWorkOrderDto = {};
   if (input.title !== undefined) dto.title = input.title;
   if (input.description !== undefined) dto.description = input.description;
-  if (input.workTypeId !== undefined) dto.workTypeId = input.workTypeId;
+  if (input.workTypeId !== undefined && input.workTypeId !== "__none__" && input.workTypeId !== "") {
+    dto.workTypeId = input.workTypeId;
+  }
   if (input.priority !== undefined) dto.priority = input.priority;
   if (input.status !== undefined) dto.status = input.status;
   if (input.scheduleStart !== undefined) dto.scheduleStart = input.scheduleStart;
@@ -240,13 +244,17 @@ export function useCreateProjectWorkOrder(projectId: string) {
   });
 }
 
-export function useUpdateProjectWorkOrder(projectId: string, id: string) {
+export function useUpdateProjectWorkOrder(projectId: string, id?: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (input: UpdateProjectWorkOrderInput) => {
+      const targetId = input.id || id;
+      if (!targetId) {
+        throw new Error("Work order ID is required for update (ไม่พบรหัสใบสั่งงาน)");
+      }
       const sanitized = sanitizeForBackend(input);
-      const res = await apiClient.patch<ProjectWorkOrder>(`/projects/${projectId}/work-orders/${id}`, sanitized);
-      saveWorkOrderExtras(id, {
+      const res = await apiClient.patch<ProjectWorkOrder>(`/projects/${projectId}/work-orders/${targetId}`, sanitized);
+      saveWorkOrderExtras(targetId, {
         ...(input.jobSystem !== undefined && { jobSystem: input.jobSystem }),
         ...(input.workNature !== undefined && { workNature: input.workNature }),
         ...(input.progress !== undefined && { progress: input.progress }),

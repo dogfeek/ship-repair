@@ -1,5 +1,5 @@
 import { useEffect, useState, useMemo } from "react";
-import { useForm, Controller } from "react-hook-form";
+import { useForm, Controller, type FieldErrors } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
@@ -82,7 +82,7 @@ const schema = baseSchema.refine(
     return true;
   },
   {
-    message: "Schedule end date must be on or after start date",
+    message: "วันสิ้นสุดต้องอยู่หลังจากหรือตรงกับวันเริ่มต้น (End date must be on or after start date)",
     path: ["scheduleEnd"],
   },
 );
@@ -104,6 +104,14 @@ const DEFAULTS: FormValues = {
   notes: "",
   technicianIds: [],
 };
+
+const toDateInputString = (val?: string | null): string => {
+  if (!val) return "";
+  if (val.includes("T")) return val.split("T")[0];
+  return val.slice(0, 10);
+};
+
+const getTodayString = () => new Date().toISOString().slice(0, 10);
 
 export function WorkOrderDrawer({
   open,
@@ -143,29 +151,48 @@ export function WorkOrderDrawer({
   useEffect(() => {
     if (!open) return;
     setFormError(null);
+    const today = getTodayString();
+    const start = toDateInputString(workOrder?.scheduleStart) || today;
+    const end = toDateInputString(workOrder?.scheduleEnd) || start;
+    const defaultWorkTypeId = workTypes && workTypes.length > 0 ? workTypes[0].id : NO_TYPE;
+
     reset(
       workOrder
         ? {
-            title: workOrder.title,
+            title: workOrder.title ?? "",
             description: workOrder.description ?? "",
-            workTypeId: workOrder.workTypeId ?? NO_TYPE,
-            jobSystem: (workOrder.jobSystem as string) ?? NO_SYSTEM,
+            workTypeId: workOrder.workTypeId || defaultWorkTypeId,
+            jobSystem: (workOrder.jobSystem as string) || "others",
             workNature: (workOrder.workNature as string) ?? NO_NATURE,
-            priority: workOrder.priority,
-            status: workOrder.status,
-            scheduleStart: workOrder.scheduleStart,
-            scheduleEnd: workOrder.scheduleEnd,
+            priority: workOrder.priority || "medium",
+            status: workOrder.status || "open",
+            scheduleStart: start,
+            scheduleEnd: end,
             estimatedHours: workOrder.estimatedHours ? Number(workOrder.estimatedHours) : undefined,
             estimatedCost: workOrder.estimatedCost ? Number(workOrder.estimatedCost) : undefined,
-            billable: workOrder.billable,
+            billable: workOrder.billable ?? true,
             notes: workOrder.notes ?? "",
-            technicianIds: workOrder.technicians.map((tech) => tech.id),
+            technicianIds: workOrder.technicians ? workOrder.technicians.map((tech) => tech.id) : [],
           }
-        : DEFAULTS,
+        : {
+            ...DEFAULTS,
+            workTypeId: defaultWorkTypeId,
+            scheduleStart: today,
+            scheduleEnd: today,
+          },
     );
-  }, [open, workOrder, reset]);
+  }, [open, workOrder, workTypes, reset]);
 
   const isPending = createWorkOrder.isPending || updateWorkOrder.isPending;
+
+  const onInvalid = (errors: FieldErrors<FormValues>) => {
+    const errorList = Object.entries(errors)
+      .map(([field, err]) => err?.message)
+      .filter(Boolean);
+    const firstMsg = errorList[0] || (lang === "th" ? "กรุณากรอกข้อมูลที่จำเป็นให้ครบถ้วน" : "Please check required fields");
+    toast.error(String(firstMsg));
+    setFormError(errorList.map((m) => String(m)).join("; "));
+  };
 
   const onSubmit = async (values: FormValues) => {
     const payload = {
@@ -177,8 +204,8 @@ export function WorkOrderDrawer({
     };
     setFormError(null);
     try {
-      if (isEditing) {
-        await updateWorkOrder.mutateAsync(payload);
+      if (isEditing && workOrder) {
+        await updateWorkOrder.mutateAsync({ ...payload, id: workOrder.id });
         toast.success(lang === "th" ? "บันทึกการแก้ไขใบสั่งงานสำเร็จ" : "Work order updated successfully");
       } else {
         await createWorkOrder.mutateAsync(payload);
@@ -190,7 +217,7 @@ export function WorkOrderDrawer({
       if (serverMessages) {
         setFormError(serverMessages.join("; "));
       } else {
-        toast.error(err instanceof ApiError ? err.message : "Something went wrong");
+        toast.error(err instanceof ApiError ? err.message : (lang === "th" ? "เกิดข้อผิดพลาดในการบันทึกใบสั่งงาน" : "Failed to save work order"));
       }
     }
   };
@@ -223,7 +250,7 @@ export function WorkOrderDrawer({
             </Button>
             <Button
               variant="primary"
-              onClick={handleSubmit(onSubmit)}
+              onClick={handleSubmit(onSubmit, onInvalid)}
               disabled={isPending}
               className="gap-2 bg-accent text-white hover:bg-accent/90 text-[13px] font-semibold h-9.5 px-5 shadow-sm"
             >
@@ -234,7 +261,7 @@ export function WorkOrderDrawer({
         </div>
       )}
     >
-      <form className="space-y-6" onSubmit={handleSubmit(onSubmit)}>
+      <form className="space-y-6" onSubmit={handleSubmit(onSubmit, onInvalid)}>
         <FormAlert message={formError} />
 
         {/* Top Summary Banner (When Editing) */}
