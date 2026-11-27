@@ -48,15 +48,19 @@ const NO_SYSTEM = "__none__";
 const NO_NATURE = "__none__";
 
 const baseSchema = z.object({
-  title: z.string().trim().min(1, "Title is required"),
+  title: z.string().trim().min(1, "Title is required (กรุณากรอกชื่องานซ่อม)"),
   description: z.string().optional(),
-  workTypeId: z.string(),
-  jobSystem: z.string().optional(),
+  workTypeId: z.string().refine((val) => val && val !== NO_TYPE, {
+    message: "กรุณาเลือกประเภทงานซ่อม (Work Type is required)",
+  }),
+  jobSystem: z.string().refine((val) => val && val !== NO_SYSTEM, {
+    message: "กรุณาเลือกระบบเรือที่เกี่ยวข้อง (Job System is required)",
+  }),
   workNature: z.string().optional(),
   priority: z.enum(WORK_ORDER_PRIORITIES),
   status: z.enum(WORK_ORDER_STATUSES),
-  scheduleStart: z.string().min(1, "Schedule start date is required"),
-  scheduleEnd: z.string().min(1, "Schedule end date is required"),
+  scheduleStart: z.string().min(1, "กรุณาระบุวันเริ่มต้นตามแผน (Start date is required)"),
+  scheduleEnd: z.string().min(1, "กรุณาระบุวันสิ้นสุดตามแผน (End date is required)"),
   estimatedHours: z.preprocess(
     (v) => (v === "" || v === undefined ? undefined : Number(v)),
     z.number().min(0, "Hours cannot be negative").optional(),
@@ -323,7 +327,12 @@ export function WorkOrderDrawer({
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <Field label={t.drawers.jobSystem} hint={lang === "th" ? "ระบบหรืออุปกรณ์บนเรือ" : "Target onboard system"}>
+                <Field
+                  label={t.drawers.jobSystem}
+                  required
+                  error={formState.errors.jobSystem?.message}
+                  hint={lang === "th" ? "ระบบหรืออุปกรณ์บนเรือ (จำเป็น)" : "Target onboard system (Required)"}
+                >
                   <Controller
                     control={control}
                     name="jobSystem"
@@ -358,7 +367,12 @@ export function WorkOrderDrawer({
                 </Field>
               </div>
 
-              <Field label={t.drawers.workType} hint={lang === "th" ? "หมวดหมู่ช่างผู้ชำนาญการ" : "Trade or discipline"}>
+              <Field
+                label={t.drawers.workType}
+                required
+                error={formState.errors.workTypeId?.message}
+                hint={lang === "th" ? "หมวดหมู่ช่างผู้ชำนาญการ (จำเป็น)" : "Trade or discipline (Required)"}
+              >
                 <Controller
                   control={control}
                   name="workTypeId"

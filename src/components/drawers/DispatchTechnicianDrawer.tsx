@@ -213,6 +213,11 @@ export function DispatchTechnicianDrawer({
       return;
     }
 
+    if (!location.trim()) {
+      toast.error(lang === "th" ? "กรุณาเลือกจุดหน้างานบนเรือ (Work Location)" : "Please select work location");
+      return;
+    }
+
     if (startTime === endTime) {
       toast.error(lang === "th" ? "เวลาเริ่มต้นและเวลาสิ้นสุดต้องไม่ตรงกัน" : "Start time and end time cannot be the same");
       return;

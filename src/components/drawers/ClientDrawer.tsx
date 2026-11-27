@@ -19,15 +19,15 @@ import { Building2, Briefcase, FileText } from "lucide-react";
 
 const NO_ONE = "__none__";
 
-const schema = z.object({
-  name: z.string().trim().min(1, "Client name is required"),
+const baseSchema = z.object({
+  name: z.string().trim().min(1, "Client name is required (กรุณากรอกชื่อลูกค้า/ตัวแทน)"),
   companyName: z.string().optional(),
   email: z
     .string()
     .trim()
     .optional()
     .refine((val) => !val || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val), {
-      message: "Please enter a valid email address",
+      message: "Please enter a valid email address (รูปแบบอีเมลไม่ถูกต้อง)",
     }),
   phone: z.string().optional(),
   address: z.string().optional(),
@@ -46,6 +46,16 @@ const schema = z.object({
   source: z.string().optional(),
   notes: z.string().optional(),
 });
+
+const schema = baseSchema.refine(
+  (data) => {
+    return Boolean(data.phone?.trim() || data.email?.trim());
+  },
+  {
+    message: "กรุณาระบุช่องทางติดต่ออย่างน้อย 1 ช่องทาง (เบอร์โทรศัพท์ หรือ อีเมล)",
+    path: ["phone"],
+  },
+);
 type FormValues = z.infer<typeof schema>;
 
 const DEFAULTS: FormValues = {
@@ -125,7 +135,7 @@ export function ClientDrawer({ open, onOpenChange, client }: { open: boolean; on
       }
       onOpenChange(false);
     } catch (err) {
-      const serverMessages = applyServerFieldErrors(err, Object.keys(schema.shape), setError);
+      const serverMessages = applyServerFieldErrors(err, Object.keys(baseSchema.shape), setError);
       if (serverMessages) {
         setFormError(serverMessages.join("; "));
       } else {
@@ -183,11 +193,19 @@ export function ClientDrawer({ open, onOpenChange, client }: { open: boolean; on
               <Input placeholder={lang === "th" ? "เช่น บจก. สยามมารีน โลจิสติกส์" : "e.g. Siam Marine Logistics Co., Ltd."} {...register("companyName")} />
             </Field>
 
-            <Field label={lang === "th" ? "อีเมลติดต่อ" : "Email"}>
+            <Field
+              label={lang === "th" ? "อีเมลติดต่อ" : "Email"}
+              hint={lang === "th" ? "ระบุอีเมลหรือเบอร์โทรศัพท์อย่างน้อย 1 ช่องทาง" : "Provide email or phone"}
+              error={formState.errors.email?.message}
+            >
               <Input type="email" placeholder="contact@company.com" {...register("email")} />
             </Field>
 
-            <Field label={lang === "th" ? "เบอร์โทรศัพท์" : "Phone"}>
+            <Field
+              label={lang === "th" ? "เบอร์โทรศัพท์" : "Phone"}
+              hint={lang === "th" ? "เช่น 081-234-5678" : "e.g. +66 81 234 5678"}
+              error={formState.errors.phone?.message}
+            >
               <Input placeholder="+66 81 234 5678" {...register("phone")} />
             </Field>
 

@@ -36,16 +36,18 @@ import { useLanguage } from "@/contexts/language.tsx";
 const NO_CLIENT = "__none__";
 
 const baseSchema = z.object({
-  name: z.string().trim().min(1, "Project name is required"),
+  name: z.string().trim().min(1, "Project name is required (กรุณาระบุชื่อโครงการ)"),
   ownerName: z.string().optional(),
   description: z.string().optional(),
   status: z.enum(PROJECT_STATUSES),
   priority: z.enum(PROJECT_PRIORITIES),
   color: z.string().min(1, "Color is required"),
-  berthArrivalDate: z.string().optional(),
-  berthDepartureDate: z.string().optional(),
+  berthArrivalDate: z.string().min(1, "กรุณาระบุวันเรือเข้าเทียบท่า (Arrival date is required)"),
+  berthDepartureDate: z.string().min(1, "กรุณาระบุวันเรือออกจากท่า (Departure date is required)"),
   portName: z.string().optional(),
-  clientId: z.string(),
+  clientId: z.string().refine((val) => val && val !== NO_CLIENT, {
+    message: "กรุณาเลือกลูกค้า / บริษัทเจ้าของเรือ (Client is required)",
+  }),
   startDate: z.string().optional(),
   dueDate: z.string().optional(),
   budget: z.preprocess(
@@ -63,7 +65,7 @@ const schema = baseSchema
       return true;
     },
     {
-      message: "Departure date must be on or after arrival date",
+      message: "วันเรือออกจากท่าต้องเป็นวันเดียวกับหรือหลังวันเข้าเทียบท่า",
       path: ["berthDepartureDate"],
     },
   )
@@ -75,7 +77,7 @@ const schema = baseSchema
       return true;
     },
     {
-      message: "Due date must be on or after start date",
+      message: "วันส่งมอบงานต้องเป็นวันเดียวกับหรือหลังวันเริ่มงาน",
       path: ["dueDate"],
     },
   );
@@ -155,8 +157,8 @@ export function ProjectDrawer({
       clientId: values.clientId === NO_CLIENT ? undefined : values.clientId,
       berthArrivalDate: values.berthArrivalDate || undefined,
       berthDepartureDate: values.berthDepartureDate || undefined,
-      startDate: values.startDate || undefined,
-      dueDate: values.dueDate || undefined,
+      startDate: values.startDate || values.berthArrivalDate || undefined,
+      dueDate: values.dueDate || values.berthDepartureDate || undefined,
     };
     setFormError(null);
     try {
@@ -280,13 +282,17 @@ export function ProjectDrawer({
                   <Input {...register("ownerName")} placeholder="e.g. Siam Maritime Lines" />
                 </Field>
 
-                <Field label={lang === "th" ? "ลูกค้า (Client Account)" : "Client Account"}>
+                <Field
+                  label={lang === "th" ? "ลูกค้า (Client Account)" : "Client Account"}
+                  required
+                  error={formState.errors.clientId?.message}
+                >
                   <Controller
                     control={control}
                     name="clientId"
                     render={({ field }) => (
-                      <Select value={field.value} onValueChange={field.onChange} placeholder="None">
-                        <SelectOption value={NO_CLIENT}>{lang === "th" ? "ไม่ระบุ" : "None"}</SelectOption>
+                      <Select value={field.value} onValueChange={field.onChange} placeholder="Select client...">
+                        <SelectOption value={NO_CLIENT}>{lang === "th" ? "กรุณาเลือกลูกค้า" : "Select client..."}</SelectOption>
                         {(clients ?? []).map((c) => (
                           <SelectOption key={c.id} value={c.id}>
                             {c.name}
@@ -388,12 +394,17 @@ export function ProjectDrawer({
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <Field label={lang === "th" ? "วันที่เข้าเทียบท่า (Arrival)" : "Berth Arrival"}>
+                <Field
+                  label={lang === "th" ? "วันที่เข้าเทียบท่า (Arrival)" : "Berth Arrival"}
+                  required
+                  error={formState.errors.berthArrivalDate?.message}
+                >
                   <Input type="date" {...register("berthArrivalDate")} />
                 </Field>
 
                 <Field
                   label={lang === "th" ? "วันที่ออกจากท่า (Departure)" : "Berth Departure"}
+                  required
                   error={formState.errors.berthDepartureDate?.message}
                 >
                   <Input type="date" {...register("berthDepartureDate")} />

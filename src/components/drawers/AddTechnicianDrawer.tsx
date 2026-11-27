@@ -41,7 +41,15 @@ export function AddTechnicianDrawer({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) {
-      toast.error(lang === "th" ? "กรุณากรอกชื่อช่าง" : "Please enter technician name");
+      toast.error(lang === "th" ? "กรุณากรอกชื่อช่าง (Technician Name is required)" : "Please enter technician name");
+      return;
+    }
+    if (!employeeCode.trim()) {
+      toast.error(lang === "th" ? "กรุณาระบุรหัสพนักงานช่าง (Employee Code is required)" : "Please enter employee code");
+      return;
+    }
+    if (!roleTitleTh.trim() && !specializationTh.trim()) {
+      toast.error(lang === "th" ? "กรุณาระบุตำแหน่งหรือความชำนาญการของช่าง" : "Please specify technician role or specialization");
       return;
     }
 
@@ -134,11 +142,12 @@ export function AddTechnicianDrawer({
         </Field>
 
         <div className="grid grid-cols-2 gap-3">
-          <Field label={lang === "th" ? "รหัสพนักงาน" : "Employee Code"}>
+          <Field label={lang === "th" ? "รหัสพนักงาน *" : "Employee Code *"} required hint={lang === "th" ? "เช่น 261101 (ใช้สร้าง Job Code)" : "Used for Job Codes"}>
             <Input
               value={employeeCode}
               onChange={(e) => setEmployeeCode(e.target.value)}
               placeholder="261101"
+              required
             />
           </Field>
 
@@ -153,11 +162,12 @@ export function AddTechnicianDrawer({
         </div>
 
         <div className="grid grid-cols-2 gap-3">
-          <Field label={lang === "th" ? "ตำแหน่ง / บทบาท" : "Role / Position"}>
+          <Field label={lang === "th" ? "ตำแหน่ง / บทบาท *" : "Role / Position *"} required>
             <Input
               value={roleTitleTh}
               onChange={(e) => setRoleTitleTh(e.target.value)}
               placeholder={lang === "th" ? "เช่น ช่างเครื่องกลเรือ, ช่างไฟฟ้าเรือ" : "e.g. Marine Mechanical Tech"}
+              required
             />
           </Field>
 
