@@ -1,6 +1,7 @@
 // Maps to hr.work_assignments and hr.work_sessions in database schema
 // Enforces company operational working schedule: 08:00 - 17:00
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { apiClient } from "./client.ts";
 
 export const WORKING_HOURS = {
   START: "08:00",
@@ -295,108 +296,16 @@ function computeHours(startTime: string, endTime: string, slotType?: string): nu
 }
 
 // Real database work assignments from hr.work_assignments in schema_dump_43with_data.sql
-export const REAL_DB_WORK_ASSIGNMENTS: TechnicianDispatch[] = [
-  {
-    id: "354074b5-6997-4dd8-a36d-6ea711a7b999",
-    jobCode: "JC-261125-0014-M01",
-    workOrderId: "a2d89475-e914-4027-bc45-f5aefe817833",
-    projectId: "42ecf02d-ed8a-4a03-99ca-85802796756c",
-    workOrderNumber: "WO-000014",
-    workOrderTitle: "test",
-    technicianId: "80882333-58a6-492c-8b04-e26d4e8ad3be",
-    technicianName: "M",
-    date: "2026-11-25",
-    startTime: "08:00",
-    endTime: "17:00",
-    hours: 8,
-    slotType: "full_day",
-    role: "lead",
-    location: "main_engine_room",
-    taskDescription: "งานซ่อมบำรุงตามใบสั่งงาน WO-000014 (test)",
-    status: "in_progress",
-    createdAt: "2026-11-25T09:03:17.890Z",
-  },
-  {
-    id: "d6d71044-c56a-4cbe-a055-f01f7a22ab2a",
-    jobCode: "JC-261126-0014-B02",
-    workOrderId: "a2d89475-e914-4027-bc45-f5aefe817833",
-    projectId: "42ecf02d-ed8a-4a03-99ca-85802796756c",
-    workOrderNumber: "WO-000014",
-    workOrderTitle: "test",
-    technicianId: "1becbc4e-3577-4c25-994d-65be2f6ad328",
-    technicianName: "Bom V.2",
-    date: "2026-11-26",
-    startTime: "08:00",
-    endTime: "17:00",
-    hours: 8,
-    slotType: "full_day",
-    role: "electrical",
-    location: "generator_room",
-    taskDescription: "งานระบบไฟฟ้าตามใบสั่งงาน WO-000014 (test)",
-    status: "scheduled",
-    createdAt: "2026-11-26T09:35:16.969Z",
-  },
-  {
-    id: "d0fa7a0c-b986-42f0-8fb2-411d0c9edce1",
-    jobCode: "JC-261125-0015-M01",
-    workOrderId: "9bca5c8f-30b5-434e-9c96-76dabaa51fd8",
-    projectId: "42ecf02d-ed8a-4a03-99ca-85802796756c",
-    workOrderNumber: "WO-000015",
-    workOrderTitle: "test2",
-    technicianId: "80882333-58a6-492c-8b04-e26d4e8ad3be",
-    technicianName: "M",
-    date: "2026-11-25",
-    startTime: "08:00",
-    endTime: "17:00",
-    hours: 8,
-    slotType: "full_day",
-    role: "lead",
-    location: "main_engine_room",
-    taskDescription: "งานซ่อมบำรุงตามใบสั่งงาน WO-000015 (test2)",
-    status: "in_progress",
-    createdAt: "2026-11-25T10:35:28.879Z",
-  },
-  {
-    id: "ec5393de-41a3-4c17-928f-6e1ee7e8aa98",
-    jobCode: "JC-261125-0015-Y02",
-    workOrderId: "9bca5c8f-30b5-434e-9c96-76dabaa51fd8",
-    projectId: "42ecf02d-ed8a-4a03-99ca-85802796756c",
-    workOrderNumber: "WO-000015",
-    workOrderTitle: "test2",
-    technicianId: "6b08aadd-86ab-42f4-84af-c8c76f382b0f",
-    technicianName: "Yu",
-    date: "2026-11-25",
-    startTime: "08:00",
-    endTime: "17:00",
-    hours: 8,
-    slotType: "full_day",
-    role: "hydraulic",
-    location: "steering_gear",
-    taskDescription: "งานระบบไฮดรอลิกตามใบสั่งงาน WO-000015 (test2)",
-    status: "scheduled",
-    createdAt: "2026-11-25T14:30:27.260Z",
-  },
-  {
-    id: "efd30aea-213a-47b1-808f-bd8a7d0f5375",
-    jobCode: "JC-261126-0016-B01",
-    workOrderId: "b8753e1b-cb2b-4765-82b8-c03bcbd0f94d",
-    projectId: "01117663-a917-405e-8df4-9e5d13adb0e2",
-    workOrderNumber: "WO-000016",
-    workOrderTitle: "67skibidi",
-    technicianId: "1becbc4e-3577-4c25-994d-65be2f6ad328",
-    technicianName: "Bom V.2",
-    date: "2026-11-26",
-    startTime: "08:00",
-    endTime: "17:00",
-    hours: 8,
-    slotType: "full_day",
-    role: "electrical",
-    location: "main_deck",
-    taskDescription: "งานระบบไฟฟ้าตามใบสั่งงาน WO-000016 (67skibidi)",
-    status: "scheduled",
-    createdAt: "2026-11-26T09:50:08.489Z",
-  },
-];
+export const REAL_DB_WORK_ASSIGNMENTS: TechnicianDispatch[] = [];
+
+// Seed IDs that should be permanently purged if ever encountered
+export const DUMMY_SEED_DISPATCH_IDS = new Set([
+  "354074b5-6997-4dd8-a36d-6ea711a7b999",
+  "d6d71044-c56a-4cbe-a055-f01f7a22ab2a",
+  "d0fa7a0c-b986-42f0-8fb2-411d0c9edce1",
+  "ec5393de-41a3-4c17-928f-6e1ee7e8aa98",
+  "efd30aea-213a-47b1-808f-bd8a7d0f5375",
+]);
 
 function getStoredDispatches(): TechnicianDispatch[] {
   try {
@@ -417,13 +326,17 @@ function getStoredDispatches(): TechnicianDispatch[] {
       localStorage.setItem(DISPATCH_INITIALIZED_KEY, "true");
     }
 
-    // Strictly filter out any dispatch tied to a deleted work order or deleted dispatch ID
+    // Strictly filter out any dispatch tied to a deleted work order, deleted dispatch ID, or dummy mock seed
     let changed = false;
     const initialLen = list.length;
     list = list.filter((d) => {
+      if (DUMMY_SEED_DISPATCH_IDS.has(d.id)) return false;
       if (deletedWOs.has(d.workOrderId)) return false;
       if (deletedDispatches.has(d.id)) return false;
       if (d.workOrderId === "seed-wo-1" || d.workOrderId === "seed-wo-2") return false;
+      if (d.workOrderId === "a2d89475-e914-4027-bc45-f5aefe817833") return false;
+      if (d.workOrderId === "9bca5c8f-30b5-434e-9c96-76dabaa51fd8") return false;
+      if (d.workOrderId === "b8753e1b-cb2b-4765-82b8-c03bcbd0f94d") return false;
       return true;
     });
 
@@ -463,7 +376,56 @@ function saveStoredDispatches(list: TechnicianDispatch[]) {
 export function useAllDispatches() {
   return useQuery({
     queryKey: ["technician-dispatches"],
-    queryFn: () => getStoredDispatches(),
+    queryFn: async () => {
+      const stored = getStoredDispatches();
+      if (stored.length === 0) return [];
+
+      const projectIds = Array.from(new Set(stored.map((d) => d.projectId).filter(Boolean)));
+      if (projectIds.length === 0) return stored;
+
+      try {
+        const results = await Promise.allSettled(
+          projectIds.map((pid) => apiClient.get<{ id: string }[]>(`/projects/${pid}/work-orders`)),
+        );
+
+        let cleaned = [...stored];
+        let hasChanges = false;
+
+        results.forEach((res, idx) => {
+          const pid = projectIds[idx];
+          if (res.status === "fulfilled" && Array.isArray(res.value)) {
+            const activeWoIds = new Set(res.value.map((wo) => wo.id));
+
+            cleaned = cleaned.filter((d) => {
+              // If dispatch belongs to this project, but workOrderId is missing in DB active work orders, purge it!
+              if (d.projectId === pid && !activeWoIds.has(d.workOrderId)) {
+                recordDeletedWorkOrder(d.workOrderId);
+                hasChanges = true;
+                return false;
+              }
+              return true;
+            });
+          } else if (res.status === "rejected") {
+            // Project does not exist or was deleted from database -> purge all dispatches for this project!
+            cleaned = cleaned.filter((d) => {
+              if (d.projectId === pid) {
+                recordDeletedWorkOrder(d.workOrderId);
+                hasChanges = true;
+                return false;
+              }
+              return true;
+            });
+          }
+        });
+
+        if (hasChanges) {
+          saveStoredDispatches(cleaned);
+        }
+        return cleaned;
+      } catch {
+        return stored;
+      }
+    },
   });
 }
 
@@ -482,7 +444,7 @@ export function useWorkOrderDispatches(workOrderId: string | undefined) {
 export function useTechnicianDispatches(technicianId: string | undefined) {
   return useQuery({
     queryKey: ["technician-dispatches", "technician", technicianId],
-    queryFn: () => {
+    queryFn: async () => {
       if (!technicianId) return [];
       const all = getStoredDispatches();
       return all.filter((d) => d.technicianId === technicianId);
@@ -607,6 +569,79 @@ export function useDeleteDispatch() {
       const filtered = all.filter((d) => d.id !== id);
       saveStoredDispatches(filtered);
       return id;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["technician-dispatches"] });
+    },
+  });
+}
+
+export function useClearTechnicianDispatches() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (technicianId: string) => {
+      const all = getStoredDispatches();
+      const removed = all.filter((d) => d.technicianId === technicianId);
+      for (const d of removed) {
+        recordDeletedDispatch(d.id);
+      }
+      const filtered = all.filter((d) => d.technicianId !== technicianId);
+      saveStoredDispatches(filtered);
+      return { technicianId, removedCount: removed.length };
+    },
+    onSuccess: (_, vars) => {
+      queryClient.invalidateQueries({ queryKey: ["technician-dispatches"] });
+      queryClient.invalidateQueries({ queryKey: ["technician-dispatches", "technician", vars] });
+    },
+  });
+}
+
+export function useSyncDispatches() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      const stored = getStoredDispatches();
+      if (stored.length === 0) return { removedCount: 0, remainingCount: 0 };
+
+      const projectIds = Array.from(new Set(stored.map((d) => d.projectId).filter(Boolean)));
+      if (projectIds.length === 0) return { removedCount: 0, remainingCount: stored.length };
+
+      const results = await Promise.allSettled(
+        projectIds.map((pid) => apiClient.get<{ id: string }[]>(`/projects/${pid}/work-orders`)),
+      );
+
+      let cleaned = [...stored];
+      const initialCount = cleaned.length;
+
+      results.forEach((res, idx) => {
+        const pid = projectIds[idx];
+        if (res.status === "fulfilled" && Array.isArray(res.value)) {
+          const activeWoIds = new Set(res.value.map((wo) => wo.id));
+          cleaned = cleaned.filter((d) => {
+            if (d.projectId === pid && !activeWoIds.has(d.workOrderId)) {
+              recordDeletedWorkOrder(d.workOrderId);
+              recordDeletedDispatch(d.id);
+              return false;
+            }
+            return true;
+          });
+        } else if (res.status === "rejected") {
+          cleaned = cleaned.filter((d) => {
+            if (d.projectId === pid) {
+              recordDeletedWorkOrder(d.workOrderId);
+              recordDeletedDispatch(d.id);
+              return false;
+            }
+            return true;
+          });
+        }
+      });
+
+      saveStoredDispatches(cleaned);
+      return {
+        removedCount: initialCount - cleaned.length,
+        remainingCount: cleaned.length,
+      };
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["technician-dispatches"] });

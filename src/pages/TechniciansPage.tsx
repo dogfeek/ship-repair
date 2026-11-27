@@ -14,7 +14,9 @@ import {
   AlertCircle,
   ExternalLink,
   UserPlus,
+  RotateCw,
 } from "lucide-react";
+import { toast } from "sonner";
 import { PageHeader } from "@/components/ui/PageHeader.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { Input } from "@/components/ui/Input.tsx";
@@ -23,7 +25,7 @@ import { AllDispatchesDrawer } from "@/components/drawers/AllDispatchesDrawer.ts
 import { TechnicianScheduleDrawer, parseAndFormatWorkDate } from "@/components/drawers/TechnicianScheduleDrawer.tsx";
 import { useLanguage } from "@/contexts/language.tsx";
 import { useTeamMembers, type TeamMember } from "@/api/team-members.ts";
-import { useAllDispatches, type TechnicianDispatch } from "@/api/technician-dispatches.ts";
+import { useAllDispatches, useSyncDispatches, type TechnicianDispatch } from "@/api/technician-dispatches.ts";
 import { cn } from "@/lib/utils.ts";
 
 export default function TechniciansPage() {
@@ -36,6 +38,29 @@ export default function TechniciansPage() {
   const [addDrawerOpen, setAddDrawerOpen] = useState(false);
   const [allDispatchesDrawerOpen, setAllDispatchesDrawerOpen] = useState(false);
   const [selectedTechForSchedule, setSelectedTechForSchedule] = useState<TeamMember | null>(null);
+
+  const syncMutation = useSyncDispatches();
+
+  const handleSync = async () => {
+    try {
+      const res = await syncMutation.mutateAsync();
+      if (res.removedCount > 0) {
+        toast.success(
+          lang === "th"
+            ? `ซิงค์ตารางงานเรียบร้อย: ล้างงานที่ไม่มีในใบสั่งงานแล้ว ${res.removedCount} รายการ`
+            : `Synced schedule: Purged ${res.removedCount} orphan shifts`,
+        );
+      } else {
+        toast.info(
+          lang === "th"
+            ? "ตารางงานตรงกับใบสั่งงานในระบบทั้งหมดแล้ว"
+            : "Schedule is up to date with active work orders",
+        );
+      }
+    } catch {
+      toast.error(lang === "th" ? "เกิดข้อผิดพลาดในการซิงค์ตารางงาน" : "Failed to sync schedule");
+    }
+  };
 
   const technicians = useMemo(() => {
     return teamMembers.filter((m) => m.isTechnician);
@@ -234,6 +259,18 @@ export default function TechniciansPage() {
           >
             {lang === "th" ? "พร้อมรับงาน" : "Active"} ({activeCount})
           </button>
+
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={handleSync}
+            disabled={syncMutation.isPending}
+            className="ml-1 gap-1.5 h-7 px-2.5 text-[11.5px] text-ink-muted hover:text-ink border-line bg-surface"
+            title={lang === "th" ? "ตรวจสอบและล้างงานที่ใบสั่งงานถูกลบไปแล้ว" : "Sync and purge orphaned shifts"}
+          >
+            <RotateCw className={cn("h-3.5 w-3.5", syncMutation.isPending && "animate-spin text-accent")} />
+            <span>{lang === "th" ? "ซิงค์กับใบสั่งงาน" : "Sync Schedule"}</span>
+          </Button>
         </div>
       </div>
 

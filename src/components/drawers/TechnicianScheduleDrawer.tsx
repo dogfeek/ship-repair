@@ -34,6 +34,7 @@ import {
   type DispatchRole,
   type DispatchStatus,
   useDeleteDispatch,
+  useClearTechnicianDispatches,
 } from "@/api/technician-dispatches.ts";
 import { type TeamMember } from "@/api/team-members.ts";
 import { useLanguage } from "@/contexts/language.tsx";
@@ -98,6 +99,7 @@ export function TechnicianScheduleDrawer({
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const deleteDispatch = useDeleteDispatch();
+  const clearDispatches = useClearTechnicianDispatches();
 
   const profile = technician?.profile;
 
@@ -107,6 +109,20 @@ export function TechnicianScheduleDrawer({
       toast.success(lang === "th" ? "ลบกะงานของช่างเรียบร้อยแล้ว" : "Shift deleted successfully");
     } catch {
       toast.error(lang === "th" ? "เกิดข้อผิดพลาดในการลบกะงาน" : "Failed to delete shift");
+    }
+  };
+
+  const handleClearAllShifts = async () => {
+    if (!technician) return;
+    try {
+      const res = await clearDispatches.mutateAsync(technician.id);
+      toast.success(
+        lang === "th"
+          ? `ล้างกะงานของ ${technician.name} ทั้งหมดเรียบร้อยแล้ว (${res.removedCount} รายการ)`
+          : `Cleared all shifts for ${technician.name} (${res.removedCount} items)`,
+      );
+    } catch {
+      toast.error(lang === "th" ? "เกิดข้อผิดพลาดในการล้างกะงาน" : "Failed to clear shifts");
     }
   };
 
@@ -217,15 +233,40 @@ export function TechnicianScheduleDrawer({
               </div>
             </div>
 
-            {profile?.phone && (
-              <a
-                href={`tel:${profile.phone}`}
-                className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-[11px] text-white hover:bg-white/20 hover:text-[#40E0D0] transition"
-              >
-                <Phone className="h-3 w-3 text-[#40E0D0]" />
-                <span className="font-mono">{profile.phone}</span>
-              </a>
-            )}
+            <div className="flex items-center gap-2 flex-wrap">
+              {profile?.phone && (
+                <a
+                  href={`tel:${profile.phone}`}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-[11px] text-white hover:bg-white/20 hover:text-[#40E0D0] transition"
+                >
+                  <Phone className="h-3 w-3 text-[#40E0D0]" />
+                  <span className="font-mono">{profile.phone}</span>
+                </a>
+              )}
+
+              {dispatches.length > 0 && (
+                <ConfirmPopover
+                  trigger={
+                    <button
+                      type="button"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-rose-400/40 bg-rose-500/20 px-3 py-1 text-[11px] font-semibold text-rose-200 hover:bg-rose-500/30 transition cursor-pointer"
+                    >
+                      <Trash2 className="h-3 w-3 text-rose-300" />
+                      <span>{lang === "th" ? "ล้างกะงานทั้งหมด" : "Clear All Shifts"}</span>
+                    </button>
+                  }
+                  title={lang === "th" ? `ล้างกะงานทั้งหมดของ ${technician.name}?` : `Clear all shifts for ${technician.name}?`}
+                  description={
+                    lang === "th"
+                      ? `ต้องการลบกะงานทั้งหมด (${dispatches.length} รายการ) ออกจากตารางเวลาของ ${technician.name} ใช่หรือไม่?`
+                      : `Remove all ${dispatches.length} shifts from this technician's schedule?`
+                  }
+                  confirmLabel={lang === "th" ? "ล้างกะงานทั้งหมด" : "Clear All"}
+                  loading={clearDispatches.isPending}
+                  onConfirm={handleClearAllShifts}
+                />
+              )}
+            </div>
           </div>
 
           {/* 4 Quick Metric Pills */}
