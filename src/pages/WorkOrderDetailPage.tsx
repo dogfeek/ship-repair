@@ -74,7 +74,6 @@ import { DispatchTechnicianDrawer } from "@/components/drawers/DispatchTechnicia
 import { WorkOrderDrawer } from "@/components/drawers/WorkOrderDrawer.tsx";
 import { JobPartDrawer } from "@/components/drawers/JobPartDrawer.tsx";
 import { TechnicianApiModal } from "@/components/modals/TechnicianApiModal.tsx";
-import { WarehouseIntegrationModal } from "@/components/modals/WarehouseIntegrationModal.tsx";
 import { Drawer } from "@/components/ui/Drawer.tsx";
 import { Field } from "@/components/ui/Field.tsx";
 import { Input, Textarea } from "@/components/ui/Input.tsx";
@@ -110,7 +109,6 @@ export default function WorkOrderDetailPage() {
   const [warehouseSynced, setWarehouseSynced] = useState(false);
   const [partsViewScope, setPartsViewScope] = useState<"wo" | "all">("wo");
   const [techApiModalOpen, setTechApiModalOpen] = useState(false);
-  const [warehouseModalOpen, setWarehouseModalOpen] = useState(false);
 
   // Clean up any legacy simulated mock localStorage flags
   useEffect(() => {
@@ -841,17 +839,6 @@ export default function WorkOrderDetailPage() {
                   <Button
                     variant="secondary"
                     size="sm"
-                    onClick={() => setWarehouseModalOpen(true)}
-                    className="gap-1.5 bg-accent-tint/70 text-accent border border-accent/40 hover:bg-accent hover:text-white"
-                    title={lang === "th" ? "ดูโครงสร้าง JSON และสเปกเชื่อมต่อระบบคลังของเพื่อน" : "Warehouse API Spec & Payload"}
-                  >
-                    <Share2 className="h-4 w-4" />
-                    <span>{lang === "th" ? "แผนเชื่อมต่อระบบคลัง (Warehouse API)" : "Warehouse API Spec"}</span>
-                  </Button>
-
-                  <Button
-                    variant="secondary"
-                    size="sm"
                     disabled={isSyncingWarehouse}
                     onClick={handleSyncWarehouse}
                     className="gap-1.5 bg-chrome hover:bg-chrome/80 border border-line"
@@ -1549,15 +1536,6 @@ export default function WorkOrderDetailPage() {
       <TechnicianApiModal
         open={techApiModalOpen}
         onOpenChange={setTechApiModalOpen}
-      />
-
-      <WarehouseIntegrationModal
-        open={warehouseModalOpen}
-        onOpenChange={setWarehouseModalOpen}
-        workOrderNumber={workOrder.number}
-        workOrderTitle={workOrder.title}
-        vesselName={vessel?.name}
-        jobParts={relatedParts}
       />
     </div>
   );
