@@ -101,7 +101,7 @@ export default function WorkOrderDetailPage() {
   const updateDispatch = useUpdateDispatch();
   const deleteDispatch = useDeleteDispatch();
 
-  const [activeTab, setActiveTab] = useState<"dispatches" | "scope" | "parts" | "qc">("dispatches");
+  const [activeTab, setActiveTab] = useState<"scope" | "dispatches" | "parts" | "qc">("scope");
   const [dispatchDrawerOpen, setDispatchDrawerOpen] = useState(false);
   const [editingDispatch, setEditingDispatch] = useState<TechnicianDispatch | null>(null);
   const [workOrderDrawerOpen, setWorkOrderDrawerOpen] = useState(false);
@@ -416,12 +416,25 @@ export default function WorkOrderDetailPage() {
           </div>
         </div>
 
-        {/* Tab Navigation */}
+        {/* Tab Navigation (Ordered by Operational Lifecycle: Scope -> Dispatches -> Parts -> QC) */}
         <div className="mb-6 flex border-b border-line overflow-x-auto no-scrollbar whitespace-nowrap">
+          <button
+            onClick={() => setActiveTab("scope")}
+            className={cn(
+              "flex shrink-0 items-center gap-2 border-b-2 px-4 sm:px-5 py-3 text-[13px] sm:text-[14px] font-semibold transition min-h-[44px] cursor-pointer",
+              activeTab === "scope"
+                ? "border-focus-ring text-accent font-bold"
+                : "border-transparent text-ink-muted hover:text-ink",
+            )}
+          >
+            <Wrench className="h-4 w-4" />
+            <span>{lang === "th" ? "ขอบเขตงาน & ระบบเรือ" : "Scope & Vessel Systems"}</span>
+          </button>
+
           <button
             onClick={() => setActiveTab("dispatches")}
             className={cn(
-              "flex shrink-0 items-center gap-2 border-b-2 px-4 sm:px-5 py-3 text-[13px] sm:text-[14px] font-semibold transition min-h-[44px]",
+              "flex shrink-0 items-center gap-2 border-b-2 px-4 sm:px-5 py-3 text-[13px] sm:text-[14px] font-semibold transition min-h-[44px] cursor-pointer",
               activeTab === "dispatches"
                 ? "border-focus-ring text-accent font-bold"
                 : "border-transparent text-ink-muted hover:text-ink",
@@ -435,22 +448,9 @@ export default function WorkOrderDetailPage() {
           </button>
 
           <button
-            onClick={() => setActiveTab("scope")}
-            className={cn(
-              "flex shrink-0 items-center gap-2 border-b-2 px-4 sm:px-5 py-3 text-[13px] sm:text-[14px] font-semibold transition min-h-[44px]",
-              activeTab === "scope"
-                ? "border-focus-ring text-accent font-bold"
-                : "border-transparent text-ink-muted hover:text-ink",
-            )}
-          >
-            <Wrench className="h-4 w-4" />
-            <span>{lang === "th" ? "ขอบเขตงาน & ระบบเรือ" : "Scope & Vessel Systems"}</span>
-          </button>
-
-          <button
             onClick={() => setActiveTab("parts")}
             className={cn(
-              "flex shrink-0 items-center gap-2 border-b-2 px-4 sm:px-5 py-3 text-[13px] sm:text-[14px] font-semibold transition min-h-[44px]",
+              "flex shrink-0 items-center gap-2 border-b-2 px-4 sm:px-5 py-3 text-[13px] sm:text-[14px] font-semibold transition min-h-[44px] cursor-pointer",
               activeTab === "parts"
                 ? "border-focus-ring text-accent font-bold"
                 : "border-transparent text-ink-muted hover:text-ink",
@@ -466,7 +466,7 @@ export default function WorkOrderDetailPage() {
           <button
             onClick={() => setActiveTab("qc")}
             className={cn(
-              "flex shrink-0 items-center gap-2 border-b-2 px-4 sm:px-5 py-3 text-[13px] sm:text-[14px] font-semibold transition min-h-[44px]",
+              "flex shrink-0 items-center gap-2 border-b-2 px-4 sm:px-5 py-3 text-[13px] sm:text-[14px] font-semibold transition min-h-[44px] cursor-pointer",
               activeTab === "qc"
                 ? "border-focus-ring text-accent font-bold"
                 : "border-transparent text-ink-muted hover:text-ink",
