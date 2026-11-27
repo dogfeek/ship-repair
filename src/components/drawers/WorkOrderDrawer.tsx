@@ -197,7 +197,6 @@ export function WorkOrderDrawer({
   const onSubmit = async (values: FormValues) => {
     const payload = {
       ...values,
-      assignedTo: values.technicianIds?.[0] || null,
       workTypeId: values.workTypeId === NO_TYPE ? undefined : values.workTypeId,
       jobSystem: values.jobSystem === NO_SYSTEM || !values.jobSystem ? undefined : (values.jobSystem as JobSystem),
       workNature: values.workNature === NO_NATURE || !values.workNature ? undefined : (values.workNature as WorkNature),

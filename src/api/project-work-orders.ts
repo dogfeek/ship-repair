@@ -124,7 +124,6 @@ type StrictBackendWorkOrderDto = {
   scheduleEnd?: string;
   billable?: boolean;
   notes?: string;
-  assignedTo?: string | null;
   technicianIds?: string[];
 };
 
@@ -172,8 +171,9 @@ function sanitizeForBackend(input: CreateProjectWorkOrderInput | UpdateProjectWo
   if (input.scheduleEnd !== undefined) dto.scheduleEnd = input.scheduleEnd;
   if (input.billable !== undefined) dto.billable = input.billable;
   if (input.notes !== undefined) dto.notes = input.notes;
-  if (input.assignedTo !== undefined) dto.assignedTo = input.assignedTo;
-  if (input.technicianIds !== undefined) dto.technicianIds = input.technicianIds;
+  if (input.technicianIds !== undefined && input.technicianIds.length > 0) {
+    dto.technicianIds = input.technicianIds;
+  }
   return dto;
 }
 
