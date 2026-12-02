@@ -24,7 +24,7 @@ import { useLanguage } from "@/contexts/language.tsx";
 import { useCurrentUser } from "@/contexts/current-user.tsx";
 import { PERMISSIONS } from "@/lib/permissions.ts";
 import { useOperationsOverview } from "@/api/operations-overview.ts";
-import { useDeleteTechnicianReport, useReviewTechnicianReport } from "@/api/project-qc.ts";
+import { deriveReportWorkType, useDeleteTechnicianReport, useReviewTechnicianReport } from "@/api/project-qc.ts";
 import { useUpdateDispatch } from "@/api/technician-dispatches.ts";
 import { cn } from "@/lib/utils.ts";
 
@@ -409,12 +409,18 @@ export default function FieldReportsPage() {
                     {rep.matchedWorkOrder && (
                       <Link
                         to={`/vessels/${rep.matchedWorkOrder.vesselId}/projects/${rep.matchedWorkOrder.projectId}/work-orders/${rep.matchedWorkOrder.id}?tab=qc`}
-                        className="inline-flex items-center gap-1 font-sans font-semibold text-teal-700 hover:underline"
+                        className="inline-flex items-center gap-1 font-sans font-semibold text-ink-muted hover:text-ink hover:underline"
                       >
                         <span>#{rep.matchedWorkOrder.number}</span>
-                        <ArrowRight className="h-3.5 w-3.5" />
                       </Link>
                     )}
+                    <Link
+                      to={`/reports/${rep.id}`}
+                      className="inline-flex items-center gap-1 rounded-[5px] border border-teal-200 bg-teal-50 px-2 py-0.5 font-sans font-semibold text-teal-800 hover:bg-teal-100 transition"
+                    >
+                      <span>{lang === "th" ? "เปิดดู" : "Open"}</span>
+                      <ArrowRight className="h-3 w-3" />
+                    </Link>
                   </div>
                 </div>
 
@@ -525,6 +531,23 @@ export default function FieldReportsPage() {
                                   id: rep.id,
                                   status: "approved",
                                   currentDescription: rep.workDescription,
+                                  ...(!rep.rawWorkType
+                                    ? {
+                                        workType: deriveReportWorkType(
+                                          rep.matchedWorkOrder?.workNature,
+                                          rep.matchedWorkOrder?.type,
+                                        ),
+                                      }
+                                    : {}),
+                                  ...(!rep.projectId && rep.matchedWorkOrder?.projectId
+                                    ? { projectId: rep.matchedWorkOrder.projectId }
+                                    : {}),
+                                  ...(!rep.workOrderId && rep.matchedWorkOrder?.id
+                                    ? { workOrderId: rep.matchedWorkOrder.id }
+                                    : {}),
+                                  ...(!rep.location && matchedDispatch?.location
+                                    ? { location: matchedDispatch.location }
+                                    : {}),
                                 });
                                 if (canUpdateDispatch) {
                                   const targetDispatch = findMatchedDispatch(rep);
@@ -601,6 +624,23 @@ export default function FieldReportsPage() {
                                 status: "draft",
                                 revisionNote,
                                 currentDescription: revisionTarget.desc,
+                                ...(!rep.rawWorkType
+                                  ? {
+                                      workType: deriveReportWorkType(
+                                        rep.matchedWorkOrder?.workNature,
+                                        rep.matchedWorkOrder?.type,
+                                      ),
+                                    }
+                                  : {}),
+                                ...(!rep.projectId && rep.matchedWorkOrder?.projectId
+                                  ? { projectId: rep.matchedWorkOrder.projectId }
+                                  : {}),
+                                ...(!rep.workOrderId && rep.matchedWorkOrder?.id
+                                  ? { workOrderId: rep.matchedWorkOrder.id }
+                                  : {}),
+                                ...(!rep.location && matchedDispatch?.location
+                                  ? { location: matchedDispatch.location }
+                                  : {}),
                               });
                               if (canUpdateDispatch) {
                                 const targetDispatch = findMatchedDispatch(rep);

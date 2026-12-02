@@ -7,6 +7,9 @@ import { Select, SelectOption } from "@/components/ui/Select.tsx";
 import { toast } from "sonner";
 import { useLanguage } from "@/contexts/language.tsx";
 import { useTechnicians } from "@/api/team-members.ts";
+import { useApprovedLeaveRequests, formatLeaveTypeLabel, getLeaveOnDate } from "@/api/leave-requests.ts";
+import { useCurrentUser } from "@/contexts/current-user.tsx";
+import { PERMISSIONS } from "@/lib/permissions.ts";
 import {
   useAllDispatches,
   useCreateDispatch,
@@ -73,6 +76,10 @@ export function DispatchTechnicianDrawer({
 }) {
   const { lang, t } = useLanguage();
   const { data: technicians = [] } = useTechnicians({ enabled: open });
+  const { hasPermission } = useCurrentUser();
+  const { data: approvedLeaves = [] } = useApprovedLeaveRequests({
+    enabled: open && hasPermission(PERMISSIONS.LEAVE_READ),
+  });
   const { data: allDispatches = [] } = useAllDispatches({ enabled: open });
   const createDispatch = useCreateDispatch();
   const updateDispatch = useUpdateDispatch();
@@ -756,6 +763,7 @@ export function DispatchTechnicianDrawer({
                 const isSelected = selectedTechIds.includes(m.id);
                 const conf = techConflictMap.get(m.id);
                 const dayCount = techDayCountMap.get(m.id) ?? 0;
+                const leave = getLeaveOnDate(approvedLeaves, m.id, date);
 
                 return (
                   <button
@@ -795,7 +803,14 @@ export function DispatchTechnicianDrawer({
                     </div>
 
                     <div className="shrink-0">
-                      {conf ? (
+                      {leave ? (
+                        <span
+                          className="inline-flex items-center rounded bg-purple-100 border border-purple-300 px-1.5 py-0.5 text-[10px] font-bold text-purple-800"
+                          title={leave.reason || `${leave.startDate} → ${leave.endDate}`}
+                        >
+                          {lang === "th" ? "ลางาน" : "On Leave"} · {formatLeaveTypeLabel(leave.type, lang)}
+                        </span>
+                      ) : conf ? (
                         <span className="inline-flex items-center rounded bg-rose-100 border border-rose-300 px-1.5 py-0.5 font-mono text-[10px] font-bold text-rose-800">
                           {`${conf.startTime}-${conf.endTime}`}
                         </span>

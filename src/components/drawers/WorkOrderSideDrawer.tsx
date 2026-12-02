@@ -452,7 +452,7 @@ export function WorkOrderSideDrawer({
                         return (
                           <Link
                             key={rep.id}
-                            to={`${detailUrl}?tab=qc`}
+                            to={`/reports/${rep.id}`}
                             onClick={() => onOpenChange(false)}
                             className="block rounded-[6px] border border-line bg-canvas p-2.5 text-[12px] transition-colors hover:border-accent/50 hover:bg-accent-tint/20"
                           >

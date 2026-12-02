@@ -92,6 +92,7 @@ import { useTeamMembers } from "@/api/team-members.ts";
 import { useWorkOrderSessions } from "@/api/work-sessions.ts";
 import { useWorkOrderProgress, useCreateWorkProgress } from "@/api/work-progress.ts";
 import { DispatchTechnicianDrawer } from "@/components/drawers/DispatchTechnicianDrawer.tsx";
+import { WarehouseRequisitionPanel } from "@/components/WarehouseRequisitionPanel.tsx";
 import { WorkOrderDrawer } from "@/components/drawers/WorkOrderDrawer.tsx";
 import { JobPartDrawer } from "@/components/drawers/JobPartDrawer.tsx";
 import { Drawer } from "@/components/ui/Drawer.tsx";
@@ -1407,15 +1408,26 @@ export default function WorkOrderDetailPage() {
                                       : "Report approved (locked)"}
                                 </span>
                               </span>
-                              <button
-                                type="button"
-                                onClick={() => setActiveTab("qc")}
-                                className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-ink-muted hover:text-accent cursor-pointer px-1.5 py-1"
-                                title={lang === "th" ? "ไปที่รายงานเพื่อดูหรือส่งกลับแก้ไข" : "Go to report"}
-                              >
-                                <ExternalLink className="h-3.5 w-3.5" />
-                                <span>{lang === "th" ? "ดูรายงาน" : "Report"}</span>
-                              </button>
+                              {slot.report ? (
+                                <Link
+                                  to={`/reports/${slot.report.id}`}
+                                  className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-ink-muted hover:text-accent px-1.5 py-1"
+                                  title={lang === "th" ? "เปิดหน้ารายงานฉบับเต็ม" : "Open full report"}
+                                >
+                                  <ExternalLink className="h-3.5 w-3.5" />
+                                  <span>{lang === "th" ? "ดูรายงาน" : "Report"}</span>
+                                </Link>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setActiveTab("qc")}
+                                  className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-ink-muted hover:text-accent cursor-pointer px-1.5 py-1"
+                                  title={lang === "th" ? "ไปที่รายงานเพื่อดูหรือส่งกลับแก้ไข" : "Go to report"}
+                                >
+                                  <ExternalLink className="h-3.5 w-3.5" />
+                                  <span>{lang === "th" ? "ดูรายงาน" : "Report"}</span>
+                                </button>
+                              )}
                             </div>
                           ) : disp ? (
                             <>
@@ -1920,21 +1932,7 @@ export default function WorkOrderDetailPage() {
         {/* TAB 3: JOB PARTS & MATERIALS (Warehouse Integration Ready) */}
         {activeTab === "parts" && (
           isJobPartsUnavailable ? (
-            <div className="rounded-(--radius-lg) border border-line bg-surface p-8 text-center shadow-xs">
-              <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-amber-500/10 text-amber-700">
-                <Package className="h-5 w-5" />
-              </div>
-              <h3 className="mt-3 font-display text-[17px] font-bold text-ink">
-                {lang === "th"
-                  ? "ระบบเบิกอะไหล่ประจำใบสั่งงานอยู่ระหว่างปรับปรุง"
-                  : "Work Order Parts Requisition Temporarily Unavailable"}
-              </h3>
-              <p className="mt-1.5 mx-auto max-w-lg text-[13px] text-ink-muted leading-relaxed">
-                {lang === "th"
-                  ? "Backend กำลังปรับระบบคลังสินค้าใหม่และปิดโมดูล /job-parts ชั่วคราว เมื่อ Backend เปิดใช้งานแล้วหน้านี้จะกลับมาทำงานอัตโนมัติ"
-                  : "The Backend is upgrading to the new inventory system and has temporarily disabled /job-parts. This tab will resume automatically once enabled."}
-              </p>
-            </div>
+            <WarehouseRequisitionPanel />
           ) : (
             <div className="space-y-6">
               {/* External Warehouse Integration Readiness Banner */}
@@ -2370,7 +2368,7 @@ export default function WorkOrderDetailPage() {
               </div>
             )}
 
-            {/* Filter & Expand Toolbar */}
+            {/* Filter Toolbar & Clean Report Cards */}
             {(() => {
               const submittedSlots = techAssignmentSlots.filter((s) => Boolean(s.report));
               const pendingSlots = techAssignmentSlots.filter((s) => !s.report);
@@ -2380,14 +2378,6 @@ export default function WorkOrderDetailPage() {
                   : reportFilter === "pending"
                     ? pendingSlots
                     : techAssignmentSlots;
-
-              const toggleAllReports = (expand: boolean) => {
-                const next: Record<string, boolean> = {};
-                for (const s of submittedSlots) {
-                  next[s.key] = expand;
-                }
-                setExpandedReportKeys(next);
-              };
 
               return (
                 <div className="space-y-3">
@@ -2415,26 +2405,6 @@ export default function WorkOrderDetailPage() {
                         </button>
                       ))}
                     </div>
-
-                    {submittedSlots.length > 0 && (
-                      <div className="flex items-center gap-2 text-[12px]">
-                        <button
-                          type="button"
-                          onClick={() => toggleAllReports(true)}
-                          className="font-medium text-accent hover:underline cursor-pointer"
-                        >
-                          {lang === "th" ? "กางทั้งหมด" : "Expand all"}
-                        </button>
-                        <span className="text-line-strong">|</span>
-                        <button
-                          type="button"
-                          onClick={() => toggleAllReports(false)}
-                          className="font-medium text-ink-muted hover:text-ink hover:underline cursor-pointer"
-                        >
-                          {lang === "th" ? "ย่อทั้งหมด" : "Collapse all"}
-                        </button>
-                      </div>
-                    )}
                   </div>
 
                   {visibleSlots.length === 0 ? (
@@ -2446,7 +2416,6 @@ export default function WorkOrderDetailPage() {
                       {visibleSlots.map((slot) => {
                         const report = slot.report;
 
-                        // Compact 1-line row for Pending / Awaiting Report
                         if (!report) {
                           return (
                             <div
@@ -2486,11 +2455,8 @@ export default function WorkOrderDetailPage() {
                           report.findings ||
                           (lang === "th" ? "ไม่มีบันทึกข้อตรวจพบเพิ่มเติม" : "No additional findings recorded");
                         const issuesText = parsed.issues;
-                        const recommendationsText = parsed.recommendations || report.recommendations;
                         const lateMinutes = parsed.lateMinutes ?? report.lateMinutes ?? null;
-                        const workTypeLabel = (report.workType || "service").toUpperCase();
                         const photos = report.photoUrls || [];
-                        const isExpanded = expandedReportKeys[slot.key] ?? submittedSlots[0]?.key === slot.key;
                         const reportSession = report.workSessionId
                           ? workSessions.find((session) => session.id.toLowerCase() === report.workSessionId?.toLowerCase())
                           : undefined;
@@ -2508,6 +2474,13 @@ export default function WorkOrderDetailPage() {
                                 ? lang === "th" ? "ตอนจบกะ: เสร็จแล้ว" : "At checkout: Completed"
                                 : lang === "th" ? "สถานะตอนจบกะ: ไม่ระบุ" : "At checkout: Unspecified";
 
+                        const createdMs = report.createdAt ? new Date(report.createdAt).getTime() : NaN;
+                        const updatedMs = report.updatedAt ? new Date(report.updatedAt).getTime() : NaN;
+                        const isRevised =
+                          Number.isFinite(createdMs) &&
+                          Number.isFinite(updatedMs) &&
+                          updatedMs - createdMs > 60_000;
+
                         const statusBadge =
                           report.status === "approved" || report.status === "invoiced"
                             ? {
@@ -2521,396 +2494,81 @@ export default function WorkOrderDetailPage() {
                                   cls: "border-[#FDE68A] bg-[#FFFBEB] text-[#B45309]",
                                   dot: "bg-[#F59E0B]",
                                 }
-                              : {
-                                  label: lang === "th" ? "รอตรวจอนุมัติ" : "Pending Review",
-                                  cls: "border-[#BFDBFE] bg-[#EFF6FF] text-[#1D4ED8]",
-                                  dot: "bg-[#3B82F6]",
-                                };
+                              : isRevised
+                                ? {
+                                    label: lang === "th" ? "ส่งแก้ใหม่ · รอตรวจ" : "Resubmitted",
+                                    cls: "border-indigo-200 bg-indigo-50 text-indigo-800",
+                                    dot: "bg-indigo-500",
+                                  }
+                                : {
+                                    label: lang === "th" ? "รอตรวจอนุมัติ" : "Pending Review",
+                                    cls: "border-[#BFDBFE] bg-[#EFF6FF] text-[#1D4ED8]",
+                                    dot: "bg-[#3B82F6]",
+                                  };
 
                         return (
-                          <div
+                          <Link
                             key={slot.key}
-                            className="overflow-hidden rounded-[10px] border border-line bg-surface shadow-[0_1px_2px_0_rgba(11,31,58,0.05)]"
+                            to={`/reports/${report.id}`}
+                            className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-[10px] border border-line bg-surface px-4 py-3.5 shadow-[0_1px_2px_0_rgba(11,31,58,0.05)] transition-colors duration-150 hover:border-accent/50 hover:bg-accent-tint/20"
                           >
-                            {/* Accordion Header */}
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setExpandedReportKeys((prev) => ({
-                                  ...prev,
-                                  [slot.key]: !isExpanded,
-                                }))
-                              }
-                              className="flex w-full items-start justify-between gap-3 px-4 py-3.5 text-left transition-colors duration-150 hover:bg-accent-tint/50 cursor-pointer"
-                            >
-                              <div className="flex items-start gap-3 min-w-0 flex-1">
-                                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#0B1F3A] text-[13px] font-bold text-white mt-0.5">
-                                  {(slot.technicianName || "?").slice(0, 1).toUpperCase()}
-                                </div>
-                                <div className="min-w-0 flex-1">
-                                  <div className="flex flex-wrap items-center gap-2">
-                                    <span className="font-semibold text-[14px] text-ink">{slot.technicianName}</span>
-                                    <span className="rounded bg-accent-tint border border-[#CCFBF1] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-accent">
-                                      {slot.jobCode}
-                                    </span>
-                                    {report.reportNumber && (
-                                      <span className="font-mono text-[11px] text-ink-faint">#{report.reportNumber}</span>
-                                    )}
-                                    {lateMinutes !== null && (
-                                      <span className="inline-flex items-center gap-1 rounded-full border border-[#FECACA] bg-[#FEF2F2] px-2 py-0.5 text-[10.5px] font-semibold text-[#B91C1C]">
-                                        <Clock className="h-3 w-3" />+{lateMinutes}m
-                                      </span>
-                                    )}
-                                    {issuesText && (
-                                      <span className="inline-flex items-center gap-1 rounded-full border border-[#FDE68A] bg-[#FFFBEB] px-2 py-0.5 text-[10.5px] font-semibold text-[#B45309]">
-                                        <AlertTriangle className="h-3 w-3" />
-                                        {lang === "th" ? "พบปัญหา" : "Issues"}
-                                      </span>
-                                    )}
-                                    {photos.length > 0 && (
-                                      <span className="rounded bg-chrome px-1.5 py-0.5 text-[10.5px] font-medium text-ink-muted">
-                                        {photos.length} {lang === "th" ? "รูป" : "photos"}
-                                      </span>
-                                    )}
-                                    {report.pdfUrl && (
-                                      <span className="rounded bg-rose-50 border border-rose-200 px-1.5 py-0.5 font-mono text-[10px] font-bold text-rose-700">
-                                        PDF
-                                      </span>
-                                    )}
-                                  </div>
-
-                                  {!isExpanded && (
-                                    <p className="mt-1 text-[12.5px] text-ink-muted line-clamp-2 leading-relaxed">
-                                      {summaryText}
-                                    </p>
-                                  )}
-                                </div>
+                            <div className="flex items-start gap-3 min-w-0 flex-1">
+                              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#0B1F3A] text-[13px] font-bold text-white mt-0.5">
+                                {(slot.technicianName || "?").slice(0, 1).toUpperCase()}
                               </div>
-
-                              <div className="flex items-center gap-2.5 shrink-0 pt-0.5">
-                                <span
-                                  className={cn(
-                                    "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11.5px] font-semibold",
-                                    statusBadge.cls,
+                              <div className="min-w-0 flex-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="font-semibold text-[14px] text-ink">{slot.technicianName}</span>
+                                  <span className="rounded bg-accent-tint border border-[#CCFBF1] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-accent">
+                                    {slot.jobCode}
+                                  </span>
+                                  {lateMinutes !== null && (
+                                    <span className="inline-flex items-center gap-1 rounded-full border border-[#FECACA] bg-[#FEF2F2] px-2 py-0.5 text-[10.5px] font-semibold text-[#B91C1C]">
+                                      <Clock className="h-3 w-3" />+{lateMinutes}m
+                                    </span>
                                   )}
-                                >
-                                  <span className={cn("h-1.5 w-1.5 rounded-full", statusBadge.dot)} />
-                                  {statusBadge.label}
-                                </span>
-                                <span className="inline-flex items-center rounded-full border border-line bg-chrome px-2.5 py-0.5 text-[11px] font-medium text-ink-muted">
-                                  {checkoutStatusLabel}
-                                </span>
-                                <ChevronDown
-                                  className={cn(
-                                    "h-4 w-4 text-ink-faint transition-transform duration-150",
-                                    isExpanded && "rotate-180 text-ink",
+                                  {issuesText && (
+                                    <span className="inline-flex items-center gap-1 rounded-full border border-[#FDE68A] bg-[#FFFBEB] px-2 py-0.5 text-[10.5px] font-semibold text-[#B45309]">
+                                      <AlertTriangle className="h-3 w-3" />
+                                      {lang === "th" ? "พบปัญหา" : "Issues"}
+                                    </span>
                                   )}
-                                />
+                                  {photos.length > 0 && (
+                                    <span className="rounded bg-chrome px-1.5 py-0.5 text-[10.5px] font-medium text-ink-muted">
+                                      {photos.length} {lang === "th" ? "รูป" : "photos"}
+                                    </span>
+                                  )}
+                                  {report.pdfUrl && (
+                                    <span className="rounded bg-rose-50 border border-rose-200 px-1.5 py-0.5 font-mono text-[10px] font-bold text-rose-700">
+                                      PDF
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="mt-1 text-[12.5px] text-ink-muted line-clamp-1">
+                                  {summaryText}
+                                </p>
                               </div>
-                            </button>
+                            </div>
 
-                            {/* Accordion Expanded Content */}
-                            {isExpanded && (
-                              <div className="border-t border-line bg-canvas/50 px-4 py-4 space-y-3.5">
-                                {/* Compact Metadata Strip */}
-                                <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 rounded-[6px] border border-line bg-surface px-3.5 py-2 text-[12px] text-ink-muted">
-                                  <span>
-                                    <strong className="text-ink">{lang === "th" ? "วันที่:" : "Date:"}</strong>{" "}
-                                    <span className="font-mono">{formatDateOnly(slot.date)}</span>
-                                  </span>
-                                  <span>
-                                    <strong className="text-ink">{lang === "th" ? "เวลา:" : "Hours:"}</strong>{" "}
-                                    <span className="font-mono">
-                                      {slot.startTime}-{slot.endTime} ({slot.hours}h)
-                                    </span>
-                                  </span>
-                                  <span>
-                                    <strong className="text-ink">{lang === "th" ? "ตำแหน่ง:" : "Location:"}</strong>{" "}
-                                    {slot.location}
-                                  </span>
-                                  <span>
-                                    <strong className="text-ink">{lang === "th" ? "ประเภท:" : "Type:"}</strong>{" "}
-                                    <span className="font-mono">{workTypeLabel}</span>
-                                  </span>
-                                  {report.createdAt && (
-                                    <span className="font-mono text-[11px] text-ink-faint ml-auto">
-                                      {lang === "th" ? "ส่งเมื่อ:" : "Submitted:"} {formatSubmittedAt(report.createdAt)}
-                                    </span>
-                                  )}
-                                </div>
-
-                                {slot.dispatch?.taskDescription && (
-                                  <div className="rounded-[6px] border border-[#CCFBF1] bg-accent-tint/60 px-3.5 py-2.5">
-                                    <div className="text-[11px] font-semibold uppercase tracking-wider text-accent mb-0.5">
-                                      {lang === "th" ? "คำสั่งงานที่มอบหมาย" : "Assigned Task Instructions"}
-                                    </div>
-                                    <p className="text-[13px] text-ink whitespace-pre-wrap">{slot.dispatch.taskDescription}</p>
-                                  </div>
+                            <div className="flex flex-wrap items-center gap-2 shrink-0">
+                              <span
+                                className={cn(
+                                  "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11.5px] font-semibold",
+                                  statusBadge.cls,
                                 )}
-
-                                {/* Summary */}
-                                <div className="rounded-[6px] border border-line bg-surface p-3.5 space-y-2.5">
-                                  <div className="text-[11.5px] font-semibold uppercase tracking-wider text-ink-muted">
-                                    {lang === "th" ? "รายละเอียดผลการปฏิบัติงาน" : "Work Summary"}
-                                  </div>
-                                  <p className="text-[13.5px] leading-relaxed text-ink whitespace-pre-wrap max-h-72 overflow-y-auto pr-1">
-                                    {summaryText}
-                                  </p>
-                                </div>
-
-                                {/* Issues */}
-                                {issuesText && (
-                                  <div className="rounded-[6px] border border-[#FDE68A] bg-[#FFFBEB] p-3.5 space-y-1">
-                                    <div className="flex items-center gap-1.5 text-[12px] font-bold text-[#B45309]">
-                                      <AlertTriangle className="h-4 w-4 shrink-0" />
-                                      <span>{lang === "th" ? "ปัญหาที่พบ (Issues)" : "Issues Found"}</span>
-                                    </div>
-                                    <p className="text-[13px] leading-relaxed text-ink whitespace-pre-wrap">{issuesText}</p>
-                                  </div>
-                                )}
-
-                                {/* Recommendations */}
-                                {recommendationsText && (
-                                  <div className="rounded-[6px] border border-[#BFDBFE] bg-[#EFF6FF] p-3.5 space-y-1">
-                                    <div className="flex items-center gap-1.5 text-[12px] font-bold text-[#1D4ED8]">
-                                      <Wrench className="h-4 w-4 shrink-0" />
-                                      <span>{lang === "th" ? "งานค้างต่อ / ข้อเสนอแนะ" : "Pending Work / Recommendations"}</span>
-                                    </div>
-                                    <p className="text-[13px] leading-relaxed text-ink whitespace-pre-wrap">{recommendationsText}</p>
-                                  </div>
-                                )}
-
-                                {/* Single Photo Thumbnail Grid (Duplicate fixed) */}
-                                {photos.length > 0 && (
-                                  <div className="rounded-[6px] border border-line bg-surface p-3.5 space-y-2">
-                                    <div className="text-[11.5px] font-semibold uppercase tracking-wider text-ink-muted">
-                                      {lang === "th" ? `รูปถ่ายหน้างาน (${photos.length} รูป)` : `Site Photos (${photos.length})`}
-                                    </div>
-                                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                                      {photos.map((url, photoIdx) => (
-                                        <button
-                                          key={`${url}-${photoIdx}`}
-                                          type="button"
-                                          onClick={() => setPreviewPhotoUrl(url)}
-                                          className="group relative aspect-video overflow-hidden rounded-[6px] border border-line bg-chrome cursor-pointer focus:outline-none focus:ring-2 focus:ring-accent"
-                                          title={lang === "th" ? "คลิกเพื่อขยายดูรูปเต็ม" : "Click to enlarge"}
-                                        >
-                                          <AuthenticatedImage
-                                            src={url}
-                                            alt={`Report photo ${photoIdx + 1}`}
-                                            className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
-                                            loading="lazy"
-                                          />
-                                        </button>
-                                      ))}
-                                    </div>
-                                  </div>
-                                )}
-
-                                {/* PDF Attachment */}
-                                {report.pdfUrl && (
-                                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-[6px] border border-line bg-surface p-3">
-                                    <div className="flex items-center gap-3 min-w-0">
-                                      <div className="flex h-9 w-9 items-center justify-center rounded-[6px] bg-rose-600 text-white font-bold text-[11px] shrink-0">
-                                        PDF
-                                      </div>
-                                      <div className="min-w-0">
-                                        <div className="truncate font-semibold text-[13px] text-ink">
-                                          {report.pdfFileName || `Technician_Report_${slot.jobCode}.pdf`}
-                                        </div>
-                                        <div className="text-[11px] text-ink-faint">{report.pdfFileSize || "PDF Attachment"}</div>
-                                      </div>
-                                    </div>
-                                    <div className="flex items-center gap-2 shrink-0">
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          const pdfUrl = report.pdfUrl;
-                                          if (!pdfUrl) return;
-                                          void openAuthenticatedFile(
-                                            pdfUrl,
-                                            report.pdfFileName || `Technician_Report_${slot.jobCode}.pdf`,
-                                            false,
-                                          ).catch((err) => {
-                                            toast.error(err instanceof Error ? err.message : "Failed to open PDF");
-                                          });
-                                        }}
-                                        className="cursor-pointer inline-flex h-8 items-center gap-1.5 rounded-[6px] border border-line-strong bg-surface px-3 text-[12px] font-semibold text-ink hover:bg-canvas transition"
-                                      >
-                                        <ExternalLink className="h-3.5 w-3.5 text-ink-muted" />
-                                        <span>{lang === "th" ? "เปิดดู" : "View"}</span>
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          const pdfUrl = report.pdfUrl;
-                                          if (!pdfUrl) return;
-                                          void openAuthenticatedFile(
-                                            pdfUrl,
-                                            report.pdfFileName || `Technician_Report_${slot.jobCode}.pdf`,
-                                            true,
-                                          ).catch((err) => {
-                                            toast.error(err instanceof Error ? err.message : "Failed to download PDF");
-                                          });
-                                        }}
-                                        className="cursor-pointer inline-flex h-8 items-center gap-1.5 rounded-[6px] bg-accent px-3 text-[12px] font-semibold text-white hover:bg-accent-hover transition"
-                                      >
-                                        <Download className="h-3.5 w-3.5" />
-                                        <span>{lang === "th" ? "ดาวน์โหลด" : "Download"}</span>
-                                      </button>
-                                    </div>
-                                  </div>
-                                )}
-
-                                {/* Customer Signature */}
-                                {report.customerSignature && (
-                                  <div className="flex items-center gap-2.5 rounded-[6px] border border-[#A7F3D0] bg-[#ECFDF5] p-3 text-[12px]">
-                                    <Fingerprint className="h-4 w-4 text-[#047857] shrink-0" />
-                                    <div>
-                                      <span className="font-semibold text-[#047857]">
-                                        {lang === "th" ? `ลงนามรับมอบงานโดย: ${report.customerName || "ตัวแทนเรือ"}` : `Signed off by: ${report.customerName || "Vessel Representative"}`}
-                                      </span>
-                                      <span className="ml-2 text-[#047857]/80">{report.customerSignature}</span>
-                                    </div>
-                                  </div>
-                                )}
-
-                                {/* Review Action Bar: Approve / Request Revision */}
-                                <div className="flex flex-col gap-2.5 border-t border-line pt-3">
-                                  <div className="flex flex-wrap items-center justify-between gap-2">
-                                    <span className="text-[12px] text-ink-muted">
-                                      {report.status === "approved" || report.status === "invoiced"
-                                        ? (lang === "th" ? "✓ รายงานนี้ผ่านการตรวจอนุมัติแล้ว" : "✓ This report has been approved")
-                                        : report.status === "draft"
-                                          ? (lang === "th" ? "ส่งกลับให้ช่างแก้ไขแล้ว รอช่างส่งใหม่" : "Returned to technician for revision")
-                                          : (lang === "th" ? "ตรวจสอบรายงานและกดอนุมัติหรือส่งกลับแก้ไข" : "Review findings and approve or request revision")}
-                                    </span>
-
-                                    {canReviewReport && (
-                                      <div className="flex items-center gap-2">
-                                        {report.status !== "draft" && report.status !== "invoiced" && (
-                                          <Button
-                                            size="sm"
-                                            variant="secondary"
-                                            disabled={reviewReport.isPending}
-                                            onClick={() => {
-                                              setRevisionTarget({
-                                                reportId: report.id,
-                                                currentDescription: report.workDescription,
-                                              });
-                                              setRevisionNote("");
-                                            }}
-                                            className="gap-1.5 text-[#B45309] border-[#FDE68A] hover:bg-[#FFFBEB]"
-                                          >
-                                            <RotateCcw className="h-3.5 w-3.5" />
-                                            <span>{lang === "th" ? "ส่งกลับแก้ไข" : "Request Revision"}</span>
-                                          </Button>
-                                        )}
-
-                                        {report.status !== "approved" && report.status !== "invoiced" && (
-                                          <Button
-                                            size="sm"
-                                            variant="primary"
-                                            disabled={reviewReport.isPending}
-                                            onClick={async () => {
-                                              try {
-                                                await reviewReport.mutateAsync({
-                                                  id: report.id,
-                                                  status: "approved",
-                                                  currentDescription: report.workDescription,
-                                                });
-                                                if (
-                                                  slot.dispatch &&
-                                                  canUpdateDispatch &&
-                                                  slot.dispatch.status !== "completed"
-                                                ) {
-                                                  await updateDispatch
-                                                    .mutateAsync({
-                                                      id: slot.dispatch.id,
-                                                      status: "completed",
-                                                    })
-                                                    .catch(() => undefined);
-                                                }
-                                                toast.success(lang === "th" ? "อนุมัติรายงานช่างเรียบร้อย" : "Technician report approved");
-                                              } catch (err) {
-                                                toast.error(err instanceof Error ? err.message : "Failed to approve report");
-                                              }
-                                            }}
-                                            className="gap-1.5"
-                                          >
-                                            <CheckCircle2 className="h-3.5 w-3.5" />
-                                            <span>{lang === "th" ? "อนุมัติรายงาน" : "Approve Report"}</span>
-                                          </Button>
-                                        )}
-                                      </div>
-                                    )}
-                                  </div>
-
-                                  {revisionTarget?.reportId === report.id && (
-                                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 rounded-[6px] border border-[#FDE68A] bg-[#FFFBEB] p-2.5">
-                                      <Input
-                                        value={revisionNote}
-                                        onChange={(e) => setRevisionNote(e.target.value)}
-                                        placeholder={
-                                          lang === "th"
-                                            ? "ระบุสิ่งที่ต้องการให้ช่างแก้ไขเพิ่มเติม..."
-                                            : "Explain what needs to be revised..."
-                                        }
-                                        className="h-9 bg-surface text-[13px]"
-                                      />
-                                      <div className="flex items-center gap-1.5 shrink-0">
-                                        <Button
-                                          size="sm"
-                                          variant="ghost"
-                                          onClick={() => {
-                                            setRevisionTarget(null);
-                                            setRevisionNote("");
-                                          }}
-                                        >
-                                          {t.common.cancel}
-                                        </Button>
-                                        <Button
-                                          size="sm"
-                                          variant="primary"
-                                          disabled={reviewReport.isPending}
-                                          onClick={async () => {
-                                            try {
-                                              await reviewReport.mutateAsync({
-                                                id: revisionTarget.reportId,
-                                                status: "draft",
-                                                revisionNote,
-                                                currentDescription: revisionTarget.currentDescription,
-                                              });
-                                              if (
-                                                slot.dispatch &&
-                                                canUpdateDispatch &&
-                                                slot.dispatch.status !== "in_progress"
-                                              ) {
-                                                await updateDispatch
-                                                  .mutateAsync({
-                                                    id: slot.dispatch.id,
-                                                    status: "in_progress",
-                                                  })
-                                                  .catch(() => undefined);
-                                              }
-                                              toast.success(lang === "th" ? "ส่งรายงานกลับให้ช่างแก้ไขแล้ว" : "Returned report for revision");
-                                              setRevisionTarget(null);
-                                              setRevisionNote("");
-                                            } catch (err) {
-                                              toast.error(err instanceof Error ? err.message : "Failed to return report");
-                                            }
-                                          }}
-                                          className="bg-[#B45309] hover:bg-[#92400E]"
-                                        >
-                                          {lang === "th" ? "ยืนยันส่งกลับ" : "Send Back"}
-                                        </Button>
-                                      </div>
-                                    </div>
-                                  )}
-                                </div>
-                              </div>
-                            )}
-                          </div>
+                              >
+                                <span className={cn("h-1.5 w-1.5 rounded-full", statusBadge.dot)} />
+                                {statusBadge.label}
+                              </span>
+                              <span className="inline-flex items-center rounded-full border border-line bg-chrome px-2.5 py-0.5 text-[11px] font-medium text-ink-muted">
+                                {checkoutStatusLabel}
+                              </span>
+                              <span className="inline-flex items-center gap-1 rounded-[5px] border border-teal-200 bg-teal-50 px-2 py-0.5 text-[11.5px] font-semibold text-teal-800">
+                                <span>{lang === "th" ? "เปิดดู" : "Open"}</span>
+                                <ExternalLink className="h-3 w-3" />
+                              </span>
+                            </div>
+                          </Link>
                         );
                       })}
                     </div>
@@ -3154,33 +2812,7 @@ export default function WorkOrderDetailPage() {
         );
       })()}
 
-      {/* Photo Lightbox Modal */}
-      {previewPhotoUrl && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-xs"
-          onClick={() => setPreviewPhotoUrl(null)}
-        >
-          <div
-            className="relative max-h-[90vh] max-w-[90vw]"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <button
-              type="button"
-              onClick={() => setPreviewPhotoUrl(null)}
-              className="absolute -right-3 -top-3 flex h-9 w-9 items-center justify-center rounded-full bg-white text-slate-900 shadow-lg hover:bg-slate-100 cursor-pointer"
-              aria-label={lang === "th" ? "ปิดรูปภาพ" : "Close preview"}
-            >
-              <X className="h-5 w-5" />
-            </button>
-            <AuthenticatedImage
-              src={previewPhotoUrl}
-              alt="Enlarged site photo"
-              className="max-h-[85vh] max-w-[88vw] rounded-(--radius-lg) object-contain shadow-2xl"
-              fallbackClassName="rounded-(--radius-lg) bg-surface p-6 text-ink"
-            />
-          </div>
-        </div>
-      )}
+      {/* Photo Lightbox Modal removed — individual reports open on /reports/:reportId */}
     </div>
   );
 }

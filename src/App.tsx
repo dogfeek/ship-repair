@@ -13,6 +13,7 @@ import WorkOrderDetailPage from "@/pages/WorkOrderDetailPage.tsx";
 import ClientsPage from "@/pages/ClientsPage.tsx";
 import TechniciansPage from "@/pages/TechniciansPage.tsx";
 import FieldReportsPage from "@/pages/FieldReportsPage.tsx";
+import FieldReportDetailPage from "@/pages/FieldReportDetailPage.tsx";
 import WorkTypesPage from "@/pages/WorkTypesPage.tsx";
 import NotFoundPage from "@/pages/NotFoundPage.tsx";
 
@@ -85,6 +86,14 @@ export default function App() {
               element={
                 <RequirePermission anyOf={[PERMISSIONS.TECHNICIAN_REPORTS_READ]}>
                   <FieldReportsPage />
+                </RequirePermission>
+              }
+            />
+            <Route
+              path="reports/:reportId"
+              element={
+                <RequirePermission anyOf={[PERMISSIONS.TECHNICIAN_REPORTS_READ]}>
+                  <FieldReportDetailPage />
                 </RequirePermission>
               }
             />

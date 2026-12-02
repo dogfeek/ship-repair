@@ -55,6 +55,8 @@ export type TechnicianReport = {
   workSessionId?: string | null;
   jobStatusAtCheckout?: string | null;
   workType?: string | null;
+  rawWorkType?: string | null;
+  location?: string | null;
   reportNumber: string;
   technicianId?: string | null;
   technicianName: string;
@@ -153,7 +155,9 @@ export function normalizeTechnicianReport(raw: Record<string, any>): TechnicianR
   const workSessionId = raw.workSessionId || raw.work_session_id || null;
   const jobStatusAtCheckout =
     String(raw.jobStatusAtCheckout ?? raw.job_status_at_checkout ?? "").trim() || null;
-  const workType = raw.workType || raw.work_type || "service";
+  const rawWorkType = raw.workType || raw.work_type ? String(raw.workType || raw.work_type) : null;
+  const workType = rawWorkType || "service";
+  const location = raw.location ? String(raw.location) : null;
   const reportNumber = raw.reportNumber || raw.report_number || "";
   const technicianId = raw.technicianId || raw.technician_id || raw.userId || raw.user_id || raw.techId || raw.createdBy || raw.created_by || null;
   let technicianName = raw.technicianName || raw.technician_name || raw.techName || raw.userName || raw.technician?.name || raw.user?.name || null;
@@ -229,6 +233,8 @@ export function normalizeTechnicianReport(raw: Record<string, any>): TechnicianR
     workSessionId,
     jobStatusAtCheckout,
     workType,
+    rawWorkType,
+    location,
     reportNumber,
     technicianId,
     technicianName,
@@ -374,6 +380,22 @@ export function useProjectTechnicianReports(
   });
 }
 
+export function useTechnicianReport(reportId: string | undefined) {
+  return useQuery({
+    queryKey: ["technician-reports", "detail", reportId],
+    queryFn: async () => {
+      if (!reportId) return null;
+      const res = await apiClient.get<Record<string, unknown>>(`/technician-reports/${reportId}`);
+      const record =
+        res && typeof res === "object" && "data" in res && res.data && typeof res.data === "object"
+          ? (res.data as Record<string, unknown>)
+          : res;
+      return normalizeTechnicianReport(record);
+    },
+    enabled: Boolean(reportId),
+  });
+}
+
 export function useCreateQcInspection(projectId: string) {
   const qc = useQueryClient();
   return useMutation({
@@ -429,6 +451,21 @@ export function useCreateTechnicianReport(projectId: string) {
   });
 }
 
+export type ReportWorkType = "repair" | "maintenance" | "installation" | "inspection" | "service" | "other";
+
+export function deriveReportWorkType(workNature?: string | null, woType?: string | null): ReportWorkType {
+  const candidates = [workNature, woType];
+  for (const val of candidates) {
+    const v = String(val ?? "").trim().toLowerCase();
+    if (v === "repair" || v === "rebuild") return "repair";
+    if (v === "maintenance" || v === "preventive") return "maintenance";
+    if (v === "installation" || v === "new_installation") return "installation";
+    if (v === "inspection") return "inspection";
+    if (v === "service" || v === "corrective" || v === "additional_work") return "service";
+  }
+  return "service";
+}
+
 export function useReviewTechnicianReport() {
   const qc = useQueryClient();
   return useMutation({
@@ -437,14 +474,26 @@ export function useReviewTechnicianReport() {
       status,
       revisionNote,
       currentDescription,
+      workType,
+      projectId,
+      workOrderId,
+      location,
     }: {
       id: string;
       status: "approved" | "draft";
       revisionNote?: string;
       currentDescription?: string;
+      workType?: ReportWorkType;
+      projectId?: string;
+      workOrderId?: string;
+      location?: string;
     }) => {
       const trimmedNote = revisionNote?.trim();
       const payload: Record<string, unknown> = { status };
+      if (workType) payload.workType = workType;
+      if (projectId) payload.projectId = projectId;
+      if (workOrderId) payload.workOrderId = workOrderId;
+      if (location) payload.location = location;
       if (status === "draft" && trimmedNote) {
         const base = stripRevisionNotes(currentDescription);
         payload.workDescription = base

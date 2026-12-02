@@ -35,6 +35,7 @@ import { PERMISSIONS } from "@/lib/permissions.ts";
 import { useTeamMembers, type TeamMember } from "@/api/team-members.ts";
 import { useAllWorkSessions } from "@/api/work-sessions.ts";
 import { useAllDispatches, useSyncDispatches, type TechnicianDispatch } from "@/api/technician-dispatches.ts";
+import { useApprovedLeaveRequests } from "@/api/leave-requests.ts";
 import { useOperationsOverview, type OverviewWorkOrder } from "@/api/operations-overview.ts";
 import { cn } from "@/lib/utils.ts";
 
@@ -49,6 +50,9 @@ export default function TechniciansPage() {
     hasPermission(PERMISSIONS.WORK_ASSIGNMENTS_DELETE);
   const { data: teamMembers = [], isLoading, isError, refetch } = useTeamMembers();
   const { data: allDispatches = [] } = useAllDispatches();
+  const { data: approvedLeaves = [] } = useApprovedLeaveRequests({
+    enabled: hasPermission(PERMISSIONS.LEAVE_READ),
+  });
   const { workOrders, reports } = useOperationsOverview();
   const { data: workSessions = [] } = useAllWorkSessions();
 
@@ -365,6 +369,7 @@ export default function TechniciansPage() {
           workOrders={workOrders}
           reports={reports}
           workSessions={workSessions}
+          leaveRequests={approvedLeaves}
           onSelectTechnician={(tech) => setSelectedTechForSchedule(tech)}
           onInspectWorkOrder={(wo, tech) => {
             setInspectedWo(wo);

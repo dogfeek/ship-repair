@@ -26,6 +26,8 @@ export const PERMISSIONS = {
   INVENTORY_CREATE: "inventory.create",
   INVENTORY_UPDATE: "inventory.update",
   INVENTORY_DELETE: "inventory.delete",
+  REQUISITIONS_READ: "requisitions.read",
+  REQUISITIONS_CREATE: "requisitions.create",
 
   TEAM_MEMBERS_READ: "team_members.read",
   TEAM_MEMBERS_CREATE: "team_members.create",
@@ -36,6 +38,9 @@ export const PERMISSIONS = {
   TECHNICIAN_REPORTS_CREATE: "technician_reports.create",
   TECHNICIAN_REPORTS_UPDATE: "technician_reports.update",
   TECHNICIAN_REPORTS_DELETE: "technician_reports.delete",
+
+  LEAVE_READ: "leave.read",
+  SALES_READ: "sales.read",
 
   USER_ACCESS_READ: "user_access.read",
 } as const;

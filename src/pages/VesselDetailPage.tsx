@@ -14,6 +14,7 @@ import {
   Building2,
   DollarSign,
   Clock,
+  FileText,
 } from "lucide-react";
 import { Breadcrumb } from "@/components/Breadcrumb.tsx";
 import { Button } from "@/components/ui/Button.tsx";
@@ -34,7 +35,9 @@ import { InlineEnumCell } from "@/components/InlineEnumCell.tsx";
 import { Pagination } from "@/components/ui/Pagination.tsx";
 import { VesselDrawer } from "@/components/drawers/VesselDrawer.tsx";
 import { ProjectDrawer } from "@/components/drawers/ProjectDrawer.tsx";
+import { QuotationDetailDrawer } from "@/components/drawers/QuotationDetailDrawer.tsx";
 import { useVessel, useDeleteVessel } from "@/api/vessels.ts";
+import { useVesselQuotations } from "@/api/quotations.ts";
 import {
   useVesselProjects,
   useUpdateVesselProject,
@@ -217,6 +220,7 @@ export default function VesselDetailPage() {
   const canCreateProject = hasPermission(PERMISSIONS.PROJECTS_CREATE);
   const canUpdateProject = hasPermission(PERMISSIONS.PROJECTS_UPDATE);
   const canDeleteProject = hasPermission(PERMISSIONS.PROJECTS_DELETE);
+  const canReadSales = hasPermission(PERMISSIONS.SALES_READ);
   const { vesselId } = useParams<{ vesselId: string }>();
   const navigate = useNavigate();
   const { data: vessel, isLoading, isError, error, refetch } = useVessel(vesselId);
@@ -227,9 +231,14 @@ export default function VesselDetailPage() {
     error: projectsErrorObj,
     refetch: refetchProjects,
   } = useVesselProjects(vesselId);
+  const { data: quotations = [], isLoading: quotationsLoading } = useVesselQuotations(vesselId, {
+    enabled: canReadSales,
+  });
   const { data: clients } = useClients();
   const deleteVessel = useDeleteVessel();
 
+  const [activeTab, setActiveTab] = useState<"projects" | "quotations">("projects");
+  const [selectedQuotationId, setSelectedQuotationId] = useState<string | null>(null);
   const [projectSearch, setProjectSearch] = useState("");
   const [projectPage, setProjectPage] = useState(1);
   const [editVesselOpen, setEditVesselOpen] = useState(false);
@@ -405,7 +414,112 @@ export default function VesselDetailPage() {
           </div>
         </div>
 
-        {projectsLoading ? (
+        {canReadSales && (
+          <div className="mt-5 flex items-center gap-2 border-b border-line pb-2.5">
+            <button
+              type="button"
+              onClick={() => setActiveTab("projects")}
+              className={`cursor-pointer inline-flex items-center gap-1.5 rounded-[6px] px-3 py-1.5 text-[12.5px] font-semibold transition ${
+                activeTab === "projects"
+                  ? "bg-[#0B1F3A] text-white"
+                  : "bg-surface text-ink-muted hover:text-ink border border-line"
+              }`}
+            >
+              <FolderKanban className="h-3.5 w-3.5" />
+              <span>{lang === "th" ? "โครงการซ่อม" : "Projects"} ({projects?.length ?? 0})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("quotations")}
+              className={`cursor-pointer inline-flex items-center gap-1.5 rounded-[6px] px-3 py-1.5 text-[12.5px] font-semibold transition ${
+                activeTab === "quotations"
+                  ? "bg-[#0B1F3A] text-white"
+                  : "bg-surface text-ink-muted hover:text-ink border border-line"
+              }`}
+            >
+              <FileText className="h-3.5 w-3.5" />
+              <span>{lang === "th" ? "ใบเสนอราคา" : "Quotations"} ({quotations.length})</span>
+            </button>
+          </div>
+        )}
+
+        {activeTab === "quotations" && canReadSales ? (
+          quotationsLoading ? (
+            <div className="mt-5 h-32 animate-pulse rounded-(--radius-lg) bg-chrome" />
+          ) : quotations.length === 0 ? (
+            <Panel className="mt-5">
+              <EmptyState
+                icon={FileText}
+                title={lang === "th" ? "ยังไม่มีใบเสนอราคาสำหรับเรือลำนี้" : "No quotations for this vessel"}
+                description={
+                  lang === "th"
+                    ? "ใบเสนอราคาที่ฝ่ายขายผูกกับเรือลำนี้ในระบบ EMS จะแสดงที่นี่โดยอัตโนมัติ"
+                    : "Sales quotations linked to this vessel in EMS will appear here automatically."
+                }
+              />
+            </Panel>
+          ) : (
+            <div className="mt-5 overflow-hidden rounded-(--radius-lg) border border-line bg-surface shadow-sm">
+              <Table>
+                <TableHeader>
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead className="pl-4 sm:pl-5">{lang === "th" ? "เลขที่" : "Quotation #"}</TableHead>
+                    <TableHead>{lang === "th" ? "โครงการ / รายละเอียด" : "Project / Description"}</TableHead>
+                    <TableHead className="hidden sm:table-cell">{lang === "th" ? "ลูกค้า" : "Client"}</TableHead>
+                    <TableHead className="hidden md:table-cell">{lang === "th" ? "วันที่ออก" : "Issue Date"}</TableHead>
+                    <TableHead>{lang === "th" ? "มูลค่า" : "Total"}</TableHead>
+                    <TableHead className="pr-4 text-right">{t.common.status}</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {quotations.map((q) => (
+                    <TableRow
+                      key={q.id}
+                      onClick={() => setSelectedQuotationId(q.id)}
+                      className="cursor-pointer hover:bg-accent-tint/30"
+                    >
+                      <TableCell className="pl-4 sm:pl-5 font-mono text-[12.5px] font-bold text-accent">
+                        {q.number}
+                      </TableCell>
+                      <TableCell>
+                        <div className="font-medium text-ink">{q.projectName || q.description || "—"}</div>
+                        {q.projectName && q.description && (
+                          <div className="text-[11.5px] text-ink-muted line-clamp-1">{q.description}</div>
+                        )}
+                      </TableCell>
+                      <TableCell className="hidden sm:table-cell text-[13px] text-ink-muted">
+                        {q.customerCompany || q.customerName || "—"}
+                      </TableCell>
+                      <TableCell className="hidden md:table-cell font-mono text-[12px] text-ink-muted">
+                        {q.issueDate || "—"}
+                        {q.validUntil ? ` → ${q.validUntil}` : ""}
+                      </TableCell>
+                      <TableCell className="font-mono text-[13px] font-semibold text-ink">
+                        {q.currency === "THB" ? "฿" : `${q.currency} `}
+                        {q.total.toLocaleString()}
+                      </TableCell>
+                      <TableCell className="pr-4 text-right">
+                        <span
+                          className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-semibold uppercase ${
+                            q.status === "approved" || q.status === "converted"
+                              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                              : q.status === "sent"
+                                ? "border-sky-200 bg-sky-50 text-sky-800"
+                                : q.status === "rejected" || q.status === "expired"
+                                  ? "border-rose-200 bg-rose-50 text-rose-800"
+                                  : "border-slate-200 bg-slate-100 text-slate-700"
+                          }`}
+                        >
+                          {q.status}
+                        </span>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )
+        ) : projectsLoading ? (
           <div className="mt-5 h-32 animate-pulse rounded-(--radius-lg) bg-chrome" />
         ) : projectsError ? (
           <Panel className="mt-5">
@@ -478,6 +592,13 @@ export default function VesselDetailPage() {
 
       <VesselDrawer open={editVesselOpen} onOpenChange={setEditVesselOpen} vessel={vessel} />
       <ProjectDrawer open={newProjectOpen} onOpenChange={setNewProjectOpen} vesselId={vesselId!} />
+      <QuotationDetailDrawer
+        quotationId={selectedQuotationId}
+        open={Boolean(selectedQuotationId)}
+        onOpenChange={(open) => {
+          if (!open) setSelectedQuotationId(null);
+        }}
+      />
     </div>
   );
 }

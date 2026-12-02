@@ -13,6 +13,7 @@ import {
 } from "@/api/technician-dispatches.ts";
 import type { OverviewReport, OverviewWorkOrder } from "@/api/operations-overview.ts";
 import type { WorkSession } from "@/api/work-sessions.ts";
+import { formatLeaveTypeLabel, getLeaveOnDate, type LeaveRequest } from "@/api/leave-requests.ts";
 import { cn } from "@/lib/utils.ts";
 
 const STANDARD_HOURS = [8, 9, 10, 11, 12, 13, 14, 15, 16];
@@ -84,6 +85,7 @@ export function TechnicianTimelineBoard({
   workOrders,
   reports = [],
   workSessions = [],
+  leaveRequests = [],
   onSelectTechnician,
   onInspectWorkOrder,
   onDropDispatch,
@@ -94,6 +96,7 @@ export function TechnicianTimelineBoard({
   workOrders: OverviewWorkOrder[];
   reports?: OverviewReport[];
   workSessions?: WorkSession[];
+  leaveRequests?: LeaveRequest[];
   onSelectTechnician: (tech: TeamMember) => void;
   onInspectWorkOrder?: (wo: OverviewWorkOrder, tech?: TeamMember) => void;
   onDropDispatch?: (payload: {
@@ -275,6 +278,9 @@ export function TechnicianTimelineBoard({
     if (!tech.isActive) {
       return { status: "inactive" as const, freeSlot: null, bookedCount: 0 };
     }
+    if (getLeaveOnDate(leaveRequests, tech.id, ymd)) {
+      return { status: "on_leave" as const, freeSlot: null, bookedCount: 0 };
+    }
     const woMin = wo.scheduleStart?.slice(0, 10) || "";
     const woMax = wo.scheduleEnd?.slice(0, 10) || "";
     if ((woMin && ymd < woMin) || (woMax && ymd > woMax)) {
@@ -326,6 +332,14 @@ export function TechnicianTimelineBoard({
         lang === "th"
           ? `${tech.name} ไม่พร้อมปฏิบัติงาน (Inactive)`
           : `${tech.name} is inactive and cannot be dispatched`,
+      );
+      return;
+    }
+    if (evalRes.status === "on_leave") {
+      toast.error(
+        lang === "th"
+          ? `${tech.name} ลางานในวันที่ ${ymd}`
+          : `${tech.name} is on approved leave on ${ymd}`,
       );
       return;
     }
@@ -758,7 +772,7 @@ export function TechnicianTimelineBoard({
                               dayEval.status === "free" && "border-[#0D9488] bg-[#F0FDFA] text-[#0F766E]",
                               dayEval.status === "partial" && "border-[#D97706] bg-[#FFFBEB] text-[#B45309]",
                               dayEval.status === "full" && "border-[#DC2626] bg-[#FEF2F2] text-[#B91C1C]",
-                              (dayEval.status === "inactive" || dayEval.status === "out_of_range") &&
+                              (dayEval.status === "inactive" || dayEval.status === "out_of_range" || dayEval.status === "on_leave") &&
                                 "border-[#94A3B8] bg-white text-[#475569]",
                             )}
                           >
@@ -773,6 +787,8 @@ export function TechnicianTimelineBoard({
                               (lang === "th" ? "คิวเต็ม (เวลาชน)" : "Fully booked (Overlap)")}
                             {dayEval.status === "inactive" &&
                               (lang === "th" ? "ช่างไม่พร้อมงาน (Inactive)" : "Technician inactive")}
+                            {dayEval.status === "on_leave" &&
+                              (lang === "th" ? "ช่างลางานวันนี้" : "Technician on leave")}
                             {dayEval.status === "out_of_range" &&
                               (lang === "th" ? "นอกช่วงวันใบงาน" : "Outside WO dates")}
                           </span>
@@ -905,6 +921,7 @@ export function TechnicianTimelineBoard({
                         .filter((d) => d.date === ymd)
                         .sort((a, b) => a.startTime.localeCompare(b.startTime));
                       const isToday = ymd === todayStr;
+                      const leave = getLeaveOnDate(leaveRequests, tech.id, ymd);
                       const isCellHover = Boolean(
                         draggedWo && canDispatch && dropTarget?.techId === tech.id && dropTarget?.date === ymd,
                       );
@@ -933,17 +950,26 @@ export function TechnicianTimelineBoard({
                           }}
                           className={cn(
                             "p-1.5 space-y-1 border-r border-line/50 last:border-r-0 transition-colors",
-                            isToday && !cellEval && "bg-accent-tint/30",
+                            leave && !cellEval && "bg-purple-50/50",
+                            isToday && !leave && !cellEval && "bg-accent-tint/30",
                             cellEval?.status === "free" &&
                               "bg-[#F0FDFA] outline-[1.5px] -outline-offset-2 outline-dashed outline-[#0D9488]",
                             cellEval?.status === "partial" &&
                               "bg-[#FFFBEB] outline-[1.5px] -outline-offset-2 outline-dashed outline-[#D97706]",
                             cellEval?.status === "full" &&
                               "bg-[#FEF2F2] outline-[1.5px] -outline-offset-2 outline-dashed outline-[#DC2626]",
-                            (cellEval?.status === "inactive" || cellEval?.status === "out_of_range") &&
+                            (cellEval?.status === "inactive" || cellEval?.status === "out_of_range" || cellEval?.status === "on_leave") &&
                               "bg-[#FEF2F2]/80 outline-[1.5px] -outline-offset-2 outline-dashed outline-[#94A3B8]",
                           )}
                         >
+                          {leave && (
+                            <div
+                              className="rounded-[4px] border border-purple-200 bg-purple-100/80 px-1.5 py-0.5 text-[10px] font-semibold text-purple-800 truncate"
+                              title={leave.reason || `${leave.startDate} → ${leave.endDate}`}
+                            >
+                              {lang === "th" ? "ลางาน" : "On Leave"} · {formatLeaveTypeLabel(leave.type, lang)}
+                            </div>
+                          )}
                           {items.map((d) => {
                             const wo = d.workOrderId ? workOrderMap.get(d.workOrderId) : undefined;
                             const code = d.scheduledJobNumber || wo?.number || d.workOrderNumber || d.jobCode;
