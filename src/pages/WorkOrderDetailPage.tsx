@@ -92,6 +92,7 @@ import { useTeamMembers } from "@/api/team-members.ts";
 import { useWorkOrderSessions } from "@/api/work-sessions.ts";
 import { useWorkOrderProgress, useCreateWorkProgress } from "@/api/work-progress.ts";
 import { DispatchTechnicianDrawer } from "@/components/drawers/DispatchTechnicianDrawer.tsx";
+import { useInventoryRequisitions } from "@/api/inventory-requisitions.ts";
 import { WarehouseRequisitionPanel } from "@/components/WarehouseRequisitionPanel.tsx";
 import { WorkOrderDrawer } from "@/components/drawers/WorkOrderDrawer.tsx";
 import { JobPartDrawer } from "@/components/drawers/JobPartDrawer.tsx";
@@ -153,6 +154,11 @@ export default function WorkOrderDetailPage() {
   const canManageParts = canCreateParts || hasPermission(PERMISSIONS.INVENTORY_UPDATE);
   const canCancelParts = hasPermission(PERMISSIONS.INVENTORY_UPDATE) || hasPermission(PERMISSIONS.INVENTORY_DELETE);
   const canReviewReport = hasPermission(PERMISSIONS.TECHNICIAN_REPORTS_UPDATE);
+  const canReadRequisitions =
+    hasPermission(PERMISSIONS.REQUISITIONS_READ) || hasPermission(PERMISSIONS.INVENTORY_READ);
+  const { data: warehouseRequisitions = [] } = useInventoryRequisitions({
+    enabled: canReadRequisitions,
+  });
   const updateWorkOrder = useUpdateProjectWorkOrder(projectId, workOrderId);
   const updateDispatch = useUpdateDispatch();
   const deleteDispatch = useDeleteDispatch();
@@ -856,8 +862,8 @@ export default function WorkOrderDetailPage() {
             </div>
           </div>
 
-          {/* Integrated Operational Metrics Strip (5 High-Density KPI Blocks) */}
-          <div className="relative z-10 mt-5 pt-4.5 border-t border-white/10 grid grid-cols-2 gap-3 sm:gap-3.5 lg:grid-cols-5">
+          {/* Integrated Operational Metrics Strip (4 High-Density KPI Blocks) */}
+          <div className="relative z-10 mt-5 pt-4.5 border-t border-white/10 grid grid-cols-2 gap-3 sm:gap-3.5 lg:grid-cols-4">
             {/* Status & Priority */}
             <div className="rounded-(--radius-md) border border-white/10 bg-white/5 p-3 backdrop-blur-xs">
               <p className="text-[10.5px] font-bold uppercase tracking-wider text-white/60">{t.common.status} / {t.common.priority}</p>
@@ -894,11 +900,15 @@ export default function WorkOrderDetailPage() {
                     : (lang === "th" ? `${uniqueCrewNames.length} คน` : `${uniqueCrewNames.length} Technicians`)}
                 </span>
               </div>
-              <p className="mt-1 text-[11px] text-white/50 truncate">
-                {uniqueCrewNames.length === 0
-                  ? (lang === "th" ? "มอบหมายผ่านปุ่มจ่ายงาน" : "Assign via Dispatch")
-                  : (lang === "th" ? `ปฏิบัติงาน ${uniqueCrewNames.length} คน` : `${uniqueCrewNames.length} crew assigned`)}
-              </p>
+              {uniqueCrewNames.length === 0 ? (
+                <p className="mt-1 text-[11px] text-white/50 truncate">
+                  {lang === "th" ? "มอบหมายผ่านปุ่มจ่ายงาน" : "Assign via Dispatch"}
+                </p>
+              ) : uniqueCrewNames.length > 2 ? (
+                <p className="mt-1 text-[11px] text-white/55 truncate" title={uniqueCrewNames.join(", ")}>
+                  {uniqueCrewNames.join(", ")}
+                </p>
+              ) : null}
             </div>
 
             {/* Schedule */}
@@ -913,7 +923,7 @@ export default function WorkOrderDetailPage() {
               </p>
             </div>
 
-            {/* Working Hours (Estimated vs Dispatched) */}
+            {/* Working Hours (Dispatched vs Estimated) */}
             <div className="rounded-(--radius-md) border border-white/10 bg-white/5 p-3 backdrop-blur-xs">
               <p className="text-[10.5px] font-bold uppercase tracking-wider text-white/60">
                 {lang === "th" ? "ชั่วโมงทำงาน / มอบหมาย" : "Working Hours"}
@@ -921,25 +931,16 @@ export default function WorkOrderDetailPage() {
               <div className="mt-2 flex items-baseline gap-1 font-mono text-[17px] font-bold text-white">
                 <Clock className="h-4 w-4 text-[#40E0D0] self-center" />
                 <span>{totalCrewHours}</span>
-                <span className="text-[11.5px] font-normal text-white/60">/ {workOrder.estimatedHours ?? "—"} {t.common.hours}</span>
+                <span className="text-[11.5px] font-normal text-white/60">
+                  {workOrder.estimatedHours
+                    ? `/ ${workOrder.estimatedHours} ${t.common.hours}`
+                    : t.common.hours}
+                </span>
               </div>
               <p className="mt-1 text-[11px] text-white/50">
-                {lang === "th" ? `ช่างประจำการ ${rosterCrew.length} คน` : `${rosterCrew.length} crew members`}
-              </p>
-            </div>
-
-            {/* Budget / Cost */}
-            <div className="col-span-2 sm:col-span-1 rounded-(--radius-md) border border-white/10 bg-white/5 p-3 backdrop-blur-xs">
-              <p className="text-[10.5px] font-bold uppercase tracking-wider text-white/60">
-                {lang === "th" ? "ต้นทุน & ค่าใช้จ่าย" : "Estimated Cost"}
-              </p>
-              <div className="mt-2 font-mono text-[17px] font-bold text-[#40E0D0]">
-                {t.common.currency}{workOrder.estimatedCost ? Number(workOrder.estimatedCost).toLocaleString() : "—"}
-              </div>
-              <p className="mt-1 text-[11px] text-white/50 truncate">
-                {workOrder.actualCost
-                  ? `${lang === "th" ? "ใช้จริง:" : "Actual:"} ${t.common.currency}${Number(workOrder.actualCost).toLocaleString()}`
-                  : (lang === "th" ? "รอช่างบันทึกจบงาน" : "Pending completion")}
+                {lang === "th"
+                  ? `${rosterCrew.length} กะงาน`
+                  : `${rosterCrew.length} ${rosterCrew.length === 1 ? "dispatch" : "dispatches"}`}
               </p>
             </div>
           </div>
@@ -994,7 +995,7 @@ export default function WorkOrderDetailPage() {
               "rounded-full px-2 py-0.5 text-[11px] font-mono font-bold",
               activeTab === "parts" ? "bg-[#40E0D0]/20 text-[#40E0D0]" : "bg-chrome text-ink-muted"
             )}>
-              {relatedParts.length}
+              {warehouseRequisitions.length}
             </span>
           </button>
 

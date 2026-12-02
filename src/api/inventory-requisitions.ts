@@ -37,6 +37,35 @@ export interface InventoryRequisitionDetail extends InventoryRequisition {
   lines: InventoryRequisitionLine[];
 }
 
+export interface InventoryReturn {
+  id: string;
+  returnedBy: string;
+  returnedByName: string | null;
+  status: "pending" | "approved" | "rejected" | "expired" | string;
+  evidenceImagePath: string | null;
+  createdAt: string;
+  expiresAt: string | null;
+  reviewedBy: string | null;
+  reviewedByName: string | null;
+  reviewedAt: string | null;
+}
+
+export interface InventoryReturnLine {
+  id: string;
+  returnId: string;
+  requisitionLineId: string;
+  quantity: number;
+}
+
+export interface InventoryReturnDetail extends InventoryReturn {
+  lines: InventoryReturnLine[];
+}
+
+export interface ReturnLineSummary {
+  approved: number;
+  pending: number;
+}
+
 function unwrapArray(res: unknown): Record<string, unknown>[] {
   if (Array.isArray(res)) {
     return res.filter((x): x is Record<string, unknown> => Boolean(x && typeof x === "object"));
@@ -73,6 +102,39 @@ function normalizeRequisition(raw: Record<string, unknown>): InventoryRequisitio
         ? String(raw.reviewedByName ?? raw.reviewed_by_name)
         : null,
     reviewedAt: raw.reviewedAt || raw.reviewed_at ? String(raw.reviewedAt ?? raw.reviewed_at) : null,
+  };
+}
+
+function normalizeReturn(raw: Record<string, unknown>): InventoryReturn {
+  return {
+    id: String(raw.id ?? ""),
+    returnedBy: String(raw.returnedBy ?? raw.returned_by ?? ""),
+    returnedByName:
+      raw.returnedByName || raw.returned_by_name
+        ? String(raw.returnedByName ?? raw.returned_by_name)
+        : null,
+    status: String(raw.status ?? "pending").toLowerCase(),
+    evidenceImagePath:
+      raw.evidenceImagePath || raw.evidence_image_path
+        ? String(raw.evidenceImagePath ?? raw.evidence_image_path)
+        : null,
+    createdAt: String(raw.createdAt ?? raw.created_at ?? ""),
+    expiresAt: raw.expiresAt || raw.expires_at ? String(raw.expiresAt ?? raw.expires_at) : null,
+    reviewedBy: raw.reviewedBy || raw.reviewed_by ? String(raw.reviewedBy ?? raw.reviewed_by) : null,
+    reviewedByName:
+      raw.reviewedByName || raw.reviewed_by_name
+        ? String(raw.reviewedByName ?? raw.reviewed_by_name)
+        : null,
+    reviewedAt: raw.reviewedAt || raw.reviewed_at ? String(raw.reviewedAt ?? raw.reviewed_at) : null,
+  };
+}
+
+function normalizeReturnLine(raw: Record<string, unknown>, fallbackReturnId: string): InventoryReturnLine {
+  return {
+    id: String(raw.id ?? ""),
+    returnId: String(raw.returnId ?? raw.return_id ?? fallbackReturnId),
+    requisitionLineId: String(raw.requisitionLineId ?? raw.requisition_line_id ?? ""),
+    quantity: num(raw.quantity),
   };
 }
 
@@ -199,6 +261,125 @@ export function useCancelInventoryRequisition() {
       return apiClient.post<unknown>(`/inventory/requisitions/${id}/reject`, {});
     },
     onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["inventory", "requisitions"] });
+      qc.invalidateQueries({ queryKey: ["inventory", "catalog"] });
+    },
+  });
+}
+
+export function useInventoryReturns(options?: { enabled?: boolean }) {
+  return useQuery({
+    queryKey: ["inventory", "returns"],
+    queryFn: async (): Promise<InventoryReturn[]> => {
+      try {
+        const res = await apiClient.get<unknown>("/inventory/returns");
+        return unwrapArray(res)
+          .map(normalizeReturn)
+          .filter((r) => Boolean(r.id));
+      } catch (err) {
+        if (err instanceof ApiError && (err.statusCode === 403 || err.statusCode === 404 || err.statusCode === 405)) {
+          return [];
+        }
+        throw err;
+      }
+    },
+    enabled: options?.enabled ?? true,
+  });
+}
+
+export function useInventoryReturnDetail(id: string | null | undefined) {
+  return useQuery({
+    queryKey: ["inventory", "returns", "detail", id],
+    queryFn: async (): Promise<InventoryReturnDetail | null> => {
+      if (!id) return null;
+      const res = await apiClient.get<Record<string, unknown>>(`/inventory/returns/${id}`);
+      const retObj =
+        res.return && typeof res.return === "object"
+          ? (res.return as Record<string, unknown>)
+          : res;
+      const base = normalizeReturn(retObj);
+      const rawLines = Array.isArray(res.lines) ? res.lines : [];
+      const lines = rawLines
+        .filter((l): l is Record<string, unknown> => Boolean(l && typeof l === "object"))
+        .map((l) => normalizeReturnLine(l, base.id));
+      return { ...base, lines };
+    },
+    enabled: Boolean(id),
+  });
+}
+
+export function useInventoryReturnLineTotals(
+  returns: InventoryReturn[],
+  options?: { enabled?: boolean },
+) {
+  const activeReturns = returns.filter(
+    (r) => r.status === "approved" || r.status === "pending",
+  );
+  const activeKey = activeReturns.map((r) => `${r.id}:${r.status}`).join(",");
+
+  return useQuery({
+    queryKey: ["inventory", "returns", "line-totals", activeKey],
+    queryFn: async (): Promise<Record<string, ReturnLineSummary>> => {
+      const totals: Record<string, ReturnLineSummary> = {};
+      if (activeReturns.length === 0) return totals;
+
+      const details = await Promise.all(
+        activeReturns.map((r) =>
+          apiClient.get<Record<string, unknown>>(`/inventory/returns/${r.id}`).catch(() => null),
+        ),
+      );
+
+      for (let i = 0; i < details.length; i++) {
+        const res = details[i];
+        const status = activeReturns[i].status;
+        if (!res) continue;
+        const rawLines = Array.isArray(res.lines) ? res.lines : [];
+        for (const rawLine of rawLines) {
+          if (!rawLine || typeof rawLine !== "object") continue;
+          const line = normalizeReturnLine(rawLine as Record<string, unknown>, activeReturns[i].id);
+          const key = line.requisitionLineId.toLowerCase();
+          if (!key) continue;
+          if (!totals[key]) {
+            totals[key] = { approved: 0, pending: 0 };
+          }
+          if (status === "approved") {
+            totals[key].approved += line.quantity;
+          } else if (status === "pending") {
+            totals[key].pending += line.quantity;
+          }
+        }
+      }
+      return totals;
+    },
+    enabled: (options?.enabled ?? true) && activeReturns.length > 0,
+  });
+}
+
+export function useCreateInventoryReturn() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: {
+      lines: { requisitionLineId: string; quantity: number }[];
+      evidenceImagePath?: string;
+    }) => {
+      return apiClient.post<unknown>("/inventory/returns", input);
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["inventory", "returns"] });
+      qc.invalidateQueries({ queryKey: ["inventory", "requisitions"] });
+      qc.invalidateQueries({ queryKey: ["inventory", "catalog"] });
+    },
+  });
+}
+
+export function useCancelInventoryReturn() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (returnId: string) => {
+      return apiClient.post<unknown>(`/inventory/returns/${returnId}/reject`, {});
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["inventory", "returns"] });
       qc.invalidateQueries({ queryKey: ["inventory", "requisitions"] });
       qc.invalidateQueries({ queryKey: ["inventory", "catalog"] });
     },
