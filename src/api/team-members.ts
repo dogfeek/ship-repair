@@ -1,5 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { apiClient } from "./client.ts";
+import { apiClient, ApiError } from "./client.ts";
+
+function isEndpointNotMounted(err: unknown): boolean {
+  return err instanceof ApiError && (err.statusCode === 404 || err.statusCode === 405);
+}
 
 export type TechnicianSkill = {
   name: string;
@@ -7,119 +11,115 @@ export type TechnicianSkill = {
 };
 
 export type TechnicianProfile = {
-  employeeCode: string;
-  roleTitle: { th: string; en: string };
-  specialization: { th: string; en: string };
-  skills: string[];
-  phone: string;
-  email: string;
-  yearsOfExperience: number;
-  certifications: string[];
-  workingHours: string; // "08:00 - 17:00"
+  employeeCode?: string;
+  roleTitle?: { th?: string; en?: string };
+  specialization?: { th?: string; en?: string };
+  skills?: string[];
+  phone?: string;
+  email?: string;
+  yearsOfExperience?: number;
+  certifications?: string[];
+  workingHours?: string;
 };
 
 export type TeamMember = {
   id: string;
   name: string;
+  employeeCode?: string | number | null;
+  phone?: string | null;
+  email?: string | null;
   isActive: boolean;
   isTechnician: boolean;
   profile?: TechnicianProfile;
 };
 
-// Known technicians from core.users / hr.team_members
-export const TECHNICIAN_METADATA: Record<string, TechnicianProfile> = {
-  // M
-  "80882333-58a6-492c-8b04-e26d4e8ad3be": {
-    employeeCode: "2609261",
-    roleTitle: { th: "หัวหน้าช่างเครื่องกลเรือ", en: "Lead Marine Mechanical" },
-    specialization: { th: "ระบบขับเคลื่อนและเครื่องยนต์เรือ", en: "Propulsion & Marine Engines" },
-    skills: ["Shaft Alignment", "Engine Overhaul", "Propeller Seal", "Stern Tube Inspection"],
-    phone: "+66 81 445 2819",
-    email: "m.technician@cirrus.local",
-    yearsOfExperience: 12,
-    certifications: ["Marine Engine Class 1", "SKF Shaft Alignment", "Confined Space Entry"],
-    workingHours: "08:00 - 17:00",
-  },
-  // Yu
-  "6b08aadd-86ab-42f4-84af-c8c76f382b0f": {
-    employeeCode: "2610101",
-    roleTitle: { th: "ช่างระบบไฮดรอลิก & หางเสือ", en: "Hydraulics & Steering Specialist" },
-    specialization: { th: "ระบบไฮดรอลิกเรือ, หางเสือ และกว้านสมอ", en: "Hydraulics, Steering & Winch Systems" },
-    skills: ["Hydraulic Pump Rebuild", "Valve Calibration", "Hose Fabrication", "Cylinder Reseal"],
-    phone: "+66 89 223 8810",
-    email: "yu.technician@cirrus.local",
-    yearsOfExperience: 6,
-    certifications: ["Parker Hydraulics Certified", "High Pressure Systems Safety"],
-    workingHours: "08:00 - 17:00",
-  },
-  // Bom V.2
-  "1becbc4e-3577-4c25-994d-65be2f6ad328": {
-    employeeCode: "26061601",
-    roleTitle: { th: "ช่างไฟฟ้า & อิเล็กทรอนิกส์เรือ", en: "Marine Electrical & Automation" },
-    specialization: { th: "ระบบไฟกำลัง, สวิตช์บอร์ด & เจนเนอเรเตอร์", en: "Switchboards, Power & Generators" },
-    skills: ["Generator Sync", "Insulation Meggering", "PLC Automation", "Navigation Power"],
-    phone: "+66 86 554 9912",
-    email: "bom.technician@cirrus.local",
-    yearsOfExperience: 9,
-    certifications: ["Marine Electrical Engineer 2nd Class", "Kohler Marine Generators"],
-    workingHours: "08:00 - 17:00",
-  },
-  // Nii
-  "a2dcc816-647a-4192-9f85-1573c559e408": {
-    employeeCode: "2610161",
-    roleTitle: { th: "ช่างระบบปรับอากาศ & ท่อและวาล์ว", en: "Marine HVAC & Piping Specialist" },
-    specialization: { th: "ระบบ Chiller, แอร์เรือ, ระบบท่อน้ำทะเล & ปั๊มสูบถ่าย", en: "Marine HVAC, Cooling & Bilge Pumps" },
-    skills: ["Marine Chiller Service", "Pipe Fitting", "Centrifugal Pump Overhaul", "Sea Chest Valves"],
-    phone: "+66 84 771 3340",
-    email: "nii.technician@cirrus.local",
-    yearsOfExperience: 7,
-    certifications: ["Refrigerant Handling Certified", "Marine Piping Level 2"],
-    workingHours: "08:00 - 17:00",
-  },
-  // Touch
-  "95bed314-8681-40aa-ac53-d37134d2567f": {
-    employeeCode: "26060601",
-    roleTitle: { th: "ช่างเชื่อมโครงสร้าง & ตัวเรือ", en: "Marine Hull & Coded Welder" },
-    specialization: { th: "งานเชื่อมเหล็กและอะลูมิเนียมเรือ", en: "Steel & Aluminum Hull Fabrication" },
-    skills: ["SMAW/TIG Welding", "Plate Renewal", "Zinc Anode Fitting", "Ultrasonic Prep"],
-    phone: "+66 82 334 1188",
-    email: "touch@cirrus.local",
-    yearsOfExperience: 10,
-    certifications: ["AWS Coded Welder", "Hull Thickness Inspection"],
-    workingHours: "08:00 - 17:00",
-  },
-};
-
-const DEFAULT_PROFILE: TechnicianProfile = {
-  employeeCode: "2600000",
-  roleTitle: { th: "ช่างเทคนิคซ่อมบำรุง", en: "Marine Service Technician" },
-  specialization: { th: "งานบริการและซ่อมบำรุงเรือทั่วไป", en: "General Marine Repair & Service" },
-  skills: ["Marine Repair", "Preventive Maintenance", "Troubleshooting"],
-  phone: "+66 80 000 0000",
-  email: "technician@cirrus.local",
-  yearsOfExperience: 5,
-  certifications: ["Basic Safety Training"],
-  workingHours: "08:00 - 17:00",
-};
-
 const TEAM_MEMBERS_KEY = ["team-members"] as const;
-const CUSTOM_TECHNICIANS_STORAGE_KEY = "ems_custom_technicians_store";
 
-export function getCustomTechnicians(): TeamMember[] {
-  try {
-    const raw = localStorage.getItem(CUSTOM_TECHNICIANS_STORAGE_KEY);
-    return raw ? JSON.parse(raw) : [];
-  } catch {
-    return [];
-  }
+function normalizeProfile(value: unknown, member: Record<string, unknown>): TechnicianProfile | undefined {
+  const profile = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
+  const read = (...keys: string[]) => {
+    for (const key of keys) {
+      const candidate = profile[key] ?? member[key];
+      if ((typeof candidate === "string" && candidate.trim()) || typeof candidate === "number") {
+        return String(candidate).trim();
+      }
+    }
+    return undefined;
+  };
+  const readLocalized = (field: string, thKeys: string[], enKeys: string[]) => {
+    const nested = profile[field] && typeof profile[field] === "object"
+      ? (profile[field] as Record<string, unknown>)
+      : {};
+    const th = [nested.th, ...thKeys.map((key) => member[key])].find(
+      (item): item is string => typeof item === "string" && item.trim().length > 0,
+    );
+    const en = [nested.en, ...enKeys.map((key) => member[key])].find(
+      (item): item is string => typeof item === "string" && item.trim().length > 0,
+    );
+    return th || en ? { ...(th && { th: th.trim() }), ...(en && { en: en.trim() }) } : undefined;
+  };
+  const skillsValue = profile.skills ?? member.skills;
+  const certificationsValue = profile.certifications ?? member.certifications;
+  const yearsValue = profile.yearsOfExperience ?? member.yearsOfExperience ?? member.years_of_experience;
+  const years = Number(yearsValue);
+  const skills = Array.isArray(skillsValue)
+    ? skillsValue.filter((item): item is string => typeof item === "string" && item.trim().length > 0).map((item) => item.trim())
+    : undefined;
+  const certifications = Array.isArray(certificationsValue)
+    ? certificationsValue
+        .filter((item): item is string => typeof item === "string" && item.trim().length > 0)
+        .map((item) => item.trim())
+    : undefined;
+  const result: TechnicianProfile = {
+    employeeCode: read("employeeCode", "employee_code"),
+    roleTitle: readLocalized("roleTitle", ["roleTitleTh", "role_title_th"], ["roleTitleEn", "role_title_en"]),
+    specialization: readLocalized(
+      "specialization",
+      ["specializationTh", "specialization_th"],
+      ["specializationEn", "specialization_en"],
+    ),
+    ...(skills?.length && { skills }),
+    phone: read("phone"),
+    email: read("email"),
+    ...(Number.isFinite(years) && yearsValue !== null && yearsValue !== undefined && String(yearsValue).trim() !== "" && {
+      yearsOfExperience: years,
+    }),
+    ...(certifications?.length && { certifications }),
+    workingHours: read("workingHours", "working_hours"),
+  };
+  return Object.values(result).some((item) => item !== undefined) ? result : undefined;
 }
 
-export function saveCustomTechnicians(list: TeamMember[]) {
-  try {
-    localStorage.setItem(CUSTOM_TECHNICIANS_STORAGE_KEY, JSON.stringify(list));
-  } catch {
-    // quota
-  }
+function normalizeTeamMember(value: unknown): TeamMember | null {
+  if (!value || typeof value !== "object") return null;
+  const raw = value as Record<string, unknown>;
+  const id = String(raw.id ?? "").trim();
+  if (!id) return null;
+  const firstLast = [raw.firstName ?? raw.first_name, raw.lastName ?? raw.last_name]
+    .filter((v): v is string => typeof v === "string" && v.trim().length > 0)
+    .map((v) => v.trim())
+    .join(" ");
+  const name =
+    String(raw.name ?? raw.fullName ?? raw.full_name ?? "").trim() ||
+    firstLast ||
+    String(raw.username ?? raw.email ?? "").trim() ||
+    `#${String(raw.employeeCode ?? raw.employee_code ?? id.slice(0, 6))}`;
+  return {
+    ...(raw as unknown as TeamMember),
+    id,
+    name,
+    employeeCode: (raw.employeeCode ?? raw.employee_code ?? null) as string | number | null,
+    phone: typeof raw.phone === "string" ? raw.phone : null,
+    email: typeof raw.email === "string" ? raw.email : null,
+    isActive: typeof raw.isActive === "boolean" ? raw.isActive : typeof raw.is_active === "boolean" ? raw.is_active : true,
+    isTechnician:
+      typeof raw.isTechnician === "boolean"
+        ? raw.isTechnician
+        : typeof raw.is_technician === "boolean"
+          ? raw.is_technician
+          : true,
+    profile: normalizeProfile(raw.profile ?? raw.technicianProfile ?? raw.technician_profile, raw),
+  };
 }
 
 export type CreateTechnicianInput = {
@@ -135,32 +135,26 @@ export type CreateTechnicianInput = {
   yearsOfExperience?: number;
 };
 
-export function useTeamMembers() {
+export function useTeamMembers(options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: TEAM_MEMBERS_KEY,
     queryFn: async () => {
-      let serverList: TeamMember[] = [];
-      try {
-        serverList = await apiClient.get<TeamMember[]>("/team-members");
-      } catch {
-        // offline or fallback
-      }
-      const customList = getCustomTechnicians();
-      const combined = [...(serverList ?? []), ...customList];
-
-      return combined.map((m) => {
-        const profile = m.profile ?? TECHNICIAN_METADATA[m.id] ?? (m.isTechnician ? DEFAULT_PROFILE : undefined);
-        return {
-          ...m,
-          profile,
-        };
-      });
+      const response = await apiClient.get<unknown>("/team-members");
+      const body = response && typeof response === "object" ? (response as Record<string, unknown>) : {};
+      const serverList = Array.isArray(response)
+        ? response
+        : [body.data, body.items, body.teamMembers, body.team_members].find(Array.isArray);
+      if (!Array.isArray(serverList)) throw new Error("Team members API returned an invalid response.");
+      return serverList
+        .map(normalizeTeamMember)
+        .filter((m): m is TeamMember => m !== null);
     },
+    enabled: options?.enabled ?? true,
   });
 }
 
-export function useTechnicians() {
-  const query = useTeamMembers();
+export function useTechnicians(options?: { enabled?: boolean }) {
+  const query = useTeamMembers(options);
   const technicians = (query.data ?? []).filter((m) => m.isTechnician);
   return {
     ...query,
@@ -172,35 +166,42 @@ export function useCreateTechnician() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (input: CreateTechnicianInput) => {
-      const customList = getCustomTechnicians();
-      const newId = `tech-custom-${Date.now()}`;
-      const newTech: TeamMember = {
-        id: newId,
+      const corePayload = {
         name: input.name,
-        isActive: true,
+        ...(input.employeeCode ? { employeeCode: input.employeeCode } : {}),
+        roleTitleTh: input.roleTitleTh,
+        ...(input.roleTitleEn ? { roleTitleEn: input.roleTitleEn } : {}),
+        specializationTh: input.specializationTh,
+        ...(input.specializationEn ? { specializationEn: input.specializationEn } : {}),
+        ...(input.skills ? { skills: input.skills } : {}),
+        ...(input.yearsOfExperience !== undefined ? { yearsOfExperience: input.yearsOfExperience } : {}),
+        ...(input.phone ? { phone: input.phone } : {}),
+        ...(input.email ? { email: input.email } : {}),
         isTechnician: true,
-        profile: {
-          employeeCode: input.employeeCode || `2611${Math.floor(100 + Math.random() * 900)}`,
-          roleTitle: {
-            th: input.roleTitleTh || "ช่างเทคนิคซ่อมเรือ",
-            en: input.roleTitleEn || "Marine Repair Technician",
-          },
-          specialization: {
-            th: input.specializationTh || "งานซ่อมบำรุงเรือทั่วไป",
-            en: input.specializationEn || "General Marine Service",
-          },
-          skills: input.skills ?? ["Marine Repair", "Preventive Maintenance"],
-          phone: input.phone || "+66 80 000 0000",
-          email: input.email || `${input.name.toLowerCase().replace(/\s+/g, "")}@cirrus.local`,
-          yearsOfExperience: input.yearsOfExperience ?? 3,
-          certifications: ["Basic Safety Training"],
-          workingHours: "08:00 - 17:00",
-        },
       };
+      let createdResponse: unknown;
+      try {
+        createdResponse = await apiClient.post<unknown>("/team-members", corePayload);
+      } catch (err) {
+        if (isEndpointNotMounted(err)) {
+          throw new Error(
+            "ระบบยังไม่รองรับการสร้างช่างใหม่บนเซิร์ฟเวอร์ (POST /team-members 404/405) กรุณาเพิ่มช่างผ่านระบบหลักหรืออัปเดต Backend",
+          );
+        }
+        throw err;
+      }
 
-      customList.unshift(newTech);
-      saveCustomTechnicians(customList);
-      return newTech;
+      const body = createdResponse && typeof createdResponse === "object"
+        ? (createdResponse as Record<string, unknown>)
+        : {};
+      const createdRecord = body.data ?? body.teamMember ?? body.team_member ?? createdResponse;
+      if (!createdRecord || typeof createdRecord !== "object") return null;
+      try {
+        return normalizeTeamMember(createdRecord);
+      } catch {
+        // The POST itself succeeded; invalidate and reload the server list instead of inviting a duplicate retry.
+        return null;
+      }
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: TEAM_MEMBERS_KEY });

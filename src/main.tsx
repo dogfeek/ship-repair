@@ -6,6 +6,7 @@ import { ErrorBoundary } from "@/components/ErrorBoundary.tsx";
 import { CurrentUserProvider } from "@/contexts/current-user.tsx";
 import { LanguageProvider } from "@/contexts/language.tsx";
 import { reportError } from "@/lib/error-logger.ts";
+import { ApiError } from "@/api/client.ts";
 import App from "./App.tsx";
 import "./index.css";
 
@@ -18,11 +19,33 @@ window.addEventListener("unhandledrejection", (event) => {
   reportError(event.reason, { source: "unhandledrejection" });
 });
 
+const NON_RETRYABLE_STATUS = new Set([400, 401, 403, 404, 405]);
+
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      retry: 1,
-      refetchOnWindowFocus: false,
+      retry: (failureCount, error) => {
+        if (error instanceof ApiError && NON_RETRYABLE_STATUS.has(error.statusCode)) {
+          return false;
+        }
+        return failureCount < 1;
+      },
+      refetchOnWindowFocus: true,
+      refetchOnReconnect: true,
+      refetchIntervalInBackground: false,
+      refetchInterval: (query) => {
+        const err = query.state.error;
+        if (
+          err instanceof ApiError &&
+          (err.statusCode === 401 ||
+            err.statusCode === 403 ||
+            err.statusCode === 404 ||
+            err.statusCode === 405)
+        ) {
+          return false;
+        }
+        return 10_000;
+      },
     },
   },
 });

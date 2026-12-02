@@ -5,7 +5,7 @@
 // always "other", projectId comes from the path, createdBy from the
 // authenticated caller.
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { apiClient } from "./client.ts";
+import { apiClient, ApiError } from "./client.ts";
 import {
   deleteDispatchesByWorkOrderId,
   reconcileDispatchesWithWorkOrders,
@@ -137,25 +137,62 @@ export type WorkOrderExtras = {
   actualCost?: number | null;
 };
 
-const EXTRAS_KEY = "ems_wo_extras_store";
+const WO_META_RE = /\s*\[WO_META:(\{[\s\S]*?\})\]/;
 
-function getExtrasStore(): Record<string, WorkOrderExtras> {
-  try {
-    const raw = localStorage.getItem(EXTRAS_KEY);
-    return raw ? JSON.parse(raw) : {};
-  } catch {
-    return {};
+function parseWorkOrderNotes(rawNotes?: string | null): { cleanNotes: string | null; extras: WorkOrderExtras } {
+  const raw = rawNotes ?? "";
+  const match = raw.match(WO_META_RE);
+  let extras: WorkOrderExtras = {};
+  if (match) {
+    try {
+      extras = JSON.parse(match[1]) as WorkOrderExtras;
+    } catch {
+      extras = {};
+    }
   }
+  const clean = raw.replace(WO_META_RE, "").trim();
+  return { cleanNotes: clean || null, extras };
 }
 
-export function saveWorkOrderExtras(id: string, extras: WorkOrderExtras) {
-  try {
-    const store = getExtrasStore();
-    store[id] = { ...(store[id] || {}), ...extras };
-    localStorage.setItem(EXTRAS_KEY, JSON.stringify(store));
-  } catch {
-    // ignore
+function formatWorkOrderNotes(cleanNotes?: string | null, extras?: WorkOrderExtras): string | undefined {
+  const base = (cleanNotes ?? "").replace(WO_META_RE, "").trim();
+  const filteredExtras: Record<string, unknown> = {};
+  if (extras) {
+    for (const [k, v] of Object.entries(extras)) {
+      if (v !== undefined && v !== null) {
+        filteredExtras[k] = v;
+      }
+    }
   }
+  if (Object.keys(filteredExtras).length > 0) {
+    const metaTag = `[WO_META:${JSON.stringify(filteredExtras)}]`;
+    return base ? `${base} ${metaTag}` : metaTag;
+  }
+  return base || undefined;
+}
+
+export function normalizeProjectWorkOrder(wo: ProjectWorkOrder): ProjectWorkOrder {
+  const { cleanNotes, extras } = parseWorkOrderNotes(wo.notes);
+  return {
+    ...wo,
+    notes: cleanNotes,
+    technicians: Array.isArray(wo.technicians) ? wo.technicians : [],
+    jobSystem: wo.jobSystem ?? extras.jobSystem ?? null,
+    workNature: wo.workNature ?? extras.workNature ?? null,
+    progress: wo.progress ?? extras.progress ?? null,
+    estimatedHours:
+      wo.estimatedHours ??
+      (extras.estimatedHours !== undefined && extras.estimatedHours !== null ? String(extras.estimatedHours) : null),
+    actualHours:
+      wo.actualHours ??
+      (extras.actualHours !== undefined && extras.actualHours !== null ? String(extras.actualHours) : null),
+    estimatedCost:
+      wo.estimatedCost ??
+      (extras.estimatedCost !== undefined && extras.estimatedCost !== null ? String(extras.estimatedCost) : null),
+    actualCost:
+      wo.actualCost ??
+      (extras.actualCost !== undefined && extras.actualCost !== null ? String(extras.actualCost) : null),
+  };
 }
 
 function sanitizeForBackend(input: CreateProjectWorkOrderInput | UpdateProjectWorkOrderInput): StrictBackendWorkOrderDto {
@@ -171,7 +208,7 @@ function sanitizeForBackend(input: CreateProjectWorkOrderInput | UpdateProjectWo
   if (input.scheduleEnd !== undefined) dto.scheduleEnd = input.scheduleEnd;
   if (input.billable !== undefined) dto.billable = input.billable;
   if (input.notes !== undefined) dto.notes = input.notes;
-  if (input.technicianIds !== undefined && input.technicianIds.length > 0) {
+  if (input.technicianIds !== undefined) {
     dto.technicianIds = input.technicianIds;
   }
   return dto;
@@ -187,20 +224,7 @@ export function useProjectWorkOrders(projectId: string | undefined) {
       if (projectId && Array.isArray(list)) {
         reconcileDispatchesWithWorkOrders(projectId, list);
       }
-      const store = getExtrasStore();
-      return (list || []).map((wo) => {
-        const extra = store[wo.id];
-        return {
-          ...wo,
-          jobSystem: wo.jobSystem ?? extra?.jobSystem ?? null,
-          workNature: wo.workNature ?? extra?.workNature ?? null,
-          progress: wo.progress ?? extra?.progress ?? null,
-          estimatedHours: wo.estimatedHours ?? (extra?.estimatedHours !== undefined && extra?.estimatedHours !== null ? String(extra.estimatedHours) : null),
-          actualHours: wo.actualHours ?? (extra?.actualHours !== undefined && extra?.actualHours !== null ? String(extra.actualHours) : null),
-          estimatedCost: wo.estimatedCost ?? (extra?.estimatedCost !== undefined && extra?.estimatedCost !== null ? String(extra.estimatedCost) : null),
-          actualCost: wo.actualCost ?? (extra?.actualCost !== undefined && extra?.actualCost !== null ? String(extra.actualCost) : null),
-        };
-      });
+      return (list || []).map(normalizeProjectWorkOrder);
     },
     enabled: !!projectId,
   });
@@ -211,21 +235,36 @@ export function useProjectWorkOrder(projectId: string | undefined, id: string | 
     queryKey: [...(projectId ? key(projectId) : ["projects", "work-orders"]), id],
     queryFn: async () => {
       const wo = await apiClient.get<ProjectWorkOrder>(`/projects/${projectId}/work-orders/${id}`);
-      const extra = id ? getExtrasStore()[id] : undefined;
       if (!wo) return wo;
-      return {
-        ...wo,
-        jobSystem: wo.jobSystem ?? extra?.jobSystem ?? null,
-        workNature: wo.workNature ?? extra?.workNature ?? null,
-        progress: wo.progress ?? extra?.progress ?? null,
-        estimatedHours: wo.estimatedHours ?? (extra?.estimatedHours !== undefined && extra?.estimatedHours !== null ? String(extra.estimatedHours) : null),
-        actualHours: wo.actualHours ?? (extra?.actualHours !== undefined && extra?.actualHours !== null ? String(extra.actualHours) : null),
-        estimatedCost: wo.estimatedCost ?? (extra?.estimatedCost !== undefined && extra?.estimatedCost !== null ? String(extra.estimatedCost) : null),
-        actualCost: wo.actualCost ?? (extra?.actualCost !== undefined && extra?.actualCost !== null ? String(extra.actualCost) : null),
-      };
+      return normalizeProjectWorkOrder(wo);
     },
     enabled: !!projectId && !!id,
   });
+}
+
+async function syncWorkOrderNumericColumns(
+  id: string,
+  input: {
+    jobSystem?: JobSystem | null;
+    estimatedHours?: number | null;
+    actualHours?: number | null;
+    estimatedCost?: number | null;
+  },
+) {
+  const patch: Record<string, unknown> = {};
+  if (input.jobSystem !== undefined) patch.jobSystem = input.jobSystem;
+  if (typeof input.estimatedHours === "number") patch.estimatedHours = input.estimatedHours;
+  if (typeof input.actualHours === "number") patch.actualHours = input.actualHours;
+  if (typeof input.estimatedCost === "number") patch.estimatedCost = input.estimatedCost;
+  if (Object.keys(patch).length === 0) return;
+  try {
+    await apiClient.patch<ProjectWorkOrder>(`/work-orders/${id}`, patch);
+  } catch (err) {
+    if (err instanceof ApiError && (err.statusCode === 403 || err.statusCode === 404 || err.statusCode === 405)) {
+      return;
+    }
+    throw err;
+  }
 }
 
 export function useCreateProjectWorkOrder(projectId: string) {
@@ -233,21 +272,33 @@ export function useCreateProjectWorkOrder(projectId: string) {
   return useMutation({
     mutationFn: async (input: CreateProjectWorkOrderInput) => {
       const sanitized = sanitizeForBackend(input);
+      const formattedNotes = formatWorkOrderNotes(input.notes, {
+        jobSystem: input.jobSystem,
+        workNature: input.workNature,
+        progress: input.progress,
+        estimatedHours: input.estimatedHours,
+        estimatedCost: input.estimatedCost,
+        actualHours: input.actualHours,
+        actualCost: input.actualCost,
+      });
+      if (formattedNotes !== undefined) {
+        sanitized.notes = formattedNotes;
+      }
       const res = await apiClient.post<ProjectWorkOrder>(`/projects/${projectId}/work-orders`, sanitized);
       if (res?.id) {
-        saveWorkOrderExtras(res.id, {
+        await syncWorkOrderNumericColumns(res.id, {
           jobSystem: input.jobSystem,
-          workNature: input.workNature,
-          progress: input.progress,
           estimatedHours: input.estimatedHours,
-          estimatedCost: input.estimatedCost,
           actualHours: input.actualHours,
-          actualCost: input.actualCost,
+          estimatedCost: input.estimatedCost,
         });
       }
-      return res;
+      return res ? normalizeProjectWorkOrder(res) : res;
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: key(projectId) }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: key(projectId) });
+      void queryClient.invalidateQueries({ queryKey: ["technician-dispatches"] });
+    },
   });
 }
 
@@ -260,19 +311,69 @@ export function useUpdateProjectWorkOrder(projectId: string, id?: string) {
         throw new Error("Work order ID is required for update (ไม่พบรหัสใบสั่งงาน)");
       }
       const sanitized = sanitizeForBackend(input);
+      const hasExtraUpdate =
+        input.notes !== undefined ||
+        input.jobSystem !== undefined ||
+        input.workNature !== undefined ||
+        input.progress !== undefined ||
+        input.estimatedHours !== undefined ||
+        input.estimatedCost !== undefined ||
+        input.actualHours !== undefined ||
+        input.actualCost !== undefined;
+
+      if (hasExtraUpdate) {
+        const cachedList = queryClient.getQueryData<ProjectWorkOrder[]>(key(projectId));
+        const cachedItem = cachedList?.find((w) => w.id === targetId);
+        let existingNotes = cachedItem?.notes ?? null;
+        let existingExtras: WorkOrderExtras = cachedItem
+          ? {
+              jobSystem: (cachedItem.jobSystem as JobSystem | null | undefined) ?? null,
+              workNature: (cachedItem.workNature as WorkNature | null | undefined) ?? null,
+              progress: cachedItem.progress,
+              estimatedHours: cachedItem.estimatedHours !== null ? Number(cachedItem.estimatedHours) : null,
+              estimatedCost: cachedItem.estimatedCost !== null ? Number(cachedItem.estimatedCost) : null,
+              actualHours: cachedItem.actualHours !== null ? Number(cachedItem.actualHours) : null,
+              actualCost: cachedItem.actualCost !== null ? Number(cachedItem.actualCost) : null,
+            }
+          : {};
+        if (!cachedItem) {
+          const rawExisting = await apiClient.get<ProjectWorkOrder>(`/projects/${projectId}/work-orders/${targetId}`);
+          const parsed = parseWorkOrderNotes(rawExisting?.notes);
+          existingNotes = parsed.cleanNotes;
+          existingExtras = parsed.extras;
+        }
+        const mergedExtras: WorkOrderExtras = {
+          ...existingExtras,
+          ...(input.jobSystem !== undefined && { jobSystem: input.jobSystem }),
+          ...(input.workNature !== undefined && { workNature: input.workNature }),
+          ...(input.progress !== undefined && { progress: input.progress }),
+          ...(input.estimatedHours !== undefined && { estimatedHours: input.estimatedHours }),
+          ...(input.estimatedCost !== undefined && { estimatedCost: input.estimatedCost }),
+          ...(input.actualHours !== undefined && { actualHours: input.actualHours }),
+          ...(input.actualCost !== undefined && { actualCost: input.actualCost }),
+        };
+        const formattedNotes = formatWorkOrderNotes(
+          input.notes !== undefined ? input.notes : existingNotes,
+          mergedExtras,
+        );
+        if (formattedNotes !== undefined) {
+          sanitized.notes = formattedNotes;
+        }
+      }
+
       const res = await apiClient.patch<ProjectWorkOrder>(`/projects/${projectId}/work-orders/${targetId}`, sanitized);
-      saveWorkOrderExtras(targetId, {
-        ...(input.jobSystem !== undefined && { jobSystem: input.jobSystem }),
-        ...(input.workNature !== undefined && { workNature: input.workNature }),
-        ...(input.progress !== undefined && { progress: input.progress }),
-        ...(input.estimatedHours !== undefined && { estimatedHours: input.estimatedHours }),
-        ...(input.estimatedCost !== undefined && { estimatedCost: input.estimatedCost }),
-        ...(input.actualHours !== undefined && { actualHours: input.actualHours }),
-        ...(input.actualCost !== undefined && { actualCost: input.actualCost }),
+      await syncWorkOrderNumericColumns(targetId, {
+        jobSystem: input.jobSystem,
+        estimatedHours: input.estimatedHours,
+        actualHours: input.actualHours,
+        estimatedCost: input.estimatedCost,
       });
-      return res;
+      return res ? normalizeProjectWorkOrder(res) : res;
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: key(projectId) }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: key(projectId) });
+      void queryClient.invalidateQueries({ queryKey: ["technician-dispatches"] });
+    },
   });
 }
 

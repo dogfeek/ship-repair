@@ -5,15 +5,17 @@ type Variant = "primary" | "secondary" | "ghost" | "danger";
 type Size = "sm" | "md" | "icon";
 
 const VARIANT: Record<Variant, string> = {
-  primary: "bg-accent text-accent-ink hover:bg-accent-hover disabled:bg-ink-faint focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:ring-offset-2",
-  secondary: "bg-surface text-ink border border-line-strong hover:bg-chrome disabled:opacity-50",
+  primary:
+    "bg-accent text-accent-ink hover:bg-accent-hover shadow-[0_1px_2px_0_rgba(11,31,58,0.08)] disabled:bg-ink-faint focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:ring-offset-2",
+  secondary:
+    "bg-surface text-ink border border-line-strong shadow-[0_1px_2px_0_rgba(11,31,58,0.05)] hover:bg-[#F8FAFC] hover:border-ink-faint/70 disabled:opacity-50",
   ghost: "text-ink-muted hover:bg-chrome hover:text-ink disabled:opacity-50",
-  danger: "text-danger hover:bg-danger-tint disabled:opacity-50",
+  danger: "bg-danger-tint text-danger border border-[#FECACA] hover:bg-danger hover:text-white disabled:opacity-50",
 };
 
 const SIZE: Record<Size, string> = {
   sm: "h-8 px-3 text-[13px] gap-1.5",
-  md: "h-9 px-4 text-sm gap-2",
+  md: "h-[38px] px-4 text-sm gap-2",
   icon: "h-8 w-8",
 };
 
@@ -23,7 +25,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLBut
       ref={ref}
       type={type}
       className={cn(
-        "inline-flex items-center justify-center rounded-(--radius-md) font-semibold tracking-tight transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-150 active:scale-[0.98] disabled:cursor-not-allowed disabled:active:scale-100 shrink-0",
+        "inline-flex items-center justify-center rounded-[6px] font-semibold tracking-tight transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-150 active:scale-[0.98] disabled:cursor-not-allowed disabled:active:scale-100 shrink-0",
         VARIANT[variant],
         SIZE[size],
         className,

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -93,8 +93,16 @@ export function ClientDrawer({ open, onOpenChange, client }: { open: boolean; on
     defaultValues: DEFAULTS,
   });
 
+  const initializedKeyRef = useRef<string | null>(null);
+
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      initializedKeyRef.current = null;
+      return;
+    }
+    const sessionKey = client?.id ?? "__new__";
+    if (initializedKeyRef.current === sessionKey) return;
+    initializedKeyRef.current = sessionKey;
     setFormError(null);
     reset(
       client
@@ -112,7 +120,10 @@ export function ClientDrawer({ open, onOpenChange, client }: { open: boolean; on
             pipelineStage: client.pipelineStage,
             tags: client.tags ?? [],
             assignedTo: client.assignedTo ?? NO_ONE,
-            dealValue: client.dealValue ? Number(client.dealValue) : undefined,
+            dealValue:
+              client.dealValue != null && String(client.dealValue) !== ""
+                ? Number(client.dealValue)
+                : undefined,
             source: client.source ?? "",
             notes: client.notes ?? "",
           }
@@ -123,6 +134,7 @@ export function ClientDrawer({ open, onOpenChange, client }: { open: boolean; on
   const isPending = createClient.isPending || updateClient.isPending;
 
   const onSubmit = async (values: FormValues) => {
+    if (isPending) return;
     const payload = { ...values, assignedTo: values.assignedTo === NO_ONE ? undefined : values.assignedTo };
     setFormError(null);
     try {
@@ -290,7 +302,10 @@ export function ClientDrawer({ open, onOpenChange, client }: { open: boolean; on
               />
             </Field>
 
-            <Field label={lang === "th" ? "มูลค่าสัญญาคาดการณ์ (บาท)" : "Deal Value (THB)"}>
+            <Field
+              label={lang === "th" ? "มูลค่าสัญญาคาดการณ์ (บาท)" : "Deal Value (THB)"}
+              error={formState.errors.dealValue?.message}
+            >
               <Input type="number" min={0} step="0.01" placeholder="0.00" {...register("dealValue")} />
             </Field>
           </div>

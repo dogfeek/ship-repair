@@ -19,12 +19,16 @@ import { Pagination } from "@/components/ui/Pagination.tsx";
 import { WorkTypeDrawer } from "@/components/drawers/WorkTypeDrawer.tsx";
 import { useWorkTypes, useDeleteWorkType, type WorkType } from "@/api/work-types.ts";
 import { useLanguage } from "@/contexts/language.tsx";
+import { useCurrentUser } from "@/contexts/current-user.tsx";
+import { PERMISSIONS } from "@/lib/permissions.ts";
 import { ApiError } from "@/api/client.ts";
 
 const PAGE_SIZE = 10;
 
 export default function WorkTypesPage() {
   const { lang } = useLanguage();
+  const { hasPermission } = useCurrentUser();
+  const canManageWorkTypes = hasPermission(PERMISSIONS.WORK_ORDERS_UPDATE) || hasPermission(PERMISSIONS.PROJECTS_UPDATE);
   const { data: workTypes, isLoading, isError, error, refetch } = useWorkTypes();
   const deleteWorkType = useDeleteWorkType();
 
@@ -66,9 +70,15 @@ export default function WorkTypesPage() {
   const handleDelete = async (wt: WorkType) => {
     try {
       await deleteWorkType.mutateAsync(wt.id);
-      toast.success(`Deleted ${wt.name}`);
+      toast.success(lang === "th" ? `ลบ "${wt.name}" เรียบร้อย` : `Deleted ${wt.name}`);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Failed to delete work type");
+      toast.error(
+        err instanceof ApiError
+          ? err.message
+          : lang === "th"
+            ? "ไม่สามารถลบหมวดหมู่งานได้"
+            : "Failed to delete work type",
+      );
     }
   };
 
@@ -78,10 +88,12 @@ export default function WorkTypesPage() {
         title={lang === "th" ? "หมวดหมู่งานซ่อมบำรุง" : "Work Types"}
         description={lang === "th" ? "หมวดหมู่งานซ่อมบำรุงและประเภทงานบริการมาตรฐาน" : "Standardized trade classifications and service categories"}
         actions={
-          <Button variant="primary" size="sm" onClick={() => setDrawerOpen(true)}>
-            <Plus className="h-4 w-4" />
-            {lang === "th" ? "เพิ่มหมวดหมู่งาน" : "New Work Type"}
-          </Button>
+          canManageWorkTypes ? (
+            <Button variant="primary" size="sm" onClick={() => setDrawerOpen(true)}>
+              <Plus className="h-4 w-4" />
+              {lang === "th" ? "เพิ่มหมวดหมู่งาน" : "New Work Type"}
+            </Button>
+          ) : undefined
         }
       />
 
@@ -90,7 +102,7 @@ export default function WorkTypesPage() {
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-faint" />
           <Input
             className="pl-9 pr-8"
-            placeholder="Search work types…"
+            placeholder={lang === "th" ? "ค้นหาหมวดหมู่งาน…" : "Search work types…"}
             value={search}
             onChange={(e) => handleSearchChange(e.target.value)}
           />
@@ -99,7 +111,7 @@ export default function WorkTypesPage() {
               type="button"
               onClick={() => handleSearchChange("")}
               className="absolute right-2.5 top-1/2 -translate-y-1/2 text-ink-faint hover:text-ink"
-              aria-label="Clear search"
+              aria-label={lang === "th" ? "ล้างคำค้นหา" : "Clear search"}
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -107,8 +119,11 @@ export default function WorkTypesPage() {
         </div>
         {workTypes && (
           <div className="font-mono text-[12px] text-ink-muted">
-            Showing <span className="font-semibold text-ink">{filtered.length}</span> of{" "}
-            <span className="font-semibold text-ink">{workTypes.length}</span> types
+            {lang === "th" ? "แสดง " : "Showing "}
+            <span className="font-semibold text-ink">{filtered.length}</span>
+            {lang === "th" ? " จาก " : " of "}
+            <span className="font-semibold text-ink">{workTypes.length}</span>
+            {lang === "th" ? " รายการ" : " types"}
           </div>
         )}
       </div>
@@ -126,15 +141,21 @@ export default function WorkTypesPage() {
             ))}
           </div>
         </Panel>
-      ) : isError ? (
+      ) : isError && !workTypes ? (
         <Panel>
           <EmptyState
             icon={Settings}
-            title="Couldn't load work types"
-            description={error instanceof ApiError ? error.message : "Check the backend connection."}
+            title={lang === "th" ? "ไม่สามารถโหลดหมวดหมู่งานได้" : "Couldn't load work types"}
+            description={
+              error instanceof ApiError
+                ? error.message
+                : lang === "th"
+                  ? "กรุณาตรวจสอบการเชื่อมต่อเซิร์ฟเวอร์"
+                  : "Check the backend connection."
+            }
             action={
               <Button size="sm" variant="secondary" onClick={() => refetch()}>
-                Try again
+                {lang === "th" ? "ลองใหม่" : "Try again"}
               </Button>
             }
           />
@@ -143,17 +164,30 @@ export default function WorkTypesPage() {
         <Panel>
           <EmptyState
             icon={Settings}
-            title={search ? "No matching work types" : "No work types yet"}
+            title={
+              search
+                ? lang === "th"
+                  ? "ไม่พบหมวดหมู่งานที่ค้นหา"
+                  : "No matching work types"
+                : lang === "th"
+                  ? "ยังไม่มีหมวดหมู่งาน"
+                  : "No work types yet"
+            }
             description={
               search
-                ? "Try searching with a different keyword."
-                : "Add your first work type to classify work orders."
+                ? lang === "th"
+                  ? "ลองค้นหาด้วยคำอื่น"
+                  : "Try searching with a different keyword."
+                : lang === "th"
+                  ? "เพิ่มหมวดหมู่งานแรกเพื่อใช้จัดกลุ่มใบสั่งงาน"
+                  : "Add your first work type to classify work orders."
             }
             action={
-              !search && (
+              !search &&
+              canManageWorkTypes && (
                 <Button size="sm" variant="primary" onClick={() => setDrawerOpen(true)}>
                   <Plus className="h-4 w-4" />
-                  New Work Type
+                  {lang === "th" ? "เพิ่มหมวดหมู่งาน" : "New Work Type"}
                 </Button>
               )
             }
@@ -164,10 +198,10 @@ export default function WorkTypesPage() {
           <Table>
             <TableHeader>
               <TableRow className="hover:bg-transparent">
-                <TableHead className="w-28 pl-5">Code</TableHead>
-                <TableHead>Work Type Name</TableHead>
+                <TableHead className="w-28 pl-5">{lang === "th" ? "รหัส" : "Code"}</TableHead>
+                <TableHead>{lang === "th" ? "ชื่อหมวดหมู่งาน" : "Work Type Name"}</TableHead>
                 <TableHead className="w-20 pr-4 text-right">
-                  <span className="sr-only">Actions</span>
+                  <span className="sr-only">{lang === "th" ? "จัดการ" : "Actions"}</span>
                 </TableHead>
               </TableRow>
             </TableHeader>
@@ -189,29 +223,37 @@ export default function WorkTypesPage() {
                   </TableCell>
                   <TableCell className="pr-4 text-right">
                     <div className="flex items-center justify-end gap-1">
-                      <button
-                        onClick={() => openEdit(wt)}
-                        className="flex h-8 w-8 items-center justify-center rounded-(--radius-sm) p-1 text-ink-faint transition hover:bg-surface hover:text-ink active:scale-90 cursor-pointer"
-                        aria-label="Edit"
-                        title="Edit"
-                      >
-                        <Pencil className="h-3.5 w-3.5" />
-                      </button>
-                      <ConfirmPopover
-                        trigger={
+                      {canManageWorkTypes && (
+                        <>
                           <button
-                            className="flex h-8 w-8 items-center justify-center rounded-(--radius-sm) p-1 text-ink-faint transition hover:bg-danger-tint hover:text-danger active:scale-90 cursor-pointer"
-                            aria-label="Delete"
-                            title="Delete"
+                            onClick={() => openEdit(wt)}
+                            className="flex h-8 w-8 items-center justify-center rounded-(--radius-sm) p-1 text-ink-faint transition hover:bg-surface hover:text-ink active:scale-90 cursor-pointer"
+                            aria-label="Edit"
+                            title="Edit"
                           >
-                            <Trash2 className="h-3.5 w-3.5" />
+                            <Pencil className="h-3.5 w-3.5" />
                           </button>
-                        }
-                        title={`Delete ${wt.name}?`}
-                        description="A work type still used by a work order can't be deleted."
-                        loading={deleteWorkType.isPending}
-                        onConfirm={() => handleDelete(wt)}
-                      />
+                          <ConfirmPopover
+                            trigger={
+                              <button
+                                className="flex h-8 w-8 items-center justify-center rounded-(--radius-sm) p-1 text-ink-faint transition hover:bg-danger-tint hover:text-danger active:scale-90 cursor-pointer"
+                                aria-label={lang === "th" ? "ลบ" : "Delete"}
+                                title={lang === "th" ? "ลบ" : "Delete"}
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            }
+                            title={lang === "th" ? `ลบ "${wt.name}"?` : `Delete ${wt.name}?`}
+                            description={
+                              lang === "th"
+                                ? "หมวดหมู่งานที่ถูกใช้งานในใบสั่งงานแล้วจะไม่สามารถลบได้"
+                                : "A work type still used by a work order can't be deleted."
+                            }
+                            loading={deleteWorkType.isPending}
+                            onConfirm={() => handleDelete(wt)}
+                          />
+                        </>
+                      )}
                     </div>
                   </TableCell>
                 </TableRow>

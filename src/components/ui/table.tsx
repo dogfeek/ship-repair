@@ -24,7 +24,7 @@ export const TableHeader = forwardRef<
   <thead
     ref={ref}
     className={cn(
-      "bg-navbar shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] [&_tr]:border-b-2 [&_tr]:border-focus-ring [&_tr:hover]:bg-transparent [&_tr]:active:bg-transparent",
+      "bg-chrome [&_tr]:border-b [&_tr]:border-line [&_tr:hover]:bg-transparent [&_tr:hover]:shadow-none [&_tr]:active:bg-transparent",
       className,
     )}
     {...props}
@@ -60,7 +60,7 @@ export const TableRow = forwardRef<HTMLTableRowElement, HTMLAttributes<HTMLTable
     <tr
       ref={ref}
       className={cn(
-        "border-b border-line transition-colors hover:bg-chrome/50 active:bg-accent-tint data-[state=selected]:bg-accent-tint",
+        "min-h-[52px] border-b border-line transition-[background-color,box-shadow] duration-150 hover:bg-accent-tint hover:shadow-[inset_2px_0_0_0_#0D9488] active:bg-accent-tint data-[state=selected]:bg-accent-tint",
         className,
       )}
       {...props}
@@ -76,7 +76,7 @@ export const TableHead = forwardRef<
   <th
     ref={ref}
     className={cn(
-      "h-11 whitespace-nowrap px-3 text-left align-middle font-label text-[11px] font-medium uppercase tracking-[0.1em] text-white/80",
+      "h-11 whitespace-nowrap px-3.5 text-left align-middle font-label text-[12px] font-semibold uppercase tracking-[0.05em] text-ink-muted",
       className,
     )}
     {...props}
@@ -88,7 +88,7 @@ export const TableCell = forwardRef<
   HTMLTableCellElement,
   TdHTMLAttributes<HTMLTableCellElement>
 >(({ className, ...props }, ref) => (
-  <td ref={ref} className={cn("px-3 py-2.5 align-middle", className)} {...props} />
+  <td ref={ref} className={cn("px-3.5 py-3 align-middle", className)} {...props} />
 ));
 TableCell.displayName = "TableCell";
 

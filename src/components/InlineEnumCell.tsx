@@ -37,7 +37,7 @@ export function InlineEnumCell({
     <SelectPrimitive.Root value={value} onValueChange={onChange}>
       <SelectPrimitive.Trigger
         disabled={disabled}
-        className="rounded-(--radius-sm) px-1.5 py-1 -mx-1.5 outline-none hover:bg-chrome disabled:cursor-not-allowed"
+        className="cursor-pointer rounded-(--radius-sm) px-1.5 py-1 -mx-1.5 outline-none hover:bg-chrome disabled:cursor-not-allowed"
       >
         {renderTag(kind, value)}
       </SelectPrimitive.Trigger>
@@ -53,7 +53,7 @@ export function InlineEnumCell({
                 key={opt}
                 value={opt}
                 className={cn(
-                  "flex h-8 cursor-pointer items-center rounded-(--radius-sm) px-2 text-sm outline-none data-[highlighted]:bg-chrome",
+                  "flex h-9 cursor-pointer items-center rounded-(--radius-sm) px-1.5 text-sm outline-none data-[highlighted]:bg-chrome",
                 )}
               >
                 <SelectPrimitive.ItemText>{renderTag(kind, opt)}</SelectPrimitive.ItemText>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -32,18 +32,27 @@ export function WorkTypeDrawer({ open, onOpenChange, workType }: { open: boolean
 
   const { register, handleSubmit, reset, setError, formState } = useForm<FormValues>({
     resolver: zodResolver(schema),
-    defaultValues: { code: 0, name: "" },
+    defaultValues: { code: undefined, name: "" },
   });
 
+  const initializedKeyRef = useRef<string | null>(null);
+
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      initializedKeyRef.current = null;
+      return;
+    }
+    const sessionKey = workType?.id ?? "__new__";
+    if (initializedKeyRef.current === sessionKey) return;
+    initializedKeyRef.current = sessionKey;
     setFormError(null);
-    reset(workType ? { code: workType.code, name: workType.name } : { code: 0, name: "" });
+    reset(workType ? { code: workType.code, name: workType.name } : { code: undefined, name: "" });
   }, [open, workType, reset]);
 
   const isPending = createWorkType.isPending || updateWorkType.isPending;
 
   const onSubmit = async (values: FormValues) => {
+    if (isPending) return;
     setFormError(null);
     try {
       if (isEditing) {
@@ -90,7 +99,7 @@ export function WorkTypeDrawer({ open, onOpenChange, workType }: { open: boolean
       <form className="space-y-4" onSubmit={handleSubmit(onSubmit)}>
         <FormAlert message={formError} />
         <Field label={lang === "th" ? "รหัสตัวเลข (Code)" : "Code"} required error={formState.errors.code?.message}>
-          <Input type="number" step="1" placeholder="e.g. 101" {...register("code")} />
+          <Input type="number" min={1} step="1" placeholder="e.g. 101" {...register("code")} />
         </Field>
         <Field label={lang === "th" ? "ชื่อประเภทงาน (Name)" : "Name"} required error={formState.errors.name?.message}>
           <Input autoFocus placeholder={lang === "th" ? "ระบุชื่อประเภทงาน (เช่น งานกลึงเพลา, งานเชื่อม)" : "e.g. Mechanical Overhaul"} {...register("name")} />

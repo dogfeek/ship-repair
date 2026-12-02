@@ -23,7 +23,7 @@ export function Field({
   return (
     <div className={cn("space-y-1.5", className)}>
       {label && (
-        <label className="block font-label text-[13px] font-medium tracking-[0.01em] text-ink">
+        <label className="block font-label text-[12px] font-semibold tracking-[0.01em] text-ink/90">
           {label}
           {required && <span className="text-danger"> *</span>}
         </label>

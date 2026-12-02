@@ -1,0 +1,1015 @@
+import { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
+import {
+  Ship,
+  FolderKanban,
+  ClipboardList,
+  AlertTriangle,
+  FileText,
+  RefreshCw,
+  ArrowRight,
+  Clock,
+  Wrench,
+  Calendar,
+  Search,
+  Users,
+  LayoutGrid,
+  Columns3,
+  UserCheck,
+} from "lucide-react";
+import { Button } from "@/components/ui/Button.tsx";
+import { StatusTag, PriorityTag } from "@/components/ui/Tag.tsx";
+import { useLanguage } from "@/contexts/language.tsx";
+import { useOperationsOverview } from "@/api/operations-overview.ts";
+import { cn } from "@/lib/utils.ts";
+
+type ViewMode = "overview" | "board" | "crew";
+type WoFilter = "all" | "unassigned" | "urgent" | "in_progress" | "open";
+
+function formatShortDate(val: string | null | undefined): string {
+  if (!val) return "—";
+  return val.slice(0, 10);
+}
+
+function getDaysRemaining(dateStr: string | null | undefined): number | null {
+  if (!dateStr) return null;
+  const target = new Date(dateStr.slice(0, 10) + "T00:00:00");
+  if (Number.isNaN(target.getTime())) return null;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  return Math.round((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+}
+
+function getInitials(name: string): string {
+  return (name || "?")
+    .split(" ")
+    .filter(Boolean)
+    .map((p) => p[0])
+    .join("")
+    .toUpperCase()
+    .slice(0, 2);
+}
+
+export default function DashboardPage() {
+  const { lang } = useLanguage();
+  const [viewMode, setViewMode] = useState<ViewMode>("overview");
+  const [woFilter, setWoFilter] = useState<WoFilter>("all");
+  const [woSearch, setWoSearch] = useState("");
+
+  const {
+    vessels,
+    projects,
+    workOrders,
+    dispatches,
+    teamMembers,
+    reports,
+    isLoading,
+    isFetching,
+    isError,
+    refetchAll,
+  } = useOperationsOverview();
+  const metricsUnavailable = isLoading || isError;
+
+  const activeProjects = useMemo(
+    () => projects.filter((p) => p.status !== "cancelled" && p.status !== "completed"),
+    [projects],
+  );
+
+  const visibleWorkOrders = useMemo(() => workOrders.filter((w) => w.status !== "cancelled"), [workOrders]);
+
+  const activeWorkOrders = useMemo(
+    () => visibleWorkOrders.filter((w) => w.status !== "completed"),
+    [visibleWorkOrders],
+  );
+
+  const dispatchCountByWo = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const d of dispatches) {
+      if (d.status !== "cancelled" && d.workOrderId) {
+        map.set(d.workOrderId, (map.get(d.workOrderId) ?? 0) + 1);
+      }
+    }
+    return map;
+  }, [dispatches]);
+
+  const unassignedActiveWorkOrders = useMemo(() => {
+    return activeWorkOrders.filter(
+      (wo) => wo.technicians.length === 0 && (dispatchCountByWo.get(wo.id) ?? 0) === 0,
+    );
+  }, [activeWorkOrders, dispatchCountByWo]);
+
+  const urgentActiveWorkOrders = useMemo(
+    () => activeWorkOrders.filter((wo) => wo.priority === "urgent" || wo.priority === "high"),
+    [activeWorkOrders],
+  );
+
+  const inProgressWorkOrders = useMemo(
+    () => activeWorkOrders.filter((wo) => wo.status === "in_progress"),
+    [activeWorkOrders],
+  );
+
+  const openWorkOrders = useMemo(
+    () => activeWorkOrders.filter((wo) => wo.status === "open"),
+    [activeWorkOrders],
+  );
+
+  const filteredWorkOrders = useMemo(() => {
+    const q = woSearch.trim().toLowerCase();
+    const base = activeWorkOrders.filter((wo) => {
+      if (woFilter === "unassigned") {
+        if (wo.technicians.length > 0 || (dispatchCountByWo.get(wo.id) ?? 0) > 0) return false;
+      } else if (woFilter === "urgent") {
+        if (wo.priority !== "urgent" && wo.priority !== "high") return false;
+      } else if (woFilter === "in_progress") {
+        if (wo.status !== "in_progress") return false;
+      } else if (woFilter === "open") {
+        if (wo.status !== "open") return false;
+      }
+      if (!q) return true;
+      return (
+        wo.number.toLowerCase().includes(q) ||
+        wo.title.toLowerCase().includes(q) ||
+        wo.vesselName.toLowerCase().includes(q) ||
+        wo.projectName.toLowerCase().includes(q)
+      );
+    });
+    const weight: Record<string, number> = { urgent: 4, high: 3, medium: 2, low: 1 };
+    return [...base].sort((a, b) => (weight[b.priority] ?? 0) - (weight[a.priority] ?? 0));
+  }, [activeWorkOrders, woFilter, woSearch, dispatchCountByWo]);
+
+  const statusBreakdown = useMemo(() => {
+    const counts = { open: 0, in_progress: 0, on_hold: 0, completed: 0 };
+    for (const wo of visibleWorkOrders) {
+      if (wo.status in counts) {
+        counts[wo.status as keyof typeof counts]++;
+      }
+    }
+    const total = visibleWorkOrders.length || 1;
+    return [
+      {
+        key: "open",
+        label: lang === "th" ? "เปิดงาน (Open)" : "Open",
+        shortLabel: lang === "th" ? "เปิดงาน" : "Open",
+        count: counts.open,
+        pct: Math.round((counts.open / total) * 100),
+        bar: "bg-sky-600",
+        pill: "bg-sky-50 text-sky-800 border-sky-200",
+      },
+      {
+        key: "in_progress",
+        label: lang === "th" ? "กำลังซ่อม (In Progress)" : "In Progress",
+        shortLabel: lang === "th" ? "กำลังซ่อม" : "In Progress",
+        count: counts.in_progress,
+        pct: Math.round((counts.in_progress / total) * 100),
+        bar: "bg-teal-600",
+        pill: "bg-teal-50 text-teal-800 border-teal-200",
+      },
+      {
+        key: "on_hold",
+        label: lang === "th" ? "รอดำเนินการ (On Hold)" : "On Hold",
+        shortLabel: lang === "th" ? "รอดำเนินการ" : "On Hold",
+        count: counts.on_hold,
+        pct: Math.round((counts.on_hold / total) * 100),
+        bar: "bg-amber-500",
+        pill: "bg-amber-50 text-amber-800 border-amber-200",
+      },
+      {
+        key: "completed",
+        label: lang === "th" ? "เสร็จสิ้น (Completed)" : "Completed",
+        shortLabel: lang === "th" ? "เสร็จสิ้น" : "Completed",
+        count: counts.completed,
+        pct: Math.round((counts.completed / total) * 100),
+        bar: "bg-emerald-600",
+        pill: "bg-emerald-50 text-emerald-800 border-emerald-200",
+      },
+    ];
+  }, [visibleWorkOrders, lang]);
+
+  const reportsWithIssuesCount = useMemo(
+    () => reports.filter((r) => Boolean(r.parsed.issues)).length,
+    [reports],
+  );
+  const lateReportsCount = useMemo(() => reports.filter((r) => (r.lateMinutes ?? 0) > 0).length, [reports]);
+
+  const sortedActiveProjects = useMemo(() => {
+    return [...activeProjects]
+      .sort((a, b) => {
+        const da = getDaysRemaining(a.dueDate ?? a.berthDepartureDate) ?? 9999;
+        const db = getDaysRemaining(b.dueDate ?? b.berthDepartureDate) ?? 9999;
+        return da - db;
+      })
+      .slice(0, 6);
+  }, [activeProjects]);
+
+  const activeTechs = useMemo(
+    () => teamMembers.filter((m) => m.isTechnician && m.isActive),
+    [teamMembers],
+  );
+
+  const activeDispatches = useMemo(
+    () =>
+      dispatches
+        .filter((d) => d.status !== "cancelled" && d.status !== "completed")
+        .sort((a, b) => `${a.date} ${a.startTime}`.localeCompare(`${b.date} ${b.startTime}`)),
+    [dispatches],
+  );
+
+  const crewLoad = useMemo(() => {
+    return activeTechs.map((tech) => {
+      const assigned = activeDispatches.filter((d) => d.technicianId === tech.id);
+      const totalHours = assigned.reduce((acc, d) => acc + (d.hours || 0), 0);
+      return {
+        tech,
+        assigned,
+        totalHours,
+      };
+    });
+  }, [activeTechs, activeDispatches]);
+
+  return (
+    <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 space-y-5">
+      {/* Maritime Command Header (Glass + Navy/Turquoise 60/30/10) */}
+      <div className="relative overflow-hidden rounded-(--radius-lg) bg-navbar px-6 py-5 text-white shadow-sm border border-white/10">
+        <div className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-accent/15 blur-3xl" />
+        <div className="pointer-events-none absolute right-40 -bottom-20 h-44 w-44 rounded-full bg-sky-400/10 blur-2xl" />
+        <div className="relative flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div>
+            <div
+              role={isError ? "alert" : "status"}
+              className={cn(
+                "inline-flex items-center gap-2 rounded-full border px-3 py-0.5 text-[11px] font-semibold",
+                isError
+                  ? "border-rose-200/40 bg-rose-950/30 text-rose-100"
+                  : "border-white/20 bg-white/10 text-white/90",
+              )}
+            >
+              <span className={cn("h-1.5 w-1.5 rounded-full", isError ? "bg-rose-300" : "bg-white/70")} />
+              {isError
+                ? lang === "th" ? "โหลดข้อมูลบางส่วนไม่สำเร็จ" : "Some data could not be loaded"
+                : lang === "th" ? "ภาพรวมการปฏิบัติงาน" : "Operations overview"}
+            </div>
+            <h1 className="mt-2 font-display text-[24px] font-bold tracking-tight">
+              {lang === "th" ? "ศูนย์ควบคุมงานซ่อมเรือประจำวัน" : "Daily Shipyard Operations Workspace"}
+            </h1>
+            <p className="mt-1 text-[13px] text-white/75">
+              {isLoading
+                ? lang === "th" ? "กำลังโหลดข้อมูล…" : "Loading data…"
+                : isError
+                  ? lang === "th"
+                    ? "ตัวเลขอาจไม่ครบ กดรีเฟรชข้อมูลเพื่อลองอีกครั้ง"
+                    : "Some figures may be incomplete. Refresh to try again."
+                  : isFetching
+                    ? lang === "th" ? "กำลังอัปเดตข้อมูล…" : "Updating data…"
+                    : lang === "th"
+                      ? `เรือ ${vessels.length} ลำ · โครงการที่กำลังดำเนินการ ${activeProjects.length} · ช่างพร้อมงาน ${activeTechs.length} คน · คิวงาน ${activeDispatches.length} รายการ`
+                      : `${vessels.length} vessels · ${activeProjects.length} active projects · ${activeTechs.length} technicians · ${activeDispatches.length} dispatches`}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={refetchAll}
+              disabled={isFetching}
+              className="gap-1.5 border-white/20 bg-white/10 text-white hover:bg-white/20 hover:text-white backdrop-blur-xs"
+            >
+              <RefreshCw className={cn("h-3.5 w-3.5", isFetching && "animate-spin")} />
+              <span>{lang === "th" ? "รีเฟรชข้อมูล" : "Refresh"}</span>
+            </Button>
+            <Link to="/technicians">
+              <Button
+                variant="secondary"
+                size="sm"
+                className="gap-1.5 border-white/20 bg-white/10 text-white hover:bg-white/20 hover:text-white backdrop-blur-xs"
+              >
+                <Users className="h-3.5 w-3.5" />
+                <span>{lang === "th" ? "ตารางช่าง" : "Crew Schedule"}</span>
+              </Button>
+            </Link>
+            <Link to="/vessels">
+              <Button size="sm" className="gap-1.5 bg-[#14B8A6] text-[#10243A] font-semibold hover:bg-[#2DD4BF]">
+                <Ship className="h-3.5 w-3.5" />
+                <span>{lang === "th" ? "จัดการเรือ & โครงการ" : "Vessels & Projects"}</span>
+              </Button>
+            </Link>
+          </div>
+        </div>
+      </div>
+
+      {/* Summary metrics */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="rounded-(--radius-lg) border border-line bg-surface p-4 shadow-2xs transition-colors hover:border-line-strong">
+          <div className="flex items-center justify-between">
+            <span className="text-[12px] font-semibold text-ink-muted">
+              {lang === "th" ? "โครงการที่กำลังซ่อม" : "Active Projects"}
+            </span>
+            <span className="rounded-md bg-teal-50 border border-teal-200 p-1.5 text-teal-800">
+              <FolderKanban className="h-3.5 w-3.5" />
+            </span>
+          </div>
+          <div className="mt-2.5 flex items-end justify-between gap-2">
+            <div>
+              <span className="font-mono text-[28px] font-bold leading-none text-ink">
+                {metricsUnavailable ? "—" : activeProjects.length}
+              </span>
+              <p className="mt-1 text-[11.5px] text-ink-muted">
+                {metricsUnavailable
+                  ? lang === "th" ? "ข้อมูลยังไม่พร้อม" : "Data unavailable"
+                  : `/ ${projects.length} ${lang === "th" ? "โครงการทั้งหมด" : "total"}`}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            setViewMode("overview");
+            setWoFilter("all");
+          }}
+          className="text-left rounded-(--radius-lg) border border-line bg-surface p-4 shadow-2xs transition-colors hover:border-teal-300"
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-[12px] font-semibold text-ink-muted">
+              {lang === "th" ? "ใบสั่งงานที่เปิดอยู่" : "Active Work Orders"}
+            </span>
+            <span className="rounded-md bg-sky-50 border border-sky-200 p-1.5 text-sky-800">
+              <ClipboardList className="h-3.5 w-3.5" />
+            </span>
+          </div>
+          <div className="mt-2.5 flex items-end justify-between gap-2">
+            <div>
+              <span className="font-mono text-[28px] font-bold leading-none text-ink">
+                {metricsUnavailable ? "—" : activeWorkOrders.length}
+              </span>
+              <p className="mt-1 text-[11.5px] font-medium text-amber-800">
+                {metricsUnavailable
+                  ? lang === "th" ? "ข้อมูลยังไม่พร้อม" : "Data unavailable"
+                  : `${urgentActiveWorkOrders.length} ${lang === "th" ? "งานเร่งด่วน/สูง" : "urgent/high"}`}
+              </p>
+            </div>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setViewMode("overview");
+            setWoFilter("unassigned");
+          }}
+          className="text-left rounded-(--radius-lg) border border-line bg-surface p-4 shadow-2xs transition-colors hover:border-rose-300"
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-[12px] font-semibold text-ink-muted">
+              {lang === "th" ? "งานที่ยังไม่จ่ายช่าง" : "Unassigned Work Orders"}
+            </span>
+            <span
+              className={cn(
+                "rounded-md border p-1.5",
+                  !metricsUnavailable && unassignedActiveWorkOrders.length > 0
+                  ? "bg-rose-50 border-rose-200 text-rose-800"
+                    : metricsUnavailable
+                      ? "bg-chrome border-line text-ink-muted"
+                      : "bg-emerald-50 border-emerald-200 text-emerald-800",
+              )}
+            >
+              <AlertTriangle className="h-3.5 w-3.5" />
+            </span>
+          </div>
+          <div className="mt-2.5 flex items-end justify-between gap-2">
+            <div>
+              <span
+                className={cn(
+                  "font-mono text-[28px] font-bold leading-none",
+                  metricsUnavailable
+                    ? "text-ink-muted"
+                    : unassignedActiveWorkOrders.length > 0 ? "text-rose-700" : "text-emerald-700",
+                )}
+              >
+                {metricsUnavailable ? "—" : unassignedActiveWorkOrders.length}
+              </span>
+              <p className="mt-1 text-[11.5px] text-ink-muted">
+                {metricsUnavailable
+                  ? lang === "th" ? "ข้อมูลยังไม่พร้อม" : "Data unavailable"
+                  : lang === "th" ? "คลิกเพื่อกรองงานรอมอบหมาย" : "click to filter unassigned"}
+              </p>
+            </div>
+          </div>
+        </button>
+
+        <div className="rounded-(--radius-lg) border border-line bg-surface p-4 shadow-2xs transition-colors hover:border-line-strong">
+          <div className="flex items-center justify-between">
+            <span className="text-[12px] font-semibold text-ink-muted">
+              {lang === "th" ? "รายงานจากแอปช่าง" : "Technician Reports"}
+            </span>
+            <span className="rounded-md bg-teal-50 border border-teal-200 p-1.5 text-teal-800">
+              <FileText className="h-3.5 w-3.5" />
+            </span>
+          </div>
+          <div className="mt-2.5 flex items-end justify-between gap-2">
+            <div>
+              <span className="font-mono text-[28px] font-bold leading-none text-ink">
+                {metricsUnavailable ? "—" : reports.length}
+              </span>
+              <p className="mt-1 text-[11.5px] text-amber-800">
+                {metricsUnavailable
+                  ? lang === "th" ? "ข้อมูลยังไม่พร้อม" : "Data unavailable"
+                  : `${reportsWithIssuesCount} ${lang === "th" ? "พบปัญหา" : "issues"} · ${lateReportsCount} ${lang === "th" ? "ส่งช้า" : "late"}`}
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Workspace Mode Switcher (Sliding Pill Tabs inspired by 21st.dev) */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="inline-flex items-center rounded-(--radius-lg) border border-line bg-surface p-1 shadow-2xs">
+          <button
+            type="button"
+            onClick={() => setViewMode("overview")}
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-(--radius-md) px-3.5 py-1.5 text-[12.5px] font-semibold transition-all",
+              viewMode === "overview"
+                ? "bg-navbar text-white shadow-xs"
+                : "text-ink-muted hover:text-ink hover:bg-chrome/60",
+            )}
+          >
+            <LayoutGrid className="h-3.5 w-3.5" />
+            <span>{lang === "th" ? "ภาพรวมงานประจำวัน" : "Daily Operations"}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode("board")}
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-(--radius-md) px-3.5 py-1.5 text-[12.5px] font-semibold transition-all",
+              viewMode === "board"
+                ? "bg-navbar text-white shadow-xs"
+                : "text-ink-muted hover:text-ink hover:bg-chrome/60",
+            )}
+          >
+            <Columns3 className="h-3.5 w-3.5" />
+            <span>{lang === "th" ? "บอร์ดสถานะงาน (Kanban)" : "Status Board"}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode("crew")}
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-(--radius-md) px-3.5 py-1.5 text-[12.5px] font-semibold transition-all",
+              viewMode === "crew"
+                ? "bg-navbar text-white shadow-xs"
+                : "text-ink-muted hover:text-ink hover:bg-chrome/60",
+            )}
+          >
+            <UserCheck className="h-3.5 w-3.5" />
+            <span>{lang === "th" ? "คิวช่าง & โหลดงาน" : "Crew & Dispatch Load"}</span>
+          </button>
+        </div>
+
+        <div className="text-[12px] text-ink-muted">
+          {lang === "th"
+            ? `กำลังแสดงใบสั่งงานเปิดอยู่ ${activeWorkOrders.length} รายการ`
+            : `Showing ${activeWorkOrders.length} active work orders`}
+        </div>
+      </div>
+
+      {/* VIEW 1: DAILY OPERATIONS (Style A Table + Style B Status & Timeline Feed) */}
+      {viewMode === "overview" && (
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+          {/* Left 8 cols: Filterable Work Orders Operations Table + Active Projects Berth Schedule */}
+          <div className="lg:col-span-8 space-y-6">
+            <div className="rounded-(--radius-lg) border border-line bg-surface p-5 shadow-2xs">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mb-4">
+                <div className="flex items-center gap-2">
+                  <Wrench className="h-4 w-4 text-teal-700" />
+                  <h2 className="font-display text-[16px] font-bold text-ink">
+                    {lang === "th" ? "คิวใบสั่งงานประจำวัน (Work Orders)" : "Daily Work Orders Queue"}
+                  </h2>
+                </div>
+                <div className="relative w-full sm:w-64">
+                  <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-faint" />
+                  <input
+                    type="text"
+                    value={woSearch}
+                    onChange={(e) => setWoSearch(e.target.value)}
+                    placeholder={lang === "th" ? "ค้นหาเลข WO, ชื่อเรือ, งาน..." : "Search WO, vessel, title..."}
+                    className="h-8 w-full rounded-(--radius-md) border border-line bg-canvas pl-8 pr-3 text-[12.5px] text-ink placeholder:text-ink-faint focus:border-teal-500 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              {/* Filter Chips */}
+              <div className="flex flex-wrap items-center gap-1.5 mb-4">
+                {(
+                  [
+                    { id: "all", label: lang === "th" ? "ทั้งหมด" : "All", count: activeWorkOrders.length },
+                    {
+                      id: "unassigned",
+                      label: lang === "th" ? "ยังไม่จ่ายช่าง" : "Unassigned",
+                      count: unassignedActiveWorkOrders.length,
+                    },
+                    {
+                      id: "urgent",
+                      label: lang === "th" ? "ด่วน / สูง" : "Urgent / High",
+                      count: urgentActiveWorkOrders.length,
+                    },
+                    {
+                      id: "in_progress",
+                      label: lang === "th" ? "กำลังซ่อม" : "In Progress",
+                      count: inProgressWorkOrders.length,
+                    },
+                    { id: "open", label: lang === "th" ? "เปิดงาน" : "Open", count: openWorkOrders.length },
+                  ] as const
+                ).map((chip) => (
+                  <button
+                    key={chip.id}
+                    type="button"
+                    onClick={() => setWoFilter(chip.id)}
+                    className={cn(
+                      "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11.5px] font-semibold transition-colors",
+                      woFilter === chip.id
+                        ? "border-navbar bg-navbar text-white"
+                        : "border-line bg-chrome/50 text-ink-muted hover:bg-chrome hover:text-ink",
+                    )}
+                  >
+                    <span>{chip.label}</span>
+                    <span
+                      className={cn(
+                        "rounded-full px-1.5 py-0.2 font-mono text-[10px]",
+                        woFilter === chip.id ? "bg-white/20 text-white" : "bg-surface text-ink",
+                      )}
+                    >
+                      {chip.count}
+                    </span>
+                  </button>
+                ))}
+              </div>
+
+              {filteredWorkOrders.length === 0 ? (
+                <p className="py-10 text-center text-[13px] text-ink-muted">
+                  {lang === "th" ? "ไม่พบใบสั่งงานตามตัวกรองที่เลือก" : "No matching work orders found"}
+                </p>
+              ) : (
+                <div className="overflow-x-auto -mx-2 px-2">
+                  <table className="w-full text-left border-collapse">
+                    <thead>
+                      <tr className="border-b border-line text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                        <th className="py-2 pr-3">{lang === "th" ? "ใบงาน" : "Work Order"}</th>
+                        <th className="py-2 px-2">{lang === "th" ? "เรือ / โครงการ" : "Vessel / Project"}</th>
+                        <th className="py-2 px-2">{lang === "th" ? "ความสำคัญ" : "Priority"}</th>
+                        <th className="py-2 px-2">{lang === "th" ? "สถานะ" : "Status"}</th>
+                        <th className="py-2 px-2">{lang === "th" ? "ทีมช่าง" : "Crew"}</th>
+                        <th className="py-2 pl-2 text-right">{lang === "th" ? "กำหนดส่ง" : "Schedule"}</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-line text-[12.5px]">
+                      {filteredWorkOrders.slice(0, 8).map((wo) => {
+                        const dispatchCnt = dispatchCountByWo.get(wo.id) ?? 0;
+                        const hasCrew = wo.technicians.length > 0 || dispatchCnt > 0;
+                        return (
+                          <tr key={wo.id} className="hover:bg-chrome/40 transition-colors">
+                            <td className="py-2.5 pr-3 align-top">
+                              <Link
+                                to={`/vessels/${wo.vesselId}/projects/${wo.projectId}/work-orders/${wo.id}`}
+                                className="group block"
+                              >
+                                <span className="inline-block font-mono text-[11px] font-bold text-teal-800 bg-teal-50 border border-teal-200 px-1.5 py-0.5 rounded">
+                                  #{wo.number}
+                                </span>
+                                <div className="mt-1 font-semibold text-ink group-hover:text-teal-700 line-clamp-1">
+                                  {wo.title}
+                                </div>
+                              </Link>
+                            </td>
+                            <td className="py-2.5 px-2 align-top text-ink-muted">
+                              <div className="font-medium text-ink">🚢 {wo.vesselName}</div>
+                              <div className="text-[11.5px] truncate max-w-[180px]">{wo.projectName}</div>
+                            </td>
+                            <td className="py-2.5 px-2 align-top">
+                              <PriorityTag value={wo.priority} />
+                            </td>
+                            <td className="py-2.5 px-2 align-top">
+                              <StatusTag value={wo.status} />
+                            </td>
+                            <td className="py-2.5 px-2 align-top">
+                              {!hasCrew ? (
+                                <span className="inline-block rounded bg-rose-50 border border-rose-200 px-2 py-0.5 text-[11px] font-semibold text-rose-800">
+                                  {lang === "th" ? "รอมอบหมาย" : "Unassigned"}
+                                </span>
+                              ) : (
+                                <div className="flex items-center -space-x-1.5">
+                                  {wo.technicians.slice(0, 3).map((t) => (
+                                    <span
+                                      key={t.id}
+                                      title={t.name}
+                                      className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-white bg-navbar text-[10px] font-bold text-[#5EEAD4]"
+                                    >
+                                      {getInitials(t.name)}
+                                    </span>
+                                  ))}
+                                  {wo.technicians.length === 0 && dispatchCnt > 0 && (
+                                    <span className="rounded bg-teal-50 border border-teal-200 px-1.5 py-0.5 text-[10.5px] font-semibold text-teal-800">
+                                      {dispatchCnt} {lang === "th" ? "คิว" : "slots"}
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+                            </td>
+                            <td className="py-2.5 pl-2 align-top text-right font-mono text-[11px] text-ink-muted whitespace-nowrap">
+                              {formatShortDate(wo.scheduleStart)} → {formatShortDate(wo.scheduleEnd)}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            {/* Active Projects & Berth Timeline */}
+            <div className="rounded-(--radius-lg) border border-line bg-surface p-5 shadow-2xs">
+              <div className="flex items-center justify-between mb-4">
+                <div className="flex items-center gap-2">
+                  <Calendar className="h-4 w-4 text-teal-700" />
+                  <h2 className="font-display text-[16px] font-bold text-ink">
+                    {lang === "th" ? "โครงการซ่อมเรือ & กำหนดเทียบท่า" : "Active Projects & Berth Schedule"}
+                  </h2>
+                </div>
+                <Link
+                  to="/vessels"
+                  className="text-[12px] font-semibold text-teal-700 hover:underline flex items-center gap-1"
+                >
+                  <span>{lang === "th" ? "ดูทั้งหมด" : "View all"}</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
+
+              {sortedActiveProjects.length === 0 ? (
+                <p className="py-8 text-center text-[13px] text-ink-muted">
+                  {lang === "th" ? "ยังไม่มีโครงการที่กำลังดำเนินการ" : "No active projects"}
+                </p>
+              ) : (
+                <div className="divide-y divide-line">
+                  {sortedActiveProjects.map((proj) => {
+                    const targetDate = proj.dueDate || proj.berthDepartureDate;
+                    const daysLeft = getDaysRemaining(targetDate);
+                    return (
+                      <Link
+                        key={proj.id}
+                        to={`/vessels/${proj.vesselId}/projects/${proj.id}`}
+                        className="flex items-center justify-between gap-3 py-3 hover:bg-chrome/50 px-2 -mx-2 rounded-(--radius-md) transition-colors"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-semibold text-[13.5px] text-ink truncate">{proj.name}</span>
+                            <StatusTag value={proj.status} />
+                          </div>
+                          <div className="mt-1 flex items-center gap-2 text-[12px] text-ink-muted flex-wrap">
+                            <span>🚢 {proj.vesselName}</span>
+                            {proj.portName && <span>· {proj.portName}</span>}
+                            <span className="font-mono">
+                              · {formatShortDate(proj.berthArrivalDate || proj.startDate)} →{" "}
+                              {formatShortDate(targetDate)}
+                            </span>
+                          </div>
+                        </div>
+                        <div className="shrink-0 text-right">
+                          {daysLeft !== null ? (
+                            <span
+                              className={cn(
+                                "inline-block rounded px-2 py-0.5 font-mono text-[11px] font-semibold border",
+                                daysLeft < 0
+                                  ? "bg-rose-50 text-rose-800 border-rose-200"
+                                  : daysLeft <= 3
+                                    ? "bg-amber-50 text-amber-800 border-amber-200"
+                                    : "bg-emerald-50 text-emerald-800 border-emerald-200",
+                              )}
+                            >
+                              {daysLeft < 0
+                                ? lang === "th"
+                                  ? `เลยกำหนด ${Math.abs(daysLeft)} วัน`
+                                  : `${Math.abs(daysLeft)}d overdue`
+                                : daysLeft === 0
+                                  ? lang === "th"
+                                    ? "ครบกำหนดวันนี้"
+                                    : "Due today"
+                                  : lang === "th"
+                                    ? `อีก ${daysLeft} วัน`
+                                    : `${daysLeft}d left`}
+                            </span>
+                          ) : (
+                            <span className="text-[11px] text-ink-faint">—</span>
+                          )}
+                        </div>
+                      </Link>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Right 4 cols: Segmented Status Bar + Crew Dispatches + Live Reports Feed */}
+          <div className="lg:col-span-4 space-y-6">
+            <div className="rounded-(--radius-lg) border border-line bg-surface p-5 shadow-2xs">
+              <h2 className="font-display text-[16px] font-bold text-ink mb-3">
+                {lang === "th" ? "สัดส่วนสถานะใบสั่งงาน" : "Work Order Status Breakdown"}
+              </h2>
+              {/* Multi-segment progress bar */}
+              <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-chrome mb-4">
+                {statusBreakdown.map((item) =>
+                  item.pct > 0 ? (
+                    <div
+                      key={item.key}
+                      className={cn("h-full transition-all", item.bar)}
+                      style={{ width: `${item.pct}%` }}
+                      title={`${item.label}: ${item.count}`}
+                    />
+                  ) : null,
+                )}
+              </div>
+              <div className="space-y-2.5">
+                {statusBreakdown.map((item) => (
+                  <div key={item.key} className="flex items-center justify-between text-[12.5px]">
+                    <div className="flex items-center gap-2">
+                      <span className={cn("h-2.5 w-2.5 rounded-full", item.bar)} />
+                      <span className="font-medium text-ink">{item.label}</span>
+                    </div>
+                    <span className="font-mono font-semibold text-ink-muted">
+                      {item.count} ({item.pct}%)
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Upcoming Crew Dispatches */}
+            <div className="rounded-(--radius-lg) border border-line bg-surface p-5 shadow-2xs">
+              <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center gap-2">
+                  <Users className="h-4 w-4 text-teal-700" />
+                  <h2 className="font-display text-[16px] font-bold text-ink">
+                    {lang === "th" ? "คิวช่างที่กำลังทำงาน" : "Active Crew Dispatches"}
+                  </h2>
+                </div>
+                <Link to="/technicians" className="text-[12px] font-semibold text-teal-700 hover:underline">
+                  {lang === "th" ? "ตารางทั้งหมด" : "All"}
+                </Link>
+              </div>
+              {activeDispatches.length === 0 ? (
+                <p className="py-6 text-center text-[12.5px] text-ink-muted">
+                  {lang === "th" ? "ยังไม่มีคิวงานช่างที่เปิดอยู่" : "No active dispatches"}
+                </p>
+              ) : (
+                <div className="space-y-2.5">
+                  {activeDispatches.slice(0, 5).map((d) => (
+                    <div
+                      key={d.id}
+                      className="flex items-center justify-between gap-2 rounded-(--radius-md) border border-line bg-chrome/35 px-3 py-2"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-navbar text-[10.5px] font-bold text-[#5EEAD4]">
+                          {getInitials(d.technicianName || "TC")}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="text-[12.5px] font-semibold text-ink truncate">
+                            {d.technicianName || "Technician"}
+                          </div>
+                          <div className="text-[11px] text-ink-muted truncate">
+                            {d.workOrderNumber ? `#${d.workOrderNumber}` : d.jobCode} · {d.role}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="shrink-0 text-right font-mono text-[11px] text-ink-muted">
+                        <div>{d.date}</div>
+                        <div className="text-teal-800 font-semibold">
+                          {d.startTime}–{d.endTime}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Live Field Reports Feed */}
+            <div className="rounded-(--radius-lg) border border-line bg-surface p-5 shadow-2xs">
+              <div className="flex items-center justify-between mb-4">
+                <div className="flex items-center gap-2">
+                  <FileText className="h-4 w-4 text-sky-700" />
+                  <h2 className="font-display text-[16px] font-bold text-ink">
+                    {lang === "th" ? "รายงานช่างล่าสุด" : "Recent Field Reports"}
+                  </h2>
+                </div>
+                <Link
+                  to="/reports"
+                  className="text-[12px] font-semibold text-teal-700 hover:underline flex items-center gap-1"
+                >
+                  <span>{lang === "th" ? "ดูทั้งหมด" : "View all"}</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
+
+              {reports.length === 0 ? (
+                <p className="py-6 text-center text-[13px] text-ink-muted">
+                  {lang === "th" ? "ยังไม่มีรายงานส่งเข้ามาจากแอปช่าง" : "No technician reports submitted yet"}
+                </p>
+              ) : (
+                <div className="relative space-y-3 pl-4 before:absolute before:left-1.5 before:top-2 before:bottom-2 before:w-px before:bg-line">
+                  {reports.slice(0, 5).map((rep) => (
+                    <div
+                      key={rep.id}
+                      className="relative rounded-(--radius-md) border border-line bg-chrome/35 p-3 before:absolute before:-left-[13px] before:top-4 before:h-2 before:w-2 before:rounded-full before:bg-teal-600"
+                    >
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <span className="font-semibold text-[13px] text-ink">{rep.resolvedTechnicianName}</span>
+                        <div className="flex items-center gap-1.5">
+                          {rep.lateMinutes && rep.lateMinutes > 0 && (
+                            <span className="rounded bg-rose-50 border border-rose-200 px-1.5 py-0.5 text-[10.5px] font-semibold text-rose-800">
+                              {lang === "th" ? `ช้า ${rep.lateMinutes} น.` : `Late ${rep.lateMinutes}m`}
+                            </span>
+                          )}
+                          {rep.parsed.issues && (
+                            <span className="rounded bg-amber-50 border border-amber-200 px-1.5 py-0.5 text-[10.5px] font-semibold text-amber-800">
+                              {lang === "th" ? "พบปัญหา" : "Issues"}
+                            </span>
+                          )}
+                          <span className="inline-flex items-center gap-1 font-mono text-[11px] text-ink-muted">
+                            <Clock className="h-3 w-3" />
+                            {formatShortDate(rep.createdAt)}
+                          </span>
+                        </div>
+                      </div>
+                      <p className="mt-1.5 text-[12.5px] text-ink-muted line-clamp-2">
+                        {rep.parsed.summary || rep.workDescription}
+                      </p>
+                      {rep.matchedWorkOrder && (
+                        <Link
+                          to={`/vessels/${rep.matchedWorkOrder.vesselId}/projects/${rep.matchedWorkOrder.projectId}/work-orders/${rep.matchedWorkOrder.id}`}
+                          className="mt-1.5 inline-flex items-center gap-1 text-[11.5px] font-semibold text-teal-700 hover:underline"
+                        >
+                          <span>
+                            #{rep.matchedWorkOrder.number} · {rep.matchedWorkOrder.title}
+                          </span>
+                          <ArrowRight className="h-3 w-3" />
+                        </Link>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* VIEW 2: KANBAN STATUS BOARD (Style C) */}
+      {viewMode === "board" && (
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+          {statusBreakdown.map((col) => {
+            const colOrders = visibleWorkOrders.filter((w) => w.status === col.key);
+            return (
+              <div
+                key={col.key}
+                className="flex flex-col rounded-(--radius-lg) border border-line bg-surface p-3.5 shadow-2xs"
+              >
+                <div className="flex items-center justify-between border-b border-line pb-2.5 mb-3">
+                  <div className="flex items-center gap-2">
+                    <span className={cn("h-2.5 w-2.5 rounded-full", col.bar)} />
+                    <h3 className="font-display text-[13.5px] font-bold text-ink">{col.shortLabel}</h3>
+                  </div>
+                  <span className={cn("rounded-full border px-2 py-0.5 font-mono text-[11px] font-bold", col.pill)}>
+                    {colOrders.length}
+                  </span>
+                </div>
+                <div className="space-y-2.5">
+                  {colOrders.length === 0 ? (
+                    <p className="py-8 text-center text-[12px] text-ink-faint">
+                      {lang === "th" ? "ไม่มีใบสั่งงานในสถานะนี้" : "No work orders"}
+                    </p>
+                  ) : (
+                    colOrders.slice(0, 10).map((wo) => (
+                      <Link
+                        key={wo.id}
+                        to={`/vessels/${wo.vesselId}/projects/${wo.projectId}/work-orders/${wo.id}`}
+                        className="block rounded-(--radius-md) border border-line bg-canvas p-3 transition-all hover:border-teal-400 hover:bg-surface"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono text-[11px] font-bold text-teal-800 bg-teal-50 border border-teal-200 px-1.5 py-0.5 rounded">
+                            #{wo.number}
+                          </span>
+                          <PriorityTag value={wo.priority} />
+                        </div>
+                        <div className="mt-2 font-semibold text-[13px] text-ink line-clamp-2">{wo.title}</div>
+                        <div className="mt-1.5 text-[11.5px] text-ink-muted truncate">
+                          🚢 {wo.vesselName} · {wo.projectName}
+                        </div>
+                        <div className="mt-2.5 flex items-center justify-between border-t border-line pt-2 text-[11px] text-ink-muted">
+                          <span className="font-mono">
+                            {formatShortDate(wo.scheduleStart)} → {formatShortDate(wo.scheduleEnd)}
+                          </span>
+                          <span className="font-semibold text-ink">
+                            {wo.technicians.length > 0
+                              ? `${wo.technicians.length} ${lang === "th" ? "ช่าง" : "tech"}`
+                              : lang === "th"
+                                ? "รอช่าง"
+                                : "Unassigned"}
+                          </span>
+                        </div>
+                      </Link>
+                    ))
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* VIEW 3: CREW & DISPATCH LOAD (Style C + A) */}
+      {viewMode === "crew" && (
+        <div className="rounded-(--radius-lg) border border-line bg-surface p-5 shadow-2xs">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between mb-4">
+            <div>
+              <h2 className="font-display text-[16px] font-bold text-ink">
+                {lang === "th" ? "ภาระงานช่างเทคนิคที่เปิดใช้งาน" : "Active Technician Dispatch Load"}
+              </h2>
+              <p className="text-[12px] text-ink-muted">
+                {lang === "th"
+                  ? "สรุปคิวงานและชั่วโมงปฏิบัติงานที่ได้รับมอบหมาย"
+                  : "Assigned dispatches and scheduled hours by technician"}
+              </p>
+            </div>
+            <Link to="/technicians">
+              <Button size="sm" variant="secondary" className="gap-1.5">
+                <Users className="h-3.5 w-3.5" />
+                <span>{lang === "th" ? "ไปหน้าจัดการทีมช่าง" : "Open Technicians Page"}</span>
+              </Button>
+            </Link>
+          </div>
+
+          {crewLoad.length === 0 ? (
+            <p className="py-10 text-center text-[13px] text-ink-muted">
+              {lang === "th" ? "ไม่พบรายชื่อช่างที่เปิดใช้งาน" : "No active technicians found"}
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+              {crewLoad.map(({ tech, assigned, totalHours }) => (
+                <div
+                  key={tech.id}
+                  className="rounded-(--radius-md) border border-line bg-canvas p-4 flex flex-col justify-between gap-3"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-navbar text-[12px] font-bold text-[#5EEAD4]">
+                        {getInitials(tech.name)}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="font-semibold text-[13.5px] text-ink truncate">{tech.name}</div>
+                        <div className="text-[11.5px] text-ink-muted truncate">
+                          {tech.profile?.roleTitle?.[lang] ?? (lang === "th" ? "ช่างเทคนิค" : "Marine Technician")}
+                        </div>
+                      </div>
+                    </div>
+                    <span
+                      className={cn(
+                        "shrink-0 rounded-full border px-2 py-0.5 text-[10.5px] font-semibold",
+                        assigned.length > 0
+                          ? "bg-teal-50 border-teal-200 text-teal-800"
+                          : "bg-emerald-50 border-emerald-200 text-emerald-800",
+                      )}
+                    >
+                      {assigned.length > 0
+                        ? lang === "th"
+                          ? `${assigned.length} คิว (${totalHours} ชม.)`
+                          : `${assigned.length} jobs (${totalHours}h)`
+                        : lang === "th"
+                          ? "ว่างพร้อมจ่ายงาน"
+                          : "Available"}
+                    </span>
+                  </div>
+
+                  {assigned.length > 0 && (
+                    <div className="space-y-1.5 border-t border-line pt-2.5">
+                      {assigned.slice(0, 3).map((d) => (
+                        <div key={d.id} className="flex items-center justify-between text-[11.5px]">
+                          <span className="font-mono font-semibold text-ink">
+                            {d.workOrderNumber ? `#${d.workOrderNumber}` : d.jobCode}
+                          </span>
+                          <span className="font-mono text-ink-muted">
+                            {d.date} · {d.startTime}–{d.endTime}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

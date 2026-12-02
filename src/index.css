@@ -18,9 +18,9 @@
   --font-label: "Plus Jakarta Sans", "Prompt", "IBM Plex Sans Thai", ui-sans-serif, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 8px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 10px;
 
   --color-canvas: var(--canvas);
   --color-surface: var(--surface);
@@ -51,69 +51,116 @@
 }
 
 :root {
-  /* 60/30/10: off-white canvas, deep navy chrome, turquoise (#40E0D0) accent */
-  --paper-50: #f6f7f9;
-  --paper-0: #ffffff;
-  --navy-900: #0b1b33;
-  --navy-800: #142945;
-  --turquoise: #40E0D0;
-  --turquoise-hover: #2cd4c3;
-  --turquoise-tint: #ecfdfb;
+  /* 60/30/10 Formal Modern SaaS Tokens (design_system_specification.md) */
+  --bg-canvas: #f6f8fa;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f1f5f9;
+  --border-default: #e2e8f0;
+  --border-strong: #cbd5e1;
 
-  --canvas: var(--paper-50);
-  --surface: var(--paper-0);
-  /* light chrome = hover/skeleton surfaces; navbar = the 30% deep navy */
-  --chrome: #eef1f5;
+  --navy-900: #0b1f3a;
+  --navy-800: #132d52;
+  --navy-700: #1e3a5f;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+
+  --accent-600: #0d9488;
+  --accent-700: #0f766e;
+  --accent-400: #2dd4bf;
+  --accent-50: #f0fdfa;
+
+  --radius-pill: 9999px;
+  --ease-formal: cubic-bezier(0.16, 1, 0.3, 1);
+  --duration-fast: 150ms;
+  --duration-panel: 240ms;
+
+  /* App semantic aliases */
+  --canvas: var(--bg-canvas);
+  --surface: var(--bg-surface);
+  --chrome: var(--bg-subtle);
   --navbar: var(--navy-900);
-  --ink: var(--navy-900);
-  --ink-muted: #4a5a73;
-  --ink-faint: #8d94a3;
-  --line: #dde2e9;
-  --line-strong: #c7cbd4;
+  --ink: var(--text-primary);
+  --ink-muted: var(--text-secondary);
+  --ink-faint: var(--text-muted);
+  --line: var(--border-default);
+  --line-strong: var(--border-strong);
 
-  --accent: #40E0D0;
-  --accent-ink: #0b1b33;
-  --accent-tint: var(--turquoise-tint);
-  --accent-hover: var(--turquoise-hover);
-  --focus-ring: #40E0D0;
+  --accent: var(--accent-600);
+  --accent-ink: #ffffff;
+  --accent-tint: var(--accent-50);
+  --accent-hover: var(--accent-700);
+  --focus-ring: var(--accent-400);
 
-  /* Reserved status colors -- never decorative. */
-  --danger: #c22a2a;
-  --danger-tint: #fbebeb;
-  --success: #1c8a56;
-  --success-tint: #e8f6ef;
-  --urgent: #b5690a;
-  --urgent-tint: #fcefdf;
-  --neutral-state: #6b7280;
-  --neutral-state-tint: #eef0f3;
-  --progress: #6240c6;
-  --progress-tint: #efeafb;
+  /* Semantic Status Colors (§2.2) */
+  --danger: #b91c1c;
+  --danger-tint: #fef2f2;
+  --success: #047857;
+  --success-tint: #ecfdf5;
+  --urgent: #b45309;
+  --urgent-tint: #fffbeb;
+  --neutral-state: #475569;
+  --neutral-state-tint: #f8fafc;
+  --progress: #1d4ed8;
+  --progress-tint: #eff6ff;
 }
 
-/* Atmospheric canvas for the app shell: soft shipyard/maritime imagery
-   with a balanced off-white wash so the photo is gently visible while keeping
-   tables, text, and cards crisp and comfortable to read. */
+/* Calm off-white canvas for long shipyard operations sessions */
 @layer components {
   .app-canvas {
-    background-color: #f8fafc;
-    background-image:
-      radial-gradient(ellipse 80% 50% at 85% 0%, rgba(64, 224, 208, 0.08), transparent 60%),
-      radial-gradient(ellipse 60% 40% at 10% 100%, rgba(20, 30, 48, 0.03), transparent 50%),
-      linear-gradient(to bottom, #f8fafc 0%, #f1f5f9 100%);
-    background-attachment: fixed;
+    background-color: var(--canvas);
   }
+
+  .skeleton-shimmer {
+    background: linear-gradient(90deg, #e2e8f0 25%, #f1f5f9 50%, #e2e8f0 75%);
+    background-size: 200% 100%;
+    animation: formal-shimmer 1.6s ease-in-out infinite;
+  }
+}
+
+@keyframes formal-live-ping {
+  0% {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  75%,
+  100% {
+    transform: scale(2.1);
+    opacity: 0;
+  }
+}
+
+@keyframes formal-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.live-dot-pulse {
+  animation: formal-live-ping 2.5s var(--ease-formal) infinite;
 }
 
 @layer base {
   * {
     border-color: var(--line);
+    caret-color: transparent;
+  }
+  input,
+  textarea,
+  [contenteditable="true"] {
+    caret-color: auto;
   }
   html {
     font-feature-settings: "tnum" 1;
+    font-variant-numeric: tabular-nums;
   }
   body {
     background-color: var(--canvas);
     color: var(--ink);
+    line-height: 1.55;
   }
   /* Headings and page titles are display type; labels and subheadings
      opt into the label font where they are rendered. */
@@ -151,4 +198,21 @@
 }
 ::-webkit-scrollbar-thumb:hover {
   background: var(--ink-faint);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media print {
+  .app-canvas {
+    background: #ffffff !important;
+  }
 }

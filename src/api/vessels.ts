@@ -16,10 +16,11 @@ export type UpdateVesselInput = { name?: string };
 
 const VESSELS_KEY = ["vessels"] as const;
 
-export function useVessels() {
+export function useVessels(options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: VESSELS_KEY,
     queryFn: () => apiClient.get<Vessel[]>("/vessels"),
+    enabled: options?.enabled ?? true,
   });
 }
 
@@ -35,7 +36,13 @@ export function useCreateVessel() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: CreateVesselInput) => apiClient.post<Vessel>("/vessels", input),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: VESSELS_KEY }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: VESSELS_KEY });
+      void queryClient.invalidateQueries({ queryKey: ["projects"] });
+      void queryClient.invalidateQueries({ queryKey: ["technician-dispatches"] });
+      void queryClient.invalidateQueries({ queryKey: ["technician-reports"] });
+      void queryClient.invalidateQueries({ queryKey: ["job-parts"] });
+    },
   });
 }
 
@@ -43,7 +50,13 @@ export function useUpdateVessel(id: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: UpdateVesselInput) => apiClient.patch<Vessel>(`/vessels/${id}`, input),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: VESSELS_KEY }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: VESSELS_KEY });
+      void queryClient.invalidateQueries({ queryKey: ["projects"] });
+      void queryClient.invalidateQueries({ queryKey: ["technician-dispatches"] });
+      void queryClient.invalidateQueries({ queryKey: ["technician-reports"] });
+      void queryClient.invalidateQueries({ queryKey: ["job-parts"] });
+    },
   });
 }
 
@@ -51,6 +64,12 @@ export function useDeleteVessel() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => apiClient.delete<void>(`/vessels/${id}`),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: VESSELS_KEY }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: VESSELS_KEY });
+      void queryClient.invalidateQueries({ queryKey: ["projects"] });
+      void queryClient.invalidateQueries({ queryKey: ["technician-dispatches"] });
+      void queryClient.invalidateQueries({ queryKey: ["technician-reports"] });
+      void queryClient.invalidateQueries({ queryKey: ["job-parts"] });
+    },
   });
 }

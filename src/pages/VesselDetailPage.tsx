@@ -45,6 +45,8 @@ import {
 } from "@/api/vessel-projects.ts";
 import { useClients, type Client } from "@/api/clients.ts";
 import { useLanguage } from "@/contexts/language.tsx";
+import { useCurrentUser } from "@/contexts/current-user.tsx";
+import { PERMISSIONS } from "@/lib/permissions.ts";
 import { ApiError } from "@/api/client.ts";
 
 const PAGE_SIZE = 10;
@@ -53,10 +55,14 @@ function ProjectRow({
   vesselId,
   project,
   clients,
+  canUpdate,
+  canDelete,
 }: {
   vesselId: string;
   project: VesselProject;
   clients?: Client[];
+  canUpdate: boolean;
+  canDelete: boolean;
 }) {
   const update = useUpdateVesselProject(vesselId, project.id);
   const del = useDeleteVesselProject(vesselId);
@@ -138,7 +144,7 @@ function ProjectRow({
           value={project.status}
           options={PROJECT_STATUSES}
           onChange={(v) => patch("status", v)}
-          disabled={update.isPending}
+          disabled={!canUpdate || update.isPending}
         />
       </TableCell>
       <TableCell className="hidden md:table-cell">
@@ -147,7 +153,7 @@ function ProjectRow({
           value={project.priority}
           options={PROJECT_PRIORITIES}
           onChange={(v) => patch("priority", v)}
-          disabled={update.isPending}
+          disabled={!canUpdate || update.isPending}
         />
       </TableCell>
       <TableCell className="hidden lg:table-cell font-mono text-[12px] text-ink-muted">
@@ -171,29 +177,33 @@ function ProjectRow({
           >
             <ClipboardList className="h-4 w-4" />
           </button>
-          <button
-            onClick={() => setEditOpen(true)}
-            className="flex h-8 w-8 items-center justify-center rounded-(--radius-sm) border border-line bg-surface text-ink-muted transition hover:bg-chrome hover:text-ink active:scale-90 cursor-pointer"
-            aria-label="Edit project"
-            title="Edit project"
-          >
-            <Pencil className="h-3.5 w-3.5" />
-          </button>
-          <ConfirmPopover
-            trigger={
-              <button
-                className="flex h-8 w-8 items-center justify-center rounded-(--radius-sm) border border-line bg-surface text-ink-muted transition hover:border-danger/30 hover:bg-danger-tint hover:text-danger active:scale-90 cursor-pointer"
-                aria-label="Delete project"
-                title="Delete project"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-              </button>
-            }
-            title={`Delete ${project.name}?`}
-            description="A project with work orders still attached can't be deleted."
-            loading={del.isPending}
-            onConfirm={handleDelete}
-          />
+          {canUpdate && (
+            <button
+              onClick={() => setEditOpen(true)}
+              className="flex h-8 w-8 items-center justify-center rounded-(--radius-sm) border border-line bg-surface text-ink-muted transition hover:bg-chrome hover:text-ink active:scale-90 cursor-pointer"
+              aria-label="Edit project"
+              title="Edit project"
+            >
+              <Pencil className="h-3.5 w-3.5" />
+            </button>
+          )}
+          {canDelete && (
+            <ConfirmPopover
+              trigger={
+                <button
+                  className="flex h-8 w-8 items-center justify-center rounded-(--radius-sm) border border-line bg-surface text-ink-muted transition hover:border-danger/30 hover:bg-danger-tint hover:text-danger active:scale-90 cursor-pointer"
+                  aria-label="Delete project"
+                  title="Delete project"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              }
+              title={`Delete ${project.name}?`}
+              description="A project with work orders still attached can't be deleted."
+              loading={del.isPending}
+              onConfirm={handleDelete}
+            />
+          )}
         </div>
       </TableCell>
       <ProjectDrawer open={editOpen} onOpenChange={setEditOpen} vesselId={vesselId} project={project} />
@@ -203,6 +213,10 @@ function ProjectRow({
 
 export default function VesselDetailPage() {
   const { lang, t } = useLanguage();
+  const { hasPermission } = useCurrentUser();
+  const canCreateProject = hasPermission(PERMISSIONS.PROJECTS_CREATE);
+  const canUpdateProject = hasPermission(PERMISSIONS.PROJECTS_UPDATE);
+  const canDeleteProject = hasPermission(PERMISSIONS.PROJECTS_DELETE);
   const { vesselId } = useParams<{ vesselId: string }>();
   const navigate = useNavigate();
   const { data: vessel, isLoading, isError, error, refetch } = useVessel(vesselId);
@@ -229,7 +243,7 @@ export default function VesselDetailPage() {
     return { total, active, totalBudget };
   }, [projects]);
 
-  const currencySymbol = lang === "th" ? "฿" : "$";
+  const currencySymbol = "฿";
 
   const filteredProjects = useMemo(() => {
     if (!projects) return [];
@@ -269,7 +283,7 @@ export default function VesselDetailPage() {
   if (isLoading) {
     return <div className="h-40 animate-pulse bg-chrome" />;
   }
-  if (isError) {
+  if (isError && !vessel) {
     return (
       <div className="mx-auto max-w-[640px] px-5 py-8">
         <EmptyState
@@ -320,42 +334,48 @@ export default function VesselDetailPage() {
                   </button>
                 )}
               </div>
-              <Button size="sm" variant="primary" onClick={() => setNewProjectOpen(true)}>
-                <Plus className="h-4 w-4" />
-                New Project
-              </Button>
-              <div className="h-4 w-px bg-line/80 mx-0.5" />
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => setEditVesselOpen(true)}
-                title="Edit vessel"
-                aria-label="Edit vessel"
-              >
-                <Pencil className="h-3.5 w-3.5" />
-              </Button>
-              <ConfirmPopover
-                trigger={
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    className="text-danger hover:bg-danger-tint"
-                    title="Delete vessel"
-                    aria-label="Delete vessel"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </Button>
-                }
-                title={`Delete ${vessel.name}?`}
-                description={
-                  projects && projects.length > 0
-                    ? `Cannot delete vessel: It still has ${projects.length} project(s) attached. Please delete or reassign them first.`
-                    : "A vessel with projects still attached can't be deleted."
-                }
-                confirmDisabled={Boolean(projects && projects.length > 0)}
-                loading={deleteVessel.isPending}
-                onConfirm={handleDeleteVessel}
-              />
+              {canCreateProject && (
+                <Button size="sm" variant="primary" onClick={() => setNewProjectOpen(true)}>
+                  <Plus className="h-4 w-4" />
+                  New Project
+                </Button>
+              )}
+              {(canUpdateProject || canDeleteProject) && <div className="h-4 w-px bg-line/80 mx-0.5" />}
+              {canUpdateProject && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => setEditVesselOpen(true)}
+                  title="Edit vessel"
+                  aria-label="Edit vessel"
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                </Button>
+              )}
+              {canDeleteProject && (
+                <ConfirmPopover
+                  trigger={
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      className="text-danger hover:bg-danger-tint"
+                      title="Delete vessel"
+                      aria-label="Delete vessel"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
+                  }
+                  title={`Delete ${vessel.name}?`}
+                  description={
+                    projects && projects.length > 0
+                      ? `Cannot delete vessel: It still has ${projects.length} project(s) attached. Please delete or reassign them first.`
+                      : "A vessel with projects still attached can't be deleted."
+                  }
+                  confirmDisabled={Boolean(projects && projects.length > 0)}
+                  loading={deleteVessel.isPending}
+                  onConfirm={handleDeleteVessel}
+                />
+              )}
             </div>
           }
         />
@@ -407,12 +427,12 @@ export default function VesselDetailPage() {
               title={projectSearch ? "No matching projects" : t.vesselDetail.noProjects}
               description={projectSearch ? "Try searching with a different keyword." : t.vesselDetail.noProjectsDesc}
               action={
-                !projectSearch && (
+                !projectSearch && canCreateProject ? (
                   <Button size="sm" variant="primary" onClick={() => setNewProjectOpen(true)}>
                     <Plus className="h-4 w-4" />
                     {t.vesselDetail.newProject}
                   </Button>
-                )
+                ) : undefined
               }
             />
           </Panel>
@@ -434,7 +454,14 @@ export default function VesselDetailPage() {
               </TableHeader>
               <TableBody>
                 {paginatedProjects.map((p) => (
-                  <ProjectRow key={p.id} vesselId={vesselId!} project={p} clients={clients} />
+                  <ProjectRow
+                    key={p.id}
+                    vesselId={vesselId!}
+                    project={p}
+                    clients={clients}
+                    canUpdate={canUpdateProject}
+                    canDelete={canDeleteProject}
+                  />
                 ))}
               </TableBody>
             </Table>

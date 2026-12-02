@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Drawer } from "@/components/ui/Drawer.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { Field } from "@/components/ui/Field.tsx";
@@ -25,7 +25,7 @@ export function AddTechnicianDrawer({
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [skillsRaw, setSkillsRaw] = useState("");
-  const [years, setYears] = useState("3");
+  const [years, setYears] = useState("");
 
   const resetForm = () => {
     setName("");
@@ -35,11 +35,18 @@ export function AddTechnicianDrawer({
     setPhone("");
     setEmail("");
     setSkillsRaw("");
-    setYears("3");
+    setYears("");
   };
+
+  useEffect(() => {
+    if (open) {
+      resetForm();
+    }
+  }, [open]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (createTechnician.isPending) return;
     if (!name.trim()) {
       toast.error(lang === "th" ? "กรุณากรอกชื่อช่าง (Technician Name is required)" : "Please enter technician name");
       return;
@@ -62,14 +69,12 @@ export function AddTechnicianDrawer({
       await createTechnician.mutateAsync({
         name: name.trim(),
         employeeCode: employeeCode.trim() || undefined,
-        roleTitleTh: roleTitleTh.trim() || "ช่างเทคนิคซ่อมเรือ",
-        roleTitleEn: "Marine Technician",
-        specializationTh: specializationTh.trim() || "งานซ่อมบำรุงเรือทั่วไป",
-        specializationEn: "General Marine Repair",
-        skills: skills.length > 0 ? skills : ["Marine Repair", "Preventive Maintenance"],
+        roleTitleTh: roleTitleTh.trim(),
+        specializationTh: specializationTh.trim(),
+        skills: skills.length > 0 ? skills : undefined,
         phone: phone.trim() || undefined,
         email: email.trim() || undefined,
-        yearsOfExperience: Number(years) || 3,
+        yearsOfExperience: years.trim() === "" ? undefined : Math.max(0, Number(years) || 0),
       });
 
       toast.success(
@@ -79,8 +84,12 @@ export function AddTechnicianDrawer({
       );
       resetForm();
       onOpenChange(false);
-    } catch {
-      toast.error(lang === "th" ? "เกิดข้อผิดพลาดในการเพิ่มช่าง" : "Failed to add technician");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "";
+      toast.error(
+        msg ||
+          (lang === "th" ? "เกิดข้อผิดพลาดในการเพิ่มช่าง" : "Failed to add technician"),
+      );
     }
   };
 
@@ -194,7 +203,7 @@ export function AddTechnicianDrawer({
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="technician@cirrus.local"
+              placeholder="name@example.com"
             />
           </Field>
         </div>

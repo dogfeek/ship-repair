@@ -6,11 +6,9 @@ import { toast } from "sonner";
 import {
   Search,
   ChevronDown,
-  Package,
   X,
   CheckCircle2,
-  Sparkles,
-  Info,
+  AlertTriangle,
 } from "lucide-react";
 import { Drawer } from "@/components/ui/Drawer.tsx";
 import { Button } from "@/components/ui/Button.tsx";
@@ -21,12 +19,12 @@ import { Select, SelectOption } from "@/components/ui/Select.tsx";
 import { useLanguage } from "@/contexts/language.tsx";
 import {
   useCreateJobPart,
+  useInventoryStockCatalog,
+  useJobPartWarehouses,
   JOB_PART_STATUSES,
-  JOB_PART_STATUS_LABELS,
   JOB_PART_UNITS,
   JOB_PART_SOURCES,
-  WAREHOUSE_CATALOG_ITEMS,
-  type WarehouseCatalogItem,
+  type LiveCatalogItem,
 } from "@/api/job-parts.ts";
 import { cn } from "@/lib/utils.ts";
 
@@ -34,24 +32,23 @@ const schema = z.object({
   partName: z.string().trim().min(1, "Part name is required"),
   partNo: z.string().optional(),
   unit: z.string().min(1, "Unit is required"),
-  source: z.string().optional(),
+  source: z.enum(["planned", "additional"]),
   status: z.enum(JOB_PART_STATUSES),
   quantityRequested: z.preprocess((v) => Number(v) || 0, z.number().min(0.01, "Qty must be > 0")),
-  quantityUsed: z.preprocess((v) => (v === "" ? 0 : Number(v)), z.number().min(0)),
   unitCost: z.preprocess((v) => Number(v) || 0, z.number().min(0, "Cost cannot be negative")),
   unitSellPrice: z.preprocess((v) => (v === "" ? 0 : Number(v)), z.number().min(0)),
   notes: z.string().optional(),
 });
 type FormValues = z.infer<typeof schema>;
+const EMPTY_CATALOG_ITEMS: LiveCatalogItem[] = [];
 
 const DEFAULTS: FormValues = {
   partName: "",
   partNo: "",
   unit: "ชิ้น",
-  source: "คลังสินค้าหลัก",
+  source: "additional",
   status: "requested",
   quantityRequested: 1,
-  quantityUsed: 0,
   unitCost: 0,
   unitSellPrice: 0,
   notes: "",
@@ -70,13 +67,23 @@ export function JobPartDrawer({
 }) {
   const { lang, t } = useLanguage();
   const createPart = useCreateJobPart(projectId);
+  const {
+    data: catalogData,
+    isLoading: isCatalogLoading,
+    isError: isCatalogError,
+    refetch: refetchCatalog,
+  } = useInventoryStockCatalog();
+  const catalogItems = isCatalogError ? EMPTY_CATALOG_ITEMS : catalogData ?? EMPTY_CATALOG_ITEMS;
+  const { data: warehouses = [] } = useJobPartWarehouses();
   const [formError, setFormError] = useState<string | null>(null);
 
   const [searchQuery, setSearchQuery] = useState("");
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
-  const [selectedCatalogItem, setSelectedCatalogItem] = useState<WarehouseCatalogItem | null>(null);
+  const [selectedCatalogItem, setSelectedCatalogItem] = useState<LiveCatalogItem | null>(null);
+  const [selectedWarehouseId, setSelectedWarehouseId] = useState<string>("");
   const dropdownRef = useRef<HTMLDivElement>(null);
   const qtyInputRef = useRef<HTMLInputElement | null>(null);
+  const isInitializedRef = useRef(false);
 
   const { register, handleSubmit, reset, setValue, watch, control, formState } = useForm<FormValues>({
     resolver: zodResolver(schema),
@@ -85,8 +92,31 @@ export function JobPartDrawer({
 
   const watchQty = watch("quantityRequested");
   const watchUnitCost = watch("unitCost");
+  const watchUnitSellPrice = watch("unitSellPrice");
   const watchUnit = watch("unit");
-  const watchPartName = watch("partName");
+  const watchPartNo = watch("partNo");
+
+  const activeCatalogItem = useMemo(() => {
+    if (isCatalogError) return null;
+    if (selectedCatalogItem) return selectedCatalogItem;
+    if (!watchPartNo) return null;
+    return catalogItems.find((item) => item.partNo === watchPartNo) ?? null;
+  }, [isCatalogError, selectedCatalogItem, watchPartNo, catalogItems]);
+
+  const unitOptions = useMemo(() => {
+    const base: { value: string; th: string; en: string }[] = [...JOB_PART_UNITS];
+    const extraUnits = [selectedCatalogItem?.unit, watchUnit].filter(
+      (u): u is string => Boolean(u && !base.some((b) => b.value === u)),
+    );
+    for (const u of Array.from(new Set(extraUnits))) {
+      base.push({ value: u, th: u, en: u });
+    }
+    return base;
+  }, [selectedCatalogItem?.unit, watchUnit]);
+
+  const maxAvailableStock = activeCatalogItem ? Math.max(0, activeCatalogItem.available) : null;
+  const isOutOfStock = maxAvailableStock !== null && maxAvailableStock <= 0;
+  const isOverStock = maxAvailableStock !== null && Number(watchQty) > maxAvailableStock;
 
   const totalCalculatedCost = useMemo(() => {
     const q = Number(watchQty) || 0;
@@ -94,18 +124,16 @@ export function JobPartDrawer({
     return q * c;
   }, [watchQty, watchUnitCost]);
 
-  // Filter catalog items in real-time by search query
+  // Filter live DB catalog items in real-time by search query
   const filteredCatalogItems = useMemo(() => {
-    if (!searchQuery.trim()) return WAREHOUSE_CATALOG_ITEMS;
+    if (!searchQuery.trim()) return catalogItems;
     const q = searchQuery.toLowerCase().trim();
-    return WAREHOUSE_CATALOG_ITEMS.filter((item) =>
-      item.partNameTh.toLowerCase().includes(q) ||
-      item.partNameEn.toLowerCase().includes(q) ||
-      item.partNo.toLowerCase().includes(q) ||
-      item.categoryTh.toLowerCase().includes(q) ||
-      item.categoryEn.toLowerCase().includes(q)
+    return catalogItems.filter(
+      (item) =>
+        item.partName.toLowerCase().includes(q) ||
+        item.partNo.toLowerCase().includes(q),
     );
-  }, [searchQuery]);
+  }, [searchQuery, catalogItems]);
 
   // Click outside listener to close dropdown
   useEffect(() => {
@@ -119,32 +147,46 @@ export function JobPartDrawer({
   }, []);
 
   useEffect(() => {
-    if (open) {
-      setFormError(null);
-      reset(DEFAULTS);
-      setSearchQuery("");
-      setSelectedCatalogItem(null);
-      setIsDropdownOpen(false);
+    if (!open) {
+      isInitializedRef.current = false;
+      return;
     }
+    if (isInitializedRef.current) return;
+    isInitializedRef.current = true;
+    setFormError(null);
+    reset(DEFAULTS);
+    setSearchQuery("");
+    setSelectedCatalogItem(null);
+    setSelectedWarehouseId(warehouses[0]?.id ?? "");
+    setIsDropdownOpen(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, reset]);
 
-  // Handle selecting an item from the warehouse catalog
-  const handleSelectCatalogItem = (item: WarehouseCatalogItem) => {
+  useEffect(() => {
+    if (open && !selectedWarehouseId && warehouses.length > 0) {
+      setSelectedWarehouseId(warehouses[0].id);
+    }
+  }, [open, selectedWarehouseId, warehouses]);
+
+  // Handle selecting an item from the live warehouse catalog
+  const handleSelectCatalogItem = (item: LiveCatalogItem) => {
+    const remaining = Math.max(0, item.available);
     setSelectedCatalogItem(item);
-    const chosenName = lang === "th" ? item.partNameTh : item.partNameEn;
-    setSearchQuery(chosenName);
-    setValue("partName", chosenName, { shouldDirty: true, shouldValidate: true });
+    setSearchQuery(item.partName);
+    setValue("partName", item.partName, { shouldDirty: true, shouldValidate: true });
     setValue("partNo", item.partNo, { shouldDirty: true });
-    setValue("unit", item.unit, { shouldDirty: true });
-    setValue("source", item.source, { shouldDirty: true });
-    setValue("unitCost", item.unitCost, { shouldDirty: true });
-    setValue("unitSellPrice", item.unitSellPrice, { shouldDirty: true });
+    setValue("unit", item.unit, { shouldDirty: true, shouldValidate: true });
+    setValue("unitCost", item.unitCost, { shouldDirty: true, shouldValidate: true });
+    setValue("unitSellPrice", item.unitSellPrice, { shouldDirty: true, shouldValidate: true });
+    if (remaining > 0 && Number(watchQty) > remaining) {
+      setValue("quantityRequested", Math.min(Number(watchQty) || 1, remaining), { shouldDirty: true });
+    }
     setIsDropdownOpen(false);
 
     toast.success(
       lang === "th"
-        ? `เลือก: ${item.partNameTh} — ดึงข้อมูลราคาและคลังอัตโนมัติแล้ว`
-        : `Selected: ${item.partNameEn} — auto-filled warehouse details`
+        ? `เลือก: ${item.partName} — ดึงยอดคงเหลือจาก DB (${remaining} ${item.unit})`
+        : `Selected: ${item.partName} — ${remaining} ${item.unit} available in DB`,
     );
 
     // Auto-focus the quantity input for smooth UX
@@ -159,23 +201,50 @@ export function JobPartDrawer({
   const handleCustomPartInput = (val: string) => {
     setSearchQuery(val);
     setValue("partName", val, { shouldDirty: true, shouldValidate: true });
-    if (selectedCatalogItem && val !== (lang === "th" ? selectedCatalogItem.partNameTh : selectedCatalogItem.partNameEn)) {
+    if (selectedCatalogItem && val !== selectedCatalogItem.partName) {
       setSelectedCatalogItem(null);
+      setValue("partNo", "", { shouldDirty: true });
+      setValue("unitCost", 0, { shouldDirty: true, shouldValidate: true });
+      setValue("unitSellPrice", 0, { shouldDirty: true, shouldValidate: true });
     }
   };
 
   const onSubmit = async (values: FormValues) => {
+    if (createPart.isPending) return;
     setFormError(null);
+    if (isCatalogError && selectedCatalogItem) {
+      setFormError(
+        lang === "th"
+          ? "ตรวจสอบสต็อกของรายการที่เลือกไม่ได้ กรุณาล้างรายการแล้วเพิ่มเป็นรายการสั่งพิเศษ หรือโหลดข้อมูลคลังใหม่"
+          : "Stock for the selected catalog item could not be verified. Clear it to use a custom item, or reload the catalog.",
+      );
+      return;
+    }
+    if (maxAvailableStock !== null && values.quantityRequested > maxAvailableStock) {
+      const msg =
+        lang === "th"
+          ? `ไม่สามารถขอเบิกเกินสต็อกในคลังได้ (คงเหลือ ${maxAvailableStock} ${values.unit})`
+          : `Requested quantity exceeds available warehouse stock (${maxAvailableStock} ${values.unit} left)`;
+      setFormError(msg);
+      toast.error(msg);
+      return;
+    }
     try {
+      const effectiveSellPrice =
+        values.unitSellPrice > 0 ? values.unitSellPrice : values.unitCost > 0 ? values.unitCost : 0;
       await createPart.mutateAsync({
         projectId,
         workOrderId: workOrderId ?? undefined,
+        itemId: activeCatalogItem?.id,
+        warehouseId: selectedWarehouseId || undefined,
         ...values,
+        unitSellPrice: effectiveSellPrice,
       });
       toast.success(lang === "th" ? `ขอเบิกอะไหล่ "${values.partName}" เรียบร้อย` : "Job part saved");
       onOpenChange(false);
-    } catch {
-      toast.error(lang === "th" ? "ไม่สามารถบันทึกรายการอะไหล่ได้" : "Failed to save job part");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "";
+      toast.error(msg || (lang === "th" ? "ไม่สามารถบันทึกรายการอะไหล่ได้" : "Failed to save job part"));
     }
   };
 
@@ -185,19 +254,19 @@ export function JobPartDrawer({
     <Drawer
       open={open}
       onOpenChange={onOpenChange}
-      title={lang === "th" ? "📦 ขอเบิกพัสดุและอะไหล่จากคลัง" : t.drawers.newJobPart}
+      title={lang === "th" ? "ขอเบิกพัสดุและอะไหล่จากคลัง" : t.drawers.newJobPart}
       subtitle={
         lang === "th"
-          ? "เลือกรายการจากแคตตาล็อกคลังสินค้า หรือพิมพ์ค้นหาเพื่อเติมข้อมูลอัตโนมัติ"
-          : "Search or pick from warehouse catalog to auto-fill details"
+          ? "เลือกรายการจากคลังสินค้าเพื่อดึงยอดคงเหลือ หรือกรอกรายการสั่งซื้อใหม่"
+          : "Search warehouse catalog to auto-fill stock & pricing, or enter a custom item"
       }
-      width="580px"
+      width="600px"
       dirty={formState.isDirty}
       footer={({ requestClose }) => (
         <div className="flex w-full items-center justify-between">
-          <div className="text-[12px] text-ink-muted">
+          <div className="text-[12.5px] text-ink-muted">
             <span>{lang === "th" ? "มูลค่ารวม:" : "Total Cost:"} </span>
-            <strong className="text-accent font-mono text-[14px]">
+            <strong className="text-accent font-mono text-[14.5px]">
               ฿{totalCalculatedCost.toLocaleString()}
             </strong>
           </div>
@@ -208,8 +277,7 @@ export function JobPartDrawer({
             <Button
               variant="primary"
               onClick={handleSubmit(onSubmit)}
-              disabled={createPart.isPending}
-              className="bg-accent text-white hover:bg-accent/90"
+              disabled={createPart.isPending || isOverStock || isOutOfStock}
             >
               {createPart.isPending ? t.common.saving : (lang === "th" ? "ยืนยันขอเบิก" : t.common.save)}
             </Button>
@@ -219,6 +287,18 @@ export function JobPartDrawer({
     >
       <form className="space-y-4 py-1" onSubmit={handleSubmit(onSubmit)}>
         <FormAlert message={formError} />
+        {isCatalogError && (
+          <div role="alert" className="flex flex-col gap-2 rounded-(--radius-md) border border-amber-200 bg-amber-50 px-3.5 py-3 text-[12.5px] text-amber-950 sm:flex-row sm:items-center sm:justify-between">
+            <span>
+              {lang === "th"
+                ? "โหลดข้อมูลสินค้าและยอดคงเหลือจากคลังไม่สำเร็จ จึงยังยืนยันสต็อกไม่ได้"
+                : "Could not load inventory items and balances, so stock cannot be verified."}
+            </span>
+            <Button type="button" size="sm" variant="secondary" onClick={() => void refetchCatalog()}>
+              {lang === "th" ? "ลองอีกครั้ง" : "Try again"}
+            </Button>
+          </div>
+        )}
 
         {/* ============================================================== */}
         {/* SEARCHABLE DROPDOWN COMBOBOX: WAREHOUSE CATALOG                 */}
@@ -293,10 +373,15 @@ export function JobPartDrawer({
                 </span>
               </div>
 
-              {filteredCatalogItems.length > 0 ? (
+              {isCatalogLoading ? (
+                <div className="p-4 text-center text-[12px] text-ink-muted">
+                  {lang === "th" ? "กำลังโหลดข้อมูลสต็อกจาก DB..." : "Loading live stock from DB..."}
+                </div>
+              ) : filteredCatalogItems.length > 0 ? (
                 <div className="py-1 divide-y divide-line/40">
                   {filteredCatalogItems.map((item) => {
                     const isSelected = selectedCatalogItem?.id === item.id;
+                    const remaining = Math.max(0, item.available);
                     return (
                       <button
                         key={item.id}
@@ -305,29 +390,41 @@ export function JobPartDrawer({
                         className={cn(
                           "w-full text-left p-2.5 rounded transition cursor-pointer flex flex-col gap-1",
                           isSelected
-                            ? "bg-accent-tint/60 text-accent"
+                            ? "bg-teal-50 text-teal-900"
                             : "hover:bg-chrome text-ink"
                         )}
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-semibold text-[13px] leading-tight">
-                            {lang === "th" ? item.partNameTh : item.partNameEn}
-                          </span>
-                          <span className="shrink-0 font-mono text-[12px] font-bold text-accent">
+                          <span className="font-semibold text-[13px] leading-tight">{item.partName}</span>
+                          <span className="shrink-0 font-mono text-[12px] font-bold text-teal-800">
                             ฿{item.unitCost.toLocaleString()}
                           </span>
                         </div>
 
                         <div className="flex items-center gap-2 text-[11px] text-ink-muted flex-wrap">
-                          <span className="font-mono bg-chrome px-1.5 py-0.5 rounded border border-line text-ink-faint">
-                            #{item.partNo}
+                          {item.partNo && (
+                            <span className="font-mono bg-chrome px-1.5 py-0.5 rounded border border-line text-ink-muted">
+                              #{item.partNo}
+                            </span>
+                          )}
+                          {item.brandName && (
+                            <span className="bg-chrome px-1.5 py-0.5 rounded border border-line text-ink">
+                              {item.brandName}
+                            </span>
+                          )}
+                          {item.categoryName && (
+                            <span className="text-ink-faint">{item.categoryName}</span>
+                          )}
+                          <span className={remaining > 0 ? "text-emerald-700 font-semibold" : "text-rose-700 font-semibold"}>
+                            {remaining > 0
+                              ? (lang === "th" ? `คงเหลือในคลัง ${remaining} ${item.unit}` : `${remaining} ${item.unit} available`)
+                              : (lang === "th" ? "หมดสต็อก (0)" : "Out of stock (0)")}
                           </span>
-                          <span>•</span>
-                          <span>{lang === "th" ? item.categoryTh : item.categoryEn}</span>
-                          <span>•</span>
-                          <span className="text-emerald-600 font-medium">
-                            {lang === "th" ? `มีในคลัง ${item.inStock} ${item.unit}` : `${item.inStock} ${item.unit} in stock`}
-                          </span>
+                          {item.reserved > 0 && (
+                            <span className="text-[10.5px] text-amber-700">
+                              ({lang === "th" ? `จองแล้ว ${item.reserved}` : `${item.reserved} reserved`})
+                            </span>
+                          )}
                         </div>
                       </button>
                     );
@@ -359,73 +456,96 @@ export function JobPartDrawer({
 
         {/* Selected Catalog Item Badge Banner */}
         {selectedCatalogItem && (
-          <div className="rounded-(--radius-md) border border-emerald-500/30 bg-emerald-500/10 p-3 text-[12px] space-y-1 animate-in fade-in duration-200">
-            <div className="flex items-center justify-between text-emerald-800 dark:text-emerald-200 font-semibold">
+          <div
+            className={cn(
+              "rounded-(--radius-md) border p-3 text-[12px] space-y-1 animate-in fade-in duration-200",
+              isOutOfStock
+                ? "border-rose-500/40 bg-rose-500/10"
+                : "border-emerald-500/30 bg-emerald-500/10",
+            )}
+          >
+            <div
+              className={cn(
+                "flex items-center justify-between font-semibold",
+                isOutOfStock ? "text-rose-800 dark:text-rose-200" : "text-emerald-800 dark:text-emerald-200",
+              )}
+            >
               <span className="flex items-center gap-1.5">
-                <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+                {isOutOfStock ? (
+                  <AlertTriangle className="h-4 w-4 text-rose-600 shrink-0" />
+                ) : (
+                  <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+                )}
                 <span>{lang === "th" ? "ดึงข้อมูลจากคลังสินค้าอัตโนมัติแล้ว ✓" : "Loaded from Warehouse Catalog ✓"}</span>
               </span>
-              <span className="font-mono text-[11px] bg-emerald-500/20 px-2 py-0.5 rounded text-emerald-700 dark:text-emerald-300">
-                {lang === "th" ? `สต็อกคงเหลือ: ${selectedCatalogItem.inStock} ${selectedCatalogItem.unit}` : `In Stock: ${selectedCatalogItem.inStock}`}
+              <span
+                className={cn(
+                  "font-mono text-[11px] px-2 py-0.5 rounded",
+                  isOutOfStock
+                    ? "bg-rose-500/20 text-rose-700"
+                    : "bg-emerald-500/20 text-emerald-700",
+                )}
+              >
+                {lang === "th"
+                  ? `สต็อกคงเหลือ: ${maxAvailableStock ?? selectedCatalogItem.available} ${selectedCatalogItem.unit}`
+                  : `Available: ${maxAvailableStock ?? selectedCatalogItem.available} ${selectedCatalogItem.unit}`}
               </span>
             </div>
-            <p className="text-emerald-700 dark:text-emerald-300 text-[11.5px] leading-relaxed">
+            <p
+              className={cn(
+                "text-[11.5px] leading-relaxed",
+                isOutOfStock ? "text-rose-700" : "text-emerald-700",
+              )}
+            >
               {lang === "th"
-                ? `รหัส ${selectedCatalogItem.partNo} · คลัง: ${selectedCatalogItem.source} · ต้นทุน ฿${selectedCatalogItem.unitCost.toLocaleString()} / ${selectedCatalogItem.unit} (ระบุจำนวนเบิกด้านล่างได้ทันที)`
-                : `Part #${selectedCatalogItem.partNo} · Unit Cost ฿${selectedCatalogItem.unitCost.toLocaleString()}`}
+                ? `รหัส ${selectedCatalogItem.partNo || "—"}${selectedCatalogItem.partCode ? ` (${selectedCatalogItem.partCode})` : ""}${selectedCatalogItem.brandName ? ` · ยี่ห้อ ${selectedCatalogItem.brandName}` : ""}${selectedCatalogItem.categoryName ? ` · หมวด ${selectedCatalogItem.categoryName}` : ""} · ยอดรวมในคลัง ${selectedCatalogItem.balance} ${selectedCatalogItem.unit} · ราคา ฿${selectedCatalogItem.unitCost.toLocaleString()} / ${selectedCatalogItem.unit}${selectedCatalogItem.returnPolicy ? ` · นโยบายคืน: ${selectedCatalogItem.returnPolicy}` : ""}`
+                : `Stock #${selectedCatalogItem.partNo || "—"}${selectedCatalogItem.partCode ? ` (${selectedCatalogItem.partCode})` : ""}${selectedCatalogItem.brandName ? ` · ${selectedCatalogItem.brandName}` : ""}${selectedCatalogItem.categoryName ? ` · ${selectedCatalogItem.categoryName}` : ""} · Total ${selectedCatalogItem.balance} ${selectedCatalogItem.unit} · Unit Price ฿${selectedCatalogItem.unitCost.toLocaleString()}${selectedCatalogItem.returnPolicy ? ` · Return: ${selectedCatalogItem.returnPolicy}` : ""}`}
             </p>
           </div>
         )}
 
-        {/* Quantity Requested & Calculated Live Cost */}
-        <div className="rounded-(--radius-md) border border-accent/20 bg-accent-tint/20 p-3.5 space-y-3">
-          <div className="grid grid-cols-2 gap-3 items-end">
-            <Field label={lang === "th" ? "จำนวนที่ต้องการขอเบิก *" : "Quantity Requested *"} required error={formState.errors.quantityRequested?.message}>
+        {warehouses.length > 0 && (
+          <Field label={lang === "th" ? "คลังสินค้าที่เบิก (Warehouse)" : "Warehouse"}>
+            <Select value={selectedWarehouseId} onValueChange={setSelectedWarehouseId}>
+              {warehouses.map((w) => (
+                <SelectOption key={w.id} value={w.id}>
+                  {w.name} ({w.code})
+                </SelectOption>
+              ))}
+            </Select>
+          </Field>
+        )}
+
+        {/* Row 1: Quantity + Unit + Part No */}
+        <div className="border-t border-line/70 pt-4 space-y-3.5">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <Field
+              label={lang === "th" ? "จำนวนที่ขอเบิก" : "Quantity Requested"}
+              required
+              error={formState.errors.quantityRequested?.message}
+            >
               <div className="relative">
                 <input
                   type="number"
                   step="0.5"
                   min="0.5"
-                  className="w-full h-10 rounded-(--radius-md) border border-accent bg-surface px-3 text-base font-bold text-ink outline-none transition focus:ring-2 focus:ring-accent"
+                  max={maxAvailableStock !== null && maxAvailableStock > 0 ? maxAvailableStock : undefined}
+                  className={cn(
+                    "w-full h-10 rounded-lg border bg-surface px-3.5 pr-14 text-[14px] font-semibold text-ink outline-none transition-colors focus:ring-2",
+                    isOverStock || isOutOfStock
+                      ? "border-danger focus:ring-danger/30 text-danger"
+                      : "border-line-strong focus:border-accent focus:ring-focus-ring/30",
+                  )}
                   ref={(e) => {
                     qtyFieldRef(e);
                     qtyInputRef.current = e;
                   }}
                   {...qtyRest}
                 />
-                <span className="absolute right-3 top-2.5 font-medium text-[12px] text-ink-muted">
-                  {watchUnit || "ชิ้น"}
+                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[12px] font-medium text-ink-muted">
+                  {JOB_PART_UNITS.find((u) => u.value === watchUnit)?.[lang] ?? (watchUnit || "Pcs")}
                 </span>
               </div>
-            </Field>
-
-            <Field label={lang === "th" ? "จำนวนที่ใช้งานจริง" : "Actual Quantity Used"}>
-              <Input
-                type="number"
-                step="0.5"
-                min="0"
-                placeholder="0"
-                className="h-10 text-sm font-semibold"
-                {...register("quantityUsed")}
-              />
-            </Field>
-          </div>
-
-          <div className="flex items-center justify-between border-t border-accent/20 pt-2 text-[12px]">
-            <span className="text-ink-muted">
-              {lang === "th" ? "คำนวณมูลค่าเบิกรวม (จำนวน × ราคา):" : "Calculated Requisition Cost:"}
-            </span>
-            <span className="font-mono text-[14px] font-bold text-accent">
-              ฿{totalCalculatedCost.toLocaleString()}
-            </span>
-          </div>
-        </div>
-
-        {/* Auto-filled details (View & Edit if customized) */}
-        <div className="space-y-3 pt-1">
-          <div className="grid grid-cols-2 gap-3">
-            <Field label={t.drawers.partNo}>
-              <Input placeholder="เช่น SEAL-SKF-450" {...register("partNo")} />
             </Field>
 
             <Field label={t.drawers.unit} required error={formState.errors.unit?.message}>
@@ -433,8 +553,12 @@ export function JobPartDrawer({
                 control={control}
                 name="unit"
                 render={({ field }) => (
-                  <Select value={field.value ?? "ชิ้น"} onValueChange={field.onChange}>
-                    {JOB_PART_UNITS.map((u) => (
+                  <Select
+                    value={field.value ?? "ชิ้น"}
+                    onValueChange={field.onChange}
+                    disabled={Boolean(activeCatalogItem)}
+                  >
+                    {unitOptions.map((u) => (
                       <SelectOption key={u.value} value={u.value}>
                         {u[lang]}
                       </SelectOption>
@@ -443,25 +567,46 @@ export function JobPartDrawer({
                 )}
               />
             </Field>
-          </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <Field label={lang === "th" ? "ราคาต้นทุน / หน่วย (฿)" : "Unit Cost (฿)"} required error={formState.errors.unitCost?.message}>
-              <Input type="number" step="10" {...register("unitCost")} />
-            </Field>
-
-            <Field label={lang === "th" ? "ราคาคิดลูกค้า / หน่วย (฿)" : "Customer Sell Price (฿)"}>
-              <Input type="number" step="10" {...register("unitSellPrice")} />
+            <Field label={t.drawers.partNo}>
+              <Input
+                placeholder={lang === "th" ? "เช่น SEAL-SKF-450" : "e.g. SEAL-SKF-450"}
+                {...register("partNo")}
+              />
             </Field>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <Field label={t.drawers.source}>
+          {(isOverStock || isOutOfStock) && maxAvailableStock !== null && (
+            <div className="flex items-center gap-2 rounded-lg border border-danger/30 bg-danger-tint px-3 py-2 text-[12px] font-medium text-danger">
+              <AlertTriangle className="h-4 w-4 shrink-0" />
+              <span>
+                {isOutOfStock
+                  ? (lang === "th"
+                      ? "สินค้าหมดสต็อกในคลัง ไม่สามารถขอเบิกเพิ่มได้"
+                      : "This item is out of stock in the warehouse")
+                  : (lang === "th"
+                      ? `จำนวนที่ขอเกินสต็อกในคลัง (คงเหลือสูงสุด ${maxAvailableStock})`
+                      : `Requested quantity exceeds available stock (max ${maxAvailableStock})`)}
+              </span>
+            </div>
+          )}
+
+          {/* Row 2: Unit Cost + Sell Price + Source */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <Field label={lang === "th" ? "ต้นทุน / หน่วย (฿)" : "Unit Cost (฿)"} required error={formState.errors.unitCost?.message}>
+              <Input type="number" min="0" step="10" {...register("unitCost")} />
+            </Field>
+
+            <Field label={lang === "th" ? "ราคาขาย / หน่วย (฿)" : "Sell Price (฿)"} error={formState.errors.unitSellPrice?.message}>
+              <Input type="number" min="0" step="10" {...register("unitSellPrice")} />
+            </Field>
+
+            <Field label={lang === "th" ? "ประเภทการเบิก" : t.drawers.source}>
               <Controller
                 control={control}
                 name="source"
                 render={({ field }) => (
-                  <Select value={field.value ?? "คลังสินค้าหลัก"} onValueChange={field.onChange}>
+                  <Select value={field.value ?? "additional"} onValueChange={field.onChange}>
                     {JOB_PART_SOURCES.map((s) => (
                       <SelectOption key={s.value} value={s.value}>
                         {s[lang]}
@@ -471,28 +616,24 @@ export function JobPartDrawer({
                 )}
               />
             </Field>
-
-            <Field label={t.common.status}>
-              <Controller
-                control={control}
-                name="status"
-                render={({ field }) => (
-                  <Select value={field.value} onValueChange={field.onChange}>
-                    {JOB_PART_STATUSES.map((st) => (
-                      <SelectOption key={st} value={st}>
-                        {lang === "th" ? JOB_PART_STATUS_LABELS[st].th : st}
-                      </SelectOption>
-                    ))}
-                  </Select>
-                )}
-              />
-            </Field>
           </div>
 
+          {Number(watchUnitSellPrice) > 0 && Number(watchUnitSellPrice) < Number(watchUnitCost) && (
+            <div className="flex items-center gap-2 rounded-lg border border-amber-300/70 bg-amber-50 px-3 py-2 text-[12px] font-medium text-amber-900">
+              <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
+              <span>
+                {lang === "th"
+                  ? "หมายเหตุ: ราคาขายต่อหน่วยต่ำกว่าต้นทุนต่อหน่วย"
+                  : "Heads up: Sell price per unit is lower than unit cost."}
+              </span>
+            </div>
+          )}
+
+          {/* Row 3: Notes */}
           <Field label={t.common.notes}>
             <Textarea
               rows={2}
-              placeholder={lang === "th" ? "ระบุตำแหน่งที่ติดตั้งบนเรือ หรือเหตุผลการเปลี่ยน เช่น เปลี่ยนตามวาระ Overhaul" : "Installation position or notes"}
+              placeholder={lang === "th" ? "ระบุตำแหน่งที่ติดตั้งหรือหมายเหตุ..." : "Installation position or notes..."}
               {...register("notes")}
             />
           </Field>

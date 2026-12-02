@@ -10,7 +10,7 @@ import { reportError } from "@/lib/error-logger.ts";
 // (message can also be a string[] from class-validator -- joined below.)
 const rawBaseUrl =
   (import.meta.env.VITE_API_BASE_URL as string | undefined) ??
-  `${window.location.protocol}//${window.location.hostname}:3000/api/v1/ems`;
+  "https://api.cirrusmarine.site/api/v1/ems";
 
 export const BASE_URL = rawBaseUrl.replace(/\/+$/, "");
 
@@ -34,9 +34,26 @@ type NestErrorBody = {
   error?: string;
 };
 
-let authToken: string | null = null;
+export const AUTH_TOKEN_STORAGE_KEY = "shiprepair.authToken";
+
+function readPersistedAuthToken(): string | null {
+  try {
+    return typeof window !== "undefined" ? window.localStorage.getItem(AUTH_TOKEN_STORAGE_KEY) : null;
+  } catch {
+    return null;
+  }
+}
+
+let authToken: string | null = readPersistedAuthToken();
 export function setAuthToken(token: string | null): void {
   authToken = token;
+}
+
+export function getAuthToken(): string | null {
+  if (!authToken) {
+    authToken = readPersistedAuthToken();
+  }
+  return authToken;
 }
 
 let unauthorizedHandler: (() => void) | null = null;
@@ -68,7 +85,13 @@ async function parseResponse<T>(res: Response, path: string): Promise<T> {
   }
 
   if (!res.ok) {
-    if (res.status === 401) unauthorizedHandler?.();
+    const isAuthLifecyclePath =
+      path.startsWith("/auth/login") ||
+      path.startsWith("/auth/sso") ||
+      path.startsWith("/auth/logout");
+    if (res.status === 401 && !isAuthLifecyclePath) {
+      unauthorizedHandler?.();
+    }
     const errBody = body as NestErrorBody | undefined;
     const fallback = res.statusText || `Request failed (${res.status})`;
     const messages = errBody?.message
@@ -89,7 +112,8 @@ async function parseResponse<T>(res: Response, path: string): Promise<T> {
 }
 
 export function authHeaders(): Record<string, string> {
-  return authToken ? { Authorization: `Bearer ${authToken}` } : {};
+  const token = getAuthToken();
+  return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {

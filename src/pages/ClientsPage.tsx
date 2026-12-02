@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { Users, Building2, Plus, Search, Pencil, Trash2, ShieldAlert, X, DollarSign, Calendar, User } from "lucide-react";
 import { Button } from "@/components/ui/Button.tsx";
@@ -28,6 +29,8 @@ import {
 } from "@/api/clients.ts";
 import { useTeamMembers, type TeamMember } from "@/api/team-members.ts";
 import { useLanguage } from "@/contexts/language.tsx";
+import { useCurrentUser } from "@/contexts/current-user.tsx";
+import { PERMISSIONS } from "@/lib/permissions.ts";
 import { ApiError } from "@/api/client.ts";
 
 const PAGE_SIZE = 10;
@@ -38,16 +41,20 @@ function ClientRow({
   onEdit,
   onDelete,
   deleteLoading,
+  canUpdate,
+  canDelete,
 }: {
   client: Client;
   teamMembers?: TeamMember[];
   onEdit: () => void;
   onDelete: () => void;
   deleteLoading: boolean;
+  canUpdate: boolean;
+  canDelete: boolean;
 }) {
   const { lang, t } = useLanguage();
   const update = useUpdateClient(client.id);
-  const currencySymbol = lang === "th" ? "฿" : "$";
+  const currencySymbol = "฿";
 
   const assignedMember = useMemo(() => {
     if (!client.assignedTo || !teamMembers) return null;
@@ -118,7 +125,7 @@ function ClientRow({
           value={client.status}
           options={CLIENT_STATUSES}
           onChange={(v) => patch("status", v)}
-          disabled={update.isPending}
+          disabled={!canUpdate || update.isPending}
         />
       </TableCell>
       <TableCell className="hidden lg:table-cell">
@@ -127,34 +134,38 @@ function ClientRow({
           value={client.pipelineStage}
           options={PIPELINE_STAGES}
           onChange={(v) => patch("pipelineStage", v)}
-          disabled={update.isPending}
+          disabled={!canUpdate || update.isPending}
         />
       </TableCell>
       <TableCell className="pr-4 text-right">
         <div className="flex items-center justify-end gap-1">
-          <button
-            onClick={onEdit}
-            className="flex h-8 w-8 items-center justify-center rounded-(--radius-sm) p-1 text-ink-faint transition hover:bg-surface hover:text-ink active:scale-90 cursor-pointer"
-            aria-label={t.common.edit}
-            title={t.common.edit}
-          >
-            <Pencil className="h-3.5 w-3.5" />
-          </button>
-          <ConfirmPopover
-            trigger={
-              <button
-                className="flex h-8 w-8 items-center justify-center rounded-(--radius-sm) p-1 text-ink-faint transition hover:bg-danger-tint hover:text-danger active:scale-90 cursor-pointer"
-                aria-label={t.common.delete}
-                title={t.common.delete}
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-              </button>
-            }
-            title={`${t.common.delete} ${client.name}?`}
-            description="This permanently deletes the client record. Projects linked to it keep their own data but lose the client link. Its contacts, interaction history, client feedback, and portal access tokens are deleted with it and can't be recovered."
-            loading={deleteLoading}
-            onConfirm={onDelete}
-          />
+          {canUpdate && (
+            <button
+              onClick={onEdit}
+              className="flex h-8 w-8 items-center justify-center rounded-(--radius-sm) p-1 text-ink-faint transition hover:bg-surface hover:text-ink active:scale-90 cursor-pointer"
+              aria-label={t.common.edit}
+              title={t.common.edit}
+            >
+              <Pencil className="h-3.5 w-3.5" />
+            </button>
+          )}
+          {canDelete && (
+            <ConfirmPopover
+              trigger={
+                <button
+                  className="flex h-8 w-8 items-center justify-center rounded-(--radius-sm) p-1 text-ink-faint transition hover:bg-danger-tint hover:text-danger active:scale-90 cursor-pointer"
+                  aria-label={t.common.delete}
+                  title={t.common.delete}
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              }
+              title={`${t.common.delete} ${client.name}?`}
+              description="This permanently deletes the client record. Projects linked to it keep their own data but lose the client link. Its contacts, interaction history, client feedback, and portal access tokens are deleted with it and can't be recovered."
+              loading={deleteLoading}
+              onConfirm={onDelete}
+            />
+          )}
         </div>
       </TableCell>
     </TableRow>
@@ -162,15 +173,25 @@ function ClientRow({
 }
 
 export default function ClientsPage() {
+  const [searchParams] = useSearchParams();
   const { lang, t } = useLanguage();
+  const { hasPermission } = useCurrentUser();
+  const canCreateClient = hasPermission(PERMISSIONS.CRM_CREATE);
+  const canUpdateClient = hasPermission(PERMISSIONS.CRM_UPDATE);
+  const canDeleteClient = hasPermission(PERMISSIONS.CRM_DELETE);
   const { data: clients, isLoading, isError, error, refetch } = useClients();
   const { data: teamMembers } = useTeamMembers();
   const deleteClient = useDeleteClient();
 
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(() => searchParams.get("search") ?? "");
   const [page, setPage] = useState(1);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<Client | null>(null);
+
+  useEffect(() => {
+    setSearch(searchParams.get("search") ?? "");
+    setPage(1);
+  }, [searchParams]);
 
   const filtered = useMemo(() => {
     if (!clients) return [];
@@ -227,10 +248,12 @@ export default function ClientsPage() {
         title={t.clients.title}
         description={t.clients.subtitle}
         actions={
-          <Button variant="primary" size="sm" onClick={() => setDrawerOpen(true)}>
-            <Plus className="h-4 w-4" />
-            {t.clients.newClient}
-          </Button>
+          canCreateClient ? (
+            <Button variant="primary" size="sm" onClick={() => setDrawerOpen(true)}>
+              <Plus className="h-4 w-4" />
+              {t.clients.newClient}
+            </Button>
+          ) : undefined
         }
       />
 
@@ -275,7 +298,7 @@ export default function ClientsPage() {
             ))}
           </div>
         </Panel>
-      ) : isError ? (
+      ) : isError && !clients ? (
         <Panel>
           <EmptyState
             icon={Users}
@@ -290,7 +313,7 @@ export default function ClientsPage() {
             icon={Users}
             title={search ? (lang === "th" ? "ไม่พบลูกค้าที่ค้นหา" : "No matching clients") : t.clients.noClients}
             description={search ? (lang === "th" ? "ลองค้นหาด้วยคำอื่น" : "Try searching with a different keyword.") : t.clients.noClientsDesc}
-            action={!search && <Button size="sm" variant="primary" onClick={() => setDrawerOpen(true)}><Plus className="h-4 w-4" />{t.clients.newClient}</Button>}
+            action={!search && canCreateClient ? <Button size="sm" variant="primary" onClick={() => setDrawerOpen(true)}><Plus className="h-4 w-4" />{t.clients.newClient}</Button> : undefined}
           />
         </Panel>
       ) : (
@@ -318,6 +341,8 @@ export default function ClientsPage() {
                   onEdit={() => openEdit(c)}
                   onDelete={() => handleDelete(c)}
                   deleteLoading={deleteClient.isPending}
+                  canUpdate={canUpdateClient}
+                  canDelete={canDeleteClient}
                 />
               ))}
             </TableBody>

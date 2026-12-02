@@ -6,5 +6,9 @@ export type User = {
   id: string;
   username?: string;
   name?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  department?: string | null;
+  profile?: string | null;
   isActive: boolean;
 };

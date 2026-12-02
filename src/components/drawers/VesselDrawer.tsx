@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -29,8 +29,16 @@ export function VesselDrawer({ open, onOpenChange, vessel }: { open: boolean; on
     defaultValues: { name: "" },
   });
 
+  const initializedKeyRef = useRef<string | null>(null);
+
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      initializedKeyRef.current = null;
+      return;
+    }
+    const sessionKey = vessel?.id ?? "__new__";
+    if (initializedKeyRef.current === sessionKey) return;
+    initializedKeyRef.current = sessionKey;
     setFormError(null);
     reset({ name: vessel?.name ?? "" });
   }, [open, vessel, reset]);
@@ -38,6 +46,7 @@ export function VesselDrawer({ open, onOpenChange, vessel }: { open: boolean; on
   const isPending = createVessel.isPending || updateVessel.isPending;
 
   const onSubmit = async (values: FormValues) => {
+    if (isPending) return;
     setFormError(null);
     try {
       if (isEditing) {

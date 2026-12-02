@@ -38,51 +38,10 @@ import {
 } from "@/api/technician-dispatches.ts";
 import { type TeamMember } from "@/api/team-members.ts";
 import { useLanguage } from "@/contexts/language.tsx";
+import { useCurrentUser } from "@/contexts/current-user.tsx";
+import { PERMISSIONS } from "@/lib/permissions.ts";
+import { parseAndFormatWorkDate } from "@/lib/date-utils.ts";
 import { cn } from "@/lib/utils.ts";
-
-export function parseAndFormatWorkDate(dateStr: string, lang: "th" | "en") {
-  try {
-    const d = new Date(dateStr + "T00:00:00");
-    if (isNaN(d.getTime())) {
-      return { fullDate: dateStr, relative: "", dayOfWeek: "", monthDay: dateStr, isToday: false, isUpcoming: false };
-    }
-
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const target = new Date(d);
-    target.setHours(0, 0, 0, 0);
-
-    const diffDays = Math.round((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
-    let relative = "";
-    if (diffDays === 0) relative = lang === "th" ? "วันนี้" : "Today";
-    else if (diffDays === 1) relative = lang === "th" ? "พรุ่งนี้" : "Tomorrow";
-    else if (diffDays === -1) relative = lang === "th" ? "เมื่อวาน" : "Yesterday";
-    else if (diffDays > 1) relative = lang === "th" ? `อีก ${diffDays} วัน` : `In ${diffDays} days`;
-    else relative = lang === "th" ? `${Math.abs(diffDays)} วันก่อน` : `${Math.abs(diffDays)} days ago`;
-
-    const dayOfWeek = d.toLocaleDateString(lang === "th" ? "th-TH" : "en-US", { weekday: "long" });
-    const fullDate = d.toLocaleDateString(lang === "th" ? "th-TH" : "en-US", {
-      year: "numeric",
-      month: "long",
-      day: "numeric",
-    });
-    const monthDay = d.toLocaleDateString(lang === "th" ? "th-TH" : "en-US", {
-      month: "short",
-      day: "numeric",
-    });
-
-    return {
-      fullDate,
-      relative,
-      dayOfWeek,
-      monthDay,
-      isToday: diffDays === 0,
-      isUpcoming: diffDays >= 0,
-    };
-  } catch {
-    return { fullDate: dateStr, relative: "", dayOfWeek: "", monthDay: dateStr, isToday: false, isUpcoming: false };
-  }
-}
 
 export function TechnicianScheduleDrawer({
   open,
@@ -96,6 +55,8 @@ export function TechnicianScheduleDrawer({
   dispatches: TechnicianDispatch[];
 }) {
   const { lang, t } = useLanguage();
+  const { hasPermission } = useCurrentUser();
+  const canDeleteDispatch = hasPermission(PERMISSIONS.WORK_ASSIGNMENTS_DELETE);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const deleteDispatch = useDeleteDispatch();
@@ -107,8 +68,9 @@ export function TechnicianScheduleDrawer({
     try {
       await deleteDispatch.mutateAsync(shiftId);
       toast.success(lang === "th" ? "ลบกะงานของช่างเรียบร้อยแล้ว" : "Shift deleted successfully");
-    } catch {
-      toast.error(lang === "th" ? "เกิดข้อผิดพลาดในการลบกะงาน" : "Failed to delete shift");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "";
+      toast.error(msg || (lang === "th" ? "เกิดข้อผิดพลาดในการลบกะงาน" : "Failed to delete shift"));
     }
   };
 
@@ -121,8 +83,9 @@ export function TechnicianScheduleDrawer({
           ? `ล้างกะงานของ ${technician.name} ทั้งหมดเรียบร้อยแล้ว (${res.removedCount} รายการ)`
           : `Cleared all shifts for ${technician.name} (${res.removedCount} items)`,
       );
-    } catch {
-      toast.error(lang === "th" ? "เกิดข้อผิดพลาดในการล้างกะงาน" : "Failed to clear shifts");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "";
+      toast.error(msg || (lang === "th" ? "เกิดข้อผิดพลาดในการล้างกะงาน" : "Failed to clear shifts"));
     }
   };
 
@@ -228,7 +191,7 @@ export function TechnicianScheduleDrawer({
                   </span>
                 </div>
                 <p className="text-[12px] font-medium text-[#40E0D0]">
-                  {profile?.roleTitle[lang] ?? "Marine Technician"} · {profile?.specialization[lang] ?? "ช่างซ่อมเรือ"}
+                  {profile?.roleTitle?.[lang] ?? "Marine Technician"} · {profile?.specialization?.[lang] ?? (lang === "th" ? "ไม่ระบุความเชี่ยวชาญ" : "Specialization not provided")}
                 </p>
               </div>
             </div>
@@ -244,7 +207,7 @@ export function TechnicianScheduleDrawer({
                 </a>
               )}
 
-              {dispatches.length > 0 && (
+              {canDeleteDispatch && dispatches.length > 0 && (
                 <ConfirmPopover
                   trigger={
                     <button
@@ -401,7 +364,7 @@ export function TechnicianScheduleDrawer({
                             dateMeta.isToday
                               ? "bg-accent text-white"
                               : dateMeta.isUpcoming
-                                ? "bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-400/30"
+                                ? "bg-blue-500/15 text-blue-700 border border-blue-400/30"
                                 : "bg-slate-500/10 text-slate-600 border border-slate-300/40",
                           )}
                         >
@@ -463,26 +426,28 @@ export function TechnicianScheduleDrawer({
                                 {statusInfo[lang]}
                               </span>
 
-                              <ConfirmPopover
-                                trigger={
-                                  <button
-                                    type="button"
-                                    className="flex h-6 w-6 items-center justify-center rounded text-ink-faint hover:bg-rose-500/10 hover:text-rose-500 transition cursor-pointer"
-                                    title={lang === "th" ? "ลบกะงานนี้ออกจากตารางช่าง" : "Remove shift"}
-                                    aria-label={t.common.delete}
-                                  >
-                                    <Trash2 className="h-3 w-3" />
-                                  </button>
-                                }
-                                title={lang === "th" ? "ยืนยันการลบกะงานนี้?" : "Delete this shift?"}
-                                description={
-                                  lang === "th"
-                                    ? `ต้องการลบกะงานวันที่ ${shift.date} (${shift.startTime} - ${shift.endTime} น.) ออกจากตารางของ ${technician.name} ใช่หรือไม่?`
-                                    : `Are you sure you want to remove this shift on ${shift.date}?`
-                                }
-                                loading={deleteDispatch.isPending}
-                                onConfirm={() => handleDeleteShift(shift.id)}
-                              />
+                              {canDeleteDispatch && (
+                                <ConfirmPopover
+                                  trigger={
+                                    <button
+                                      type="button"
+                                      className="flex h-6 w-6 items-center justify-center rounded text-ink-faint hover:bg-rose-500/10 hover:text-rose-500 transition cursor-pointer"
+                                      title={lang === "th" ? "ลบกะงานนี้ออกจากตารางช่าง" : "Remove shift"}
+                                      aria-label={t.common.delete}
+                                    >
+                                      <Trash2 className="h-3 w-3" />
+                                    </button>
+                                  }
+                                  title={lang === "th" ? "ยืนยันการลบกะงานนี้?" : "Delete this shift?"}
+                                  description={
+                                    lang === "th"
+                                      ? `ต้องการลบกะงานวันที่ ${shift.date} (${shift.startTime} - ${shift.endTime} น.) ออกจากตารางของ ${technician.name} ใช่หรือไม่?`
+                                      : `Are you sure you want to remove this shift on ${shift.date}?`
+                                  }
+                                  loading={deleteDispatch.isPending}
+                                  onConfirm={() => handleDeleteShift(shift.id)}
+                                />
+                              )}
                             </div>
                           </div>
 

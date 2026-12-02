@@ -53,7 +53,7 @@ export default function LoginPage() {
   // Always land on the app's first page after signing in -- never resume
   // whatever page the previous session happened to end on.
   if (!isLoading && isAuthenticated) {
-    return <Navigate to="/vessels" replace />;
+    return <Navigate to="/dashboard" replace />;
   }
 
   const onSubmit = async (values: FormValues) => {
@@ -61,7 +61,7 @@ export default function LoginPage() {
     if (isLoading) return;
     try {
       await login(values.username, values.password);
-      navigate("/vessels", { replace: true });
+      navigate("/dashboard", { replace: true });
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Login failed");
     }

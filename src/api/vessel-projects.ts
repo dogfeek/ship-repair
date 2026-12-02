@@ -72,7 +72,13 @@ export function useCreateVesselProject(vesselId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: CreateVesselProjectInput) => apiClient.post<VesselProject>(`/vessels/${vesselId}/projects`, input),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: key(vesselId) }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: key(vesselId) });
+      void queryClient.invalidateQueries({ queryKey: ["projects"] });
+      void queryClient.invalidateQueries({ queryKey: ["technician-dispatches"] });
+      void queryClient.invalidateQueries({ queryKey: ["technician-reports"] });
+      void queryClient.invalidateQueries({ queryKey: ["job-parts"] });
+    },
   });
 }
 
@@ -80,7 +86,13 @@ export function useUpdateVesselProject(vesselId: string, projectId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (input: UpdateVesselProjectInput) => apiClient.patch<VesselProject>(`/vessels/${vesselId}/projects/${projectId}`, input),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: key(vesselId) }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: key(vesselId) });
+      void queryClient.invalidateQueries({ queryKey: ["projects"] });
+      void queryClient.invalidateQueries({ queryKey: ["technician-dispatches"] });
+      void queryClient.invalidateQueries({ queryKey: ["technician-reports"] });
+      void queryClient.invalidateQueries({ queryKey: ["job-parts"] });
+    },
   });
 }
 
@@ -88,6 +100,12 @@ export function useDeleteVesselProject(vesselId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (projectId: string) => apiClient.delete<void>(`/vessels/${vesselId}/projects/${projectId}`),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: key(vesselId) }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: key(vesselId) });
+      void queryClient.invalidateQueries({ queryKey: ["projects"] });
+      void queryClient.invalidateQueries({ queryKey: ["technician-dispatches"] });
+      void queryClient.invalidateQueries({ queryKey: ["technician-reports"] });
+      void queryClient.invalidateQueries({ queryKey: ["job-parts"] });
+    },
   });
 }

@@ -1,22 +1,65 @@
-import { Outlet, Link, NavLink, useNavigate } from "react-router-dom";
-import { LogOut, Ship, Users, Wrench, Settings } from "lucide-react";
+import { useState } from "react";
+import { Outlet, Link, NavLink, useLocation, useNavigate } from "react-router-dom";
+import {
+  LayoutDashboard,
+  Ship,
+  Users,
+  Wrench,
+  FileText,
+  Tags,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Search,
+  MoreHorizontal,
+  Check,
+  Languages,
+} from "lucide-react";
 import { useCurrentUser } from "@/contexts/current-user.tsx";
 import { useLanguage } from "@/contexts/language.tsx";
-import { LanguageToggle } from "@/components/ui/LanguageToggle.tsx";
+import { LanguageToggleLight } from "@/components/ui/LanguageToggle.tsx";
+import { UserDropdown } from "@/components/ui/user-dropdown.tsx";
+import { CommandPalette } from "@/components/CommandPalette.tsx";
+import { NotificationBell } from "@/components/NotificationBell.tsx";
+import { hasAnyPermission, PERMISSIONS } from "@/lib/permissions.ts";
 import { cn } from "@/lib/utils.ts";
 import { BrandLogo } from "@/components/ui/BrandLogo.tsx";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu.tsx";
 
 export function AppShell() {
   const navigate = useNavigate();
-  const { user, logout } = useCurrentUser();
-  const { t } = useLanguage();
+  const location = useLocation();
+  const { logout, permissions } = useCurrentUser();
+  const { lang, setLang, t } = useLanguage();
+  const [collapsed, setCollapsed] = useState(false);
+  const [cmdOpen, setCmdOpen] = useState(false);
 
   const navItems = [
-    { label: t.nav.vessels, shortLabel: t.nav.shortVessels, to: "/vessels", icon: Ship },
-    { label: t.nav.clients, shortLabel: t.nav.shortClients, to: "/clients", icon: Users },
-    { label: t.nav.technicians, shortLabel: t.nav.shortTechnicians, to: "/technicians", icon: Wrench },
-    { label: t.nav.settings, shortLabel: t.nav.shortSettings, to: "/settings", icon: Settings },
-  ];
+    { label: t.nav.dashboard, shortLabel: t.nav.shortDashboard, to: "/dashboard", icon: LayoutDashboard, anyOf: [] as readonly string[] },
+    { label: t.nav.vessels, shortLabel: t.nav.shortVessels, to: "/vessels", icon: Ship, anyOf: [PERMISSIONS.PROJECTS_READ, PERMISSIONS.WORK_ORDERS_READ] },
+    { label: t.nav.clients, shortLabel: t.nav.shortClients, to: "/clients", icon: Users, anyOf: [PERMISSIONS.CRM_READ] },
+    { label: t.nav.technicians, shortLabel: t.nav.shortTechnicians, to: "/technicians", icon: Wrench, anyOf: [PERMISSIONS.TEAM_MEMBERS_READ] },
+    { label: t.nav.reports, shortLabel: t.nav.shortReports, to: "/reports", icon: FileText, anyOf: [PERMISSIONS.TECHNICIAN_REPORTS_READ] },
+    { label: t.nav.settings, shortLabel: t.nav.shortSettings, to: "/settings", icon: Tags, anyOf: [PERMISSIONS.WORK_ORDERS_UPDATE, PERMISSIONS.PROJECTS_UPDATE] },
+  ].filter((item) => hasAnyPermission(permissions, item.anyOf));
+
+  const mobilePrimaryRoutes = ["/dashboard", "/vessels", "/technicians", "/reports"];
+  const mobilePrimaryItems = navItems.filter((item) => mobilePrimaryRoutes.includes(item.to));
+  const mobileMoreItems = navItems.filter((item) => !mobilePrimaryRoutes.includes(item.to));
+  const mobileMoreIsActive = mobileMoreItems.some(
+    (item) => location.pathname === item.to || location.pathname.startsWith(item.to + "/"),
+  );
+
+  const activeNav =
+    navItems.find((item) => location.pathname === item.to || location.pathname.startsWith(item.to + "/")) ??
+    navItems[0];
+  const ActiveIcon = activeNav.icon;
 
   const handleLogout = async () => {
     await logout();
@@ -24,62 +67,157 @@ export function AppShell() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col">
-      <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between border-b border-white/10 bg-navbar px-4 sm:px-5">
-        <div className="flex items-center gap-4 sm:gap-6">
-          <Link to="/vessels" className="flex items-center text-white">
-            <BrandLogo theme="dark" size="sm" />
-          </Link>
-
-          {/* Desktop Navigation Links */}
-          <nav className="hidden md:flex items-center gap-5">
-            {navItems.map((item) => (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                className={({ isActive }) =>
-                  cn(
-                    "border-b-2 py-[17px] font-label text-[14px] font-medium uppercase tracking-[0.06em] -mb-px transition-colors",
-                    isActive ? "border-focus-ring text-white" : "border-transparent text-white/60 hover:text-white",
-                  )
-                }
-              >
-                {item.label}
-              </NavLink>
-            ))}
-          </nav>
-        </div>
-
-        <div className="flex items-center gap-2 sm:gap-3">
-          <LanguageToggle />
-          {user && (
-            <span className="hidden sm:inline-block max-w-[130px] truncate text-[13px] font-medium text-white/70">
-              {user.name ?? user.username}
-            </span>
+    <div className="flex min-h-screen flex-col md:flex-row">
+      {/* Desktop Collapsible Deep Navy Sidebar (21st.dev Operations Shell) */}
+      <aside
+        className={cn(
+          "hidden md:flex md:flex-col sticky top-0 h-screen shrink-0 border-r border-white/10 bg-navbar text-white transition-all duration-200 z-30 print:hidden",
+          collapsed ? "w-[72px]" : "w-60",
+        )}
+      >
+        {/* Sidebar Top Brand & Collapse Toggle */}
+        <div
+          className={cn(
+            "flex h-14 shrink-0 items-center border-b border-white/10 px-3",
+            collapsed ? "justify-center" : "justify-between",
+          )}
+        >
+          {!collapsed && (
+            <Link to="/dashboard" className="flex items-center text-white overflow-hidden">
+              <BrandLogo theme="dark" size="sm" />
+            </Link>
           )}
           <button
             type="button"
-            onClick={handleLogout}
-            className="flex h-9 w-9 items-center justify-center rounded-(--radius-md) text-white/60 hover:bg-white/10 hover:text-white active:scale-95 transition-all cursor-pointer"
-            aria-label={t.nav.logout}
-            title={t.nav.logout}
+            onClick={() => setCollapsed((v) => !v)}
+            aria-expanded={!collapsed}
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-(--radius-md) text-white/70 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring transition-colors"
+            title={collapsed ? (lang === "th" ? "ขยายเมนู" : "Expand sidebar") : lang === "th" ? "ย่อเมนู" : "Collapse sidebar"}
+            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           >
-            <LogOut className="h-4 w-4" />
+            {collapsed ? <PanelLeftOpen className="h-4 w-4 text-[#5EEAD4]" /> : <PanelLeftClose className="h-4 w-4" />}
           </button>
+        </div>
+
+        {/* Navigation Links */}
+        <nav className="flex-1 space-y-1 overflow-y-auto px-2.5 py-4">
+          {!collapsed && (
+            <div className="px-2.5 pb-1.5 font-label text-[10px] font-semibold uppercase tracking-[0.12em] text-white/45">
+              {lang === "th" ? "เมนูปฏิบัติงาน" : "Operations"}
+            </div>
+          )}
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            return (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                title={collapsed ? item.label : undefined}
+                aria-label={item.label}
+                className={({ isActive }) =>
+                  cn(
+                    "group relative flex items-center gap-3 rounded-[6px] px-3 py-2.5 text-[13.5px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring",
+                    collapsed && "justify-center px-0",
+                    isActive
+                      ? "bg-[#132D52] text-white font-semibold"
+                      : "text-white/75 hover:bg-[#132D52]/70 hover:text-white",
+                  )
+                }
+              >
+                {({ isActive }) => (
+                  <>
+                    {isActive && !collapsed && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r bg-[#2DD4BF]"
+                      />
+                    )}
+                    <Icon className={cn("h-4 w-4 shrink-0", isActive ? "text-[#2DD4BF]" : "text-white/70 group-hover:text-white")} />
+                    {!collapsed && <span className="truncate">{item.label}</span>}
+                  </>
+                )}
+              </NavLink>
+            );
+          })}
+        </nav>
+      </aside>
+
+      {/* Mobile Top Header (md:hidden) */}
+      <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between border-b border-white/10 bg-navbar px-4 md:hidden print:hidden">
+        <Link to="/dashboard" className="flex items-center text-white">
+          <BrandLogo theme="dark" size="sm" />
+        </Link>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setCmdOpen(true)}
+            className="flex h-8 w-8 items-center justify-center rounded-[6px] border border-white/15 bg-white/10 text-white/85 hover:bg-white/20 cursor-pointer"
+            title={lang === "th" ? "ค้นหาด่วน (Ctrl+K)" : "Quick Search (Ctrl+K)"}
+            aria-label={lang === "th" ? "ค้นหาด่วน" : "Quick Search"}
+          >
+            <Search className="h-4 w-4" />
+          </button>
+          <div className="rounded-[6px] bg-white/95">
+            <NotificationBell />
+          </div>
+          <UserDropdown variant="avatar" align="end" onLogout={handleLogout} />
         </div>
       </header>
 
-      {/* Main Content Area: pb-20 on mobile ensures bottom navigation never covers buttons/content */}
-      <main className="app-canvas flex-1 pb-20 md:pb-6">
-        <Outlet />
-      </main>
+      {/* Right Main Column */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Desktop Sticky Frosted Glass Top Bar (60px height per spec) */}
+        <header className="sticky top-0 z-20 hidden h-[60px] shrink-0 items-center justify-between border-b border-line bg-white/88 px-6 backdrop-blur-[8px] md:flex print:hidden">
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="flex h-7 w-7 items-center justify-center rounded-[6px] bg-accent-tint border border-[#CCFBF1] text-accent">
+              <ActiveIcon className="h-3.5 w-3.5" />
+            </span>
+            <span className="font-display text-[15px] font-semibold tracking-tight text-ink truncate">
+              {activeNav.label}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setCmdOpen(true)}
+              className="inline-flex h-8.5 items-center gap-2 rounded-[6px] border border-line-strong bg-canvas px-3 text-[12.5px] text-ink-faint transition-colors duration-150 hover:border-ink-faint hover:bg-surface hover:text-ink cursor-pointer"
+              title={lang === "th" ? "ค้นหาด่วน (Ctrl+K)" : "Quick Search (Ctrl+K)"}
+            >
+              <Search className="h-3.5 w-3.5" />
+              <span className="hidden lg:inline">{lang === "th" ? "ค้นหาด่วน..." : "Quick search..."}</span>
+              <kbd className="rounded border border-line bg-surface px-1.5 py-0.2 font-mono text-[10px] font-medium text-ink-muted">
+                Ctrl+K
+              </kbd>
+            </button>
+            <NotificationBell />
+            <LanguageToggleLight />
+            <UserDropdown variant="pill" align="end" onLogout={handleLogout} />
+          </div>
+        </header>
+
+        <CommandPalette open={cmdOpen} onOpenChange={setCmdOpen} />
+
+        {/* Main Content Area: pb-20 on mobile ensures bottom navigation never covers buttons/content */}
+        <main className="app-canvas flex-1 pb-20 md:pb-8">
+          <Outlet />
+        </main>
+
+        {/* Desktop Footer */}
+        <footer className="hidden md:block border-t border-line/80 bg-surface/75 print:hidden">
+          <div className="mx-auto flex h-10 max-w-[1440px] items-center justify-between px-6 text-[11px] text-ink-faint">
+            <span>{t.nav.appTitle}</span>
+            <span className="font-mono text-[10px] tracking-[0.08em]">{t.nav.portal}</span>
+          </div>
+        </footer>
+      </div>
 
       {/* Mobile Fixed Bottom Navigation Bar (md:hidden) */}
       <nav
         aria-label="Mobile Navigation"
-        className="fixed bottom-0 left-0 right-0 z-30 flex h-16 items-center justify-around border-t border-white/10 bg-navbar/95 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur-md md:hidden shadow-[0_-4px_16px_rgba(0,0,0,0.25)]"
+        className="fixed bottom-0 left-0 right-0 z-30 flex h-16 items-center justify-around border-t border-white/10 bg-navbar/95 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur-md md:hidden print:hidden shadow-[0_-4px_16px_rgba(0,0,0,0.25)]"
       >
-        {navItems.map((item) => {
+        {mobilePrimaryItems.map((item) => {
           const Icon = item.icon;
           return (
             <NavLink
@@ -88,9 +226,7 @@ export function AppShell() {
               className={({ isActive }) =>
                 cn(
                   "flex flex-1 flex-col items-center justify-center gap-1 py-1.5 min-h-[44px] rounded-lg transition-colors text-xs",
-                  isActive
-                    ? "text-focus-ring font-semibold"
-                    : "text-white/60 hover:text-white",
+                  isActive ? "text-focus-ring font-semibold" : "text-white/60 hover:text-white",
                 )
               }
             >
@@ -102,23 +238,57 @@ export function AppShell() {
                       <span className="absolute -bottom-1 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full bg-focus-ring" />
                     )}
                   </div>
-                  <span className="text-[11px] font-medium leading-none tracking-tight">
-                    {item.shortLabel}
-                  </span>
+                  <span className="text-[11px] font-medium leading-none tracking-tight">{item.shortLabel}</span>
                 </>
               )}
             </NavLink>
           );
         })}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              aria-label={lang === "th" ? "เมนูเพิ่มเติม" : "More menu"}
+              aria-current={mobileMoreIsActive ? "page" : undefined}
+              className={cn(
+                "flex min-w-0 flex-1 flex-col items-center justify-center gap-1 py-1.5 min-h-[44px] rounded-lg transition-colors text-xs",
+                mobileMoreIsActive ? "text-focus-ring font-semibold" : "text-white/60 hover:text-white",
+              )}
+            >
+              <MoreHorizontal className="h-5 w-5" />
+              <span className="text-[11px] font-medium leading-none tracking-tight">
+                {lang === "th" ? "เพิ่มเติม" : "More"}
+              </span>
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent side="top" align="end" className="mb-2 min-w-48">
+            {mobileMoreItems.map((item) => {
+              const Icon = item.icon;
+              return (
+                <DropdownMenuItem key={item.to} onSelect={() => navigate(item.to)}>
+                  <Icon className="mr-2 h-4 w-4 text-ink-muted" />
+                  {item.label}
+                </DropdownMenuItem>
+              );
+            })}
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel className="flex items-center gap-2">
+              <Languages className="h-4 w-4" />
+              {lang === "th" ? "ภาษา" : "Language"}
+            </DropdownMenuLabel>
+            <DropdownMenuItem onSelect={() => setLang("th")}>
+              {lang === "th" && <Check className="mr-2 h-4 w-4 text-accent" />}
+              {lang !== "th" && <span className="mr-6" />}
+              ไทย
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setLang("en")}>
+              {lang === "en" && <Check className="mr-2 h-4 w-4 text-accent" />}
+              {lang !== "en" && <span className="mr-6" />}
+              English
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </nav>
-
-      {/* Desktop Footer (hidden on mobile to keep viewport clean) */}
-      <footer className="hidden md:block border-t border-line/80 bg-surface/70">
-        <div className="mx-auto flex h-11 max-w-[1400px] items-center justify-between px-5 text-[11px] text-ink-faint">
-          <span>{t.nav.appTitle}</span>
-          <span className="hidden font-mono text-[10px] tracking-[0.08em] sm:inline">{t.nav.portal}</span>
-        </div>
-      </footer>
     </div>
   );
 }

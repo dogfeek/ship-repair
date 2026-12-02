@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Drawer } from "@/components/ui/Drawer.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { Field } from "@/components/ui/Field.tsx";
 import { Input } from "@/components/ui/Input.tsx";
+import { Select, SelectOption } from "@/components/ui/Select.tsx";
 import { toast } from "sonner";
 import { useLanguage } from "@/contexts/language.tsx";
 import { useTechnicians } from "@/api/team-members.ts";
@@ -11,7 +12,8 @@ import {
   useCreateDispatch,
   useUpdateDispatch,
   checkTechnicianScheduleConflict,
-  generateJobCode,
+  getTechnicianDayDispatches,
+  getAvailableTimeRanges,
   type TechnicianDispatch,
   DISPATCH_ROLES,
   DISPATCH_ROLE_LABELS,
@@ -22,20 +24,10 @@ import {
   type DispatchRole,
   type DispatchStatus,
 } from "@/api/technician-dispatches.ts";
-import { useUpdateProjectWorkOrder } from "@/api/project-work-orders.ts";
 import {
-  Clock,
-  Sun,
-  Sunrise,
-  Sunset,
-  UserCheck,
   Wrench,
-  Sparkles,
-  MapPin,
   AlertTriangle,
-  Ticket,
-  ShieldAlert,
-  Info,
+  Check,
 } from "lucide-react";
 import { cn } from "@/lib/utils.ts";
 
@@ -48,7 +40,15 @@ export function DispatchTechnicianDrawer({
   vesselName,
   workOrderNumber,
   workOrderTitle,
-  currentTechnicianIds = [],
+  workOrderStartDate,
+  workOrderEndDate,
+  workOrderPriority,
+  clientId,
+  clientName,
+  prefillTechnicianId,
+  prefillDate,
+  prefillStartTime,
+  prefillEndTime,
   editTarget,
 }: {
   open: boolean;
@@ -59,21 +59,37 @@ export function DispatchTechnicianDrawer({
   vesselName?: string;
   workOrderNumber?: string;
   workOrderTitle?: string;
+  workOrderStartDate?: string | null;
+  workOrderEndDate?: string | null;
+  workOrderPriority?: "low" | "medium" | "high" | "urgent";
+  clientId?: string | null;
+  clientName?: string | null;
   currentTechnicianIds?: string[];
+  prefillTechnicianId?: string | null;
+  prefillDate?: string | null;
+  prefillStartTime?: string | null;
+  prefillEndTime?: string | null;
   editTarget?: TechnicianDispatch | null;
 }) {
   const { lang, t } = useLanguage();
-  const { data: technicians = [] } = useTechnicians();
-  const { data: allDispatches = [] } = useAllDispatches();
+  const { data: technicians = [] } = useTechnicians({ enabled: open });
+  const { data: allDispatches = [] } = useAllDispatches({ enabled: open });
   const createDispatch = useCreateDispatch();
   const updateDispatch = useUpdateDispatch();
-  const updateWorkOrder = useUpdateProjectWorkOrder(projectId, workOrderId);
+
+  const woMinDate = workOrderStartDate ? workOrderStartDate.slice(0, 10) : "";
+  const woMaxDate = workOrderEndDate ? workOrderEndDate.slice(0, 10) : "";
 
   const activeTechnicians = useMemo(() => technicians.filter((m) => m.isActive), [technicians]);
 
-  const todayStr = new Date().toISOString().split("T")[0];
+  const now = new Date();
+  const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  let clampedDefaultDate = todayStr;
+  if (woMinDate && clampedDefaultDate < woMinDate) clampedDefaultDate = woMinDate;
+  if (woMaxDate && clampedDefaultDate > woMaxDate) clampedDefaultDate = woMaxDate;
 
-  const [technicianId, setTechnicianId] = useState("");
+  const [selectedTechIds, setSelectedTechIds] = useState<string[]>([]);
+  const primaryTechId = selectedTechIds[0] ?? "";
   const [date, setDate] = useState(todayStr);
   const [slotType, setSlotType] = useState<"morning" | "afternoon" | "full_day" | "custom">("full_day");
   const [startTime, setStartTime] = useState<string>(WORKING_HOURS.START);
@@ -81,12 +97,29 @@ export function DispatchTechnicianDrawer({
   const [role, setRole] = useState<DispatchRole>("mechanical");
   const [location, setLocation] = useState("main_engine_room");
   const [taskDescription, setTaskDescription] = useState("");
+  const [taskError, setTaskError] = useState(false);
   const [status, setStatus] = useState<DispatchStatus>("scheduled");
+  const [priority, setPriority] = useState<"low" | "medium" | "high" | "urgent">(workOrderPriority ?? "medium");
+  const [customJobNumber, setCustomJobNumber] = useState("");
+  const [requiredSkillsRaw, setRequiredSkillsRaw] = useState("");
+  const [requiredEquipmentRaw, setRequiredEquipmentRaw] = useState("");
+  const [completionNotes, setCompletionNotes] = useState("");
+
+  const toggleTechId = (id: string) => {
+    if (editTarget) {
+      setSelectedTechIds([id]);
+      return;
+    }
+    setSelectedTechIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
+    );
+  };
 
   useEffect(() => {
     if (!open) return;
+    setTaskError(false);
     if (editTarget) {
-      setTechnicianId(editTarget.technicianId);
+      setSelectedTechIds([editTarget.technicianId]);
       setDate(editTarget.date);
       setSlotType(editTarget.slotType);
       setStartTime(editTarget.startTime);
@@ -95,12 +128,18 @@ export function DispatchTechnicianDrawer({
       setLocation(editTarget.location ?? "main_engine_room");
       setTaskDescription(editTarget.taskDescription);
       setStatus(editTarget.status);
+      setPriority(editTarget.priority ?? workOrderPriority ?? "medium");
+      setCustomJobNumber(editTarget.scheduledJobNumber ?? "");
+      setRequiredSkillsRaw((editTarget.requiredSkills || []).join(", "));
+      setRequiredEquipmentRaw((editTarget.requiredEquipment || []).join(", "));
+      setCompletionNotes(editTarget.completionNotes ?? "");
     } else {
-      // Intelligently select the first available technician who isn't double-booked
+      const targetDate = prefillDate || clampedDefaultDate;
+      // Intelligently select the first available technician who isn't double-booked (unless prefilled)
       const firstFree = activeTechnicians.find((t) => {
         const conf = checkTechnicianScheduleConflict({
           technicianId: t.id,
-          date: todayStr,
+          date: targetDate,
           startTime: WORKING_HOURS.START,
           endTime: WORKING_HOURS.END,
           dispatches: allDispatches,
@@ -108,15 +147,63 @@ export function DispatchTechnicianDrawer({
         return !conf;
       });
 
-      setTechnicianId(firstFree?.id ?? activeTechnicians[0]?.id ?? "");
-      setDate(todayStr);
-      setSlotType("full_day");
-      setStartTime(WORKING_HOURS.START);
-      setEndTime(WORKING_HOURS.END);
+      const chosenTechId = prefillTechnicianId || firstFree?.id || activeTechnicians[0]?.id || "";
+      setSelectedTechIds(chosenTechId ? [chosenTechId] : []);
+      setDate(targetDate);
+
+      if (prefillStartTime && prefillEndTime) {
+        setStartTime(prefillStartTime);
+        setEndTime(prefillEndTime);
+        if (prefillStartTime === WORKING_HOURS.START && prefillEndTime === WORKING_HOURS.END) {
+          setSlotType("full_day");
+        } else if (prefillStartTime === WORKING_HOURS.MORNING_START && prefillEndTime === WORKING_HOURS.MORNING_END) {
+          setSlotType("morning");
+        } else if (prefillStartTime === WORKING_HOURS.AFTERNOON_START && prefillEndTime === WORKING_HOURS.AFTERNOON_END) {
+          setSlotType("afternoon");
+        } else {
+          setSlotType("custom");
+        }
+      } else {
+        const fullDayConf = chosenTechId
+          ? checkTechnicianScheduleConflict({
+              technicianId: chosenTechId,
+              date: targetDate,
+              startTime: WORKING_HOURS.START,
+              endTime: WORKING_HOURS.END,
+              dispatches: allDispatches,
+            })
+          : null;
+
+        if (fullDayConf) {
+          const freeSlots = getAvailableTimeRanges({
+            technicianId: chosenTechId,
+            date: targetDate,
+            dispatches: allDispatches,
+          });
+          if (freeSlots.length > 0) {
+            setSlotType("custom");
+            setStartTime(freeSlots[0].startTime);
+            setEndTime(freeSlots[0].endTime);
+          } else {
+            setSlotType("full_day");
+            setStartTime(WORKING_HOURS.START);
+            setEndTime(WORKING_HOURS.END);
+          }
+        } else {
+          setSlotType("full_day");
+          setStartTime(WORKING_HOURS.START);
+          setEndTime(WORKING_HOURS.END);
+        }
+      }
       setRole("mechanical");
       setLocation("main_engine_room");
       setTaskDescription("");
       setStatus("scheduled");
+      setPriority(workOrderPriority ?? "medium");
+      setCustomJobNumber("");
+      setRequiredSkillsRaw("");
+      setRequiredEquipmentRaw("");
+      setCompletionNotes("");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editTarget, open]);
@@ -153,17 +240,158 @@ export function DispatchTechnicianDrawer({
     setEndTime(end);
   };
 
-  const conflict = useMemo(() => {
-    if (!technicianId || !date || !startTime || !endTime) return null;
-    return checkTechnicianScheduleConflict({
-      technicianId,
-      date,
-      startTime,
-      endTime,
-      excludeDispatchId: editTarget?.id,
-      dispatches: allDispatches,
-    });
-  }, [technicianId, date, startTime, endTime, editTarget?.id, allDispatches]);
+  const isInvalidTimeRange = Boolean(startTime && endTime && startTime >= endTime);
+  const isDateOutOfRange = Boolean(date && ((woMinDate && date < woMinDate) || (woMaxDate && date > woMaxDate)));
+
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const isSubmittingRef = useRef(false);
+
+  const conflicts = useMemo(() => {
+    if (status === "cancelled" || selectedTechIds.length === 0 || !date || !startTime || !endTime || isInvalidTimeRange) {
+      return [];
+    }
+    const list: { techName: string; conflict: TechnicianDispatch }[] = [];
+    for (const id of selectedTechIds) {
+      const conf = checkTechnicianScheduleConflict({
+        technicianId: id,
+        date,
+        startTime,
+        endTime,
+        excludeDispatchId: editTarget?.id,
+        dispatches: allDispatches,
+      });
+      if (conf) {
+        const techName = activeTechnicians.find((t) => t.id === id)?.name || conf.technicianName;
+        list.push({ techName, conflict: conf });
+      }
+    }
+    return list;
+  }, [status, selectedTechIds, activeTechnicians, date, startTime, endTime, isInvalidTimeRange, editTarget?.id, allDispatches]);
+
+  const conflict = conflicts[0]?.conflict ?? null;
+
+  const techDayDispatches = useMemo(() => {
+    if (selectedTechIds.length === 0 || !date) return [];
+    const merged: TechnicianDispatch[] = [];
+    for (const id of selectedTechIds) {
+      merged.push(
+        ...getTechnicianDayDispatches({
+          technicianId: id,
+          date,
+          excludeDispatchId: editTarget?.id,
+          dispatches: allDispatches,
+        }),
+      );
+    }
+    return merged.sort((a, b) => a.startTime.localeCompare(b.startTime));
+  }, [selectedTechIds, date, editTarget?.id, allDispatches]);
+
+  const availableSlots = useMemo(() => {
+    if (selectedTechIds.length === 0 || !date) return [];
+    const toMins = (t: string) => {
+      const [h, m] = t.split(":").map(Number);
+      return h * 60 + m;
+    };
+    const toTime = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+
+    const computeFreeInWindow = (startStr: string, endStr: string) => {
+      const winStart = toMins(startStr);
+      const winEnd = toMins(endStr);
+      const booked = techDayDispatches
+        .map((d) => ({
+          start: Math.max(winStart, toMins(d.startTime)),
+          end: Math.min(winEnd, toMins(d.endTime)),
+        }))
+        .filter((b) => b.start < b.end)
+        .sort((a, b) => a.start - b.start);
+
+      const free: { startTime: string; endTime: string }[] = [];
+      let cursor = winStart;
+      for (const b of booked) {
+        if (b.start - cursor >= 30) {
+          free.push({ startTime: toTime(cursor), endTime: toTime(b.start) });
+        }
+        cursor = Math.max(cursor, b.end);
+      }
+      if (winEnd - cursor >= 30) {
+        free.push({ startTime: toTime(cursor), endTime: toTime(winEnd) });
+      }
+      return free;
+    };
+
+    const daytime = computeFreeInWindow(WORKING_HOURS.START, WORKING_HOURS.END);
+    if (daytime.length > 0) return daytime;
+    return computeFreeInWindow("00:00", "24:00");
+  }, [selectedTechIds.length, date, techDayDispatches]);
+
+  const presetConflicts = useMemo(() => {
+    if (selectedTechIds.length === 0 || !date) {
+      return { morning: false, afternoon: false, full_day: false };
+    }
+    const anyConflict = (s: string, e: string) =>
+      selectedTechIds.some((id) =>
+        Boolean(
+          checkTechnicianScheduleConflict({
+            technicianId: id,
+            date,
+            startTime: s,
+            endTime: e,
+            excludeDispatchId: editTarget?.id,
+            dispatches: allDispatches,
+          }),
+        ),
+      );
+    return {
+      morning: anyConflict(WORKING_HOURS.MORNING_START, WORKING_HOURS.MORNING_END),
+      afternoon: anyConflict(WORKING_HOURS.AFTERNOON_START, WORKING_HOURS.AFTERNOON_END),
+      full_day: anyConflict(WORKING_HOURS.START, WORKING_HOURS.END),
+    };
+  }, [selectedTechIds, date, editTarget?.id, allDispatches]);
+
+  const techDayCountMap = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const tech of activeTechnicians) {
+      const count = getTechnicianDayDispatches({
+        technicianId: tech.id,
+        date,
+        excludeDispatchId: editTarget?.id,
+        dispatches: allDispatches,
+      }).length;
+      if (count > 0) map.set(tech.id, count);
+    }
+    return map;
+  }, [activeTechnicians, date, editTarget?.id, allDispatches]);
+
+  const isStartTimeBusy = (tVal: string) =>
+    techDayDispatches.some((d) => d.startTime <= tVal && tVal < d.endTime);
+
+  const isEndTimeConflict = (tVal: string, targetStart = startTime) => {
+    if (tVal <= targetStart) return true;
+    if (selectedTechIds.length === 0 || !date) return false;
+    return selectedTechIds.some((id) =>
+      Boolean(
+        checkTechnicianScheduleConflict({
+          technicianId: id,
+          date,
+          startTime: targetStart,
+          endTime: tVal,
+          excludeDispatchId: editTarget?.id,
+          dispatches: allDispatches,
+        }),
+      ),
+    );
+  };
+
+  const handleStartTimeChange = (newStart: string) => {
+    setSlotType("custom");
+    setStartTime(newStart);
+    if (isEndTimeConflict(endTime, newStart)) {
+      const firstValidEnd = TIME_SLOT_OPTIONS.slice(1).find((tVal) => !isEndTimeConflict(tVal, newStart));
+      if (firstValidEnd) {
+        setEndTime(firstValidEnd);
+      }
+    }
+  };
 
   const techConflictMap = useMemo(() => {
     const map = new Map<string, TechnicianDispatch>();
@@ -195,16 +423,15 @@ export function DispatchTechnicianDrawer({
   }, [activeTechnicians, techConflictMap]);
 
   const previewJobCode = useMemo(() => {
-    if (editTarget?.jobCode) return editTarget.jobCode;
-    const tech = activeTechnicians.find((t) => t.id === technicianId);
-    return generateJobCode(date, workOrderNumber, tech?.name);
-  }, [editTarget, date, workOrderNumber, technicianId, activeTechnicians]);
+    return workOrderNumber || editTarget?.workOrderNumber || editTarget?.jobCode || "—";
+  }, [editTarget, workOrderNumber]);
 
   const handleSubmit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    if (isSubmittingRef.current) return;
 
-    if (!technicianId) {
-      toast.error(lang === "th" ? "กรุณาเลือกช่างเทคนิค" : "Please select a technician");
+    if (selectedTechIds.length === 0) {
+      toast.error(lang === "th" ? "กรุณาเลือกช่างเทคนิคอย่างน้อย 1 คน" : "Please select at least 1 technician");
       return;
     }
 
@@ -213,114 +440,163 @@ export function DispatchTechnicianDrawer({
       return;
     }
 
+    if ((woMinDate && date < woMinDate) || (woMaxDate && date > woMaxDate)) {
+      toast.error(
+        lang === "th"
+          ? `วันที่มอบหมายต้องอยู่ภายในช่วงใบสั่งงาน (${woMinDate || "—"} ถึง ${woMaxDate || "—"})`
+          : `Dispatch date must be within work order schedule (${woMinDate || "—"} to ${woMaxDate || "—"})`,
+      );
+      return;
+    }
+
     if (!location.trim()) {
       toast.error(lang === "th" ? "กรุณาเลือกจุดหน้างานบนเรือ (Work Location)" : "Please select work location");
       return;
     }
 
-    if (startTime === endTime) {
-      toast.error(lang === "th" ? "เวลาเริ่มต้นและเวลาสิ้นสุดต้องไม่ตรงกัน" : "Start time and end time cannot be the same");
+    if (!taskDescription.trim()) {
+      setTaskError(true);
+      toast.error(
+        lang === "th"
+          ? "กรุณาระบุรายละเอียดงาน / คำสั่งช่าง เพื่อให้ช่างทราบว่าต้องทำอะไร"
+          : "Please enter assigned task instructions for the technician",
+      );
       return;
     }
 
-    if (slotType !== "custom" && startTime > endTime) {
+    if (startTime >= endTime) {
       toast.error(
         lang === "th"
-          ? `เวลาเริ่มต้น (${startTime}) ต้องมาก่อนเวลาสิ้นสุด (${endTime}) หรือเลือกกะแบบกำหนดเอง`
+          ? `เวลาเริ่มต้น (${startTime}) ต้องมาก่อนเวลาสิ้นสุด (${endTime})`
           : `Start time (${startTime}) must be earlier than end time (${endTime})`,
       );
       return;
     }
 
-    if (conflict) {
+    if (conflicts.length > 0) {
+      const first = conflicts[0].conflict;
       toast.error(
         lang === "th"
-          ? `ไม่สามารถมอบหมายงานได้: ช่าง ${conflict.technicianName} ติดงาน${conflict.vesselName ? ` ที่เรือ "${conflict.vesselName}"` : ""} (${conflict.startTime} - ${conflict.endTime} น.)`
-          : `Cannot dispatch: ${conflict.technicianName} is already assigned (${conflict.startTime} - ${conflict.endTime})`,
+          ? `ไม่สามารถมอบหมายงานได้: ช่าง ${first.technicianName} ติดงาน${first.vesselName ? ` ที่เรือ "${first.vesselName}"` : ""} (${first.startTime} - ${first.endTime} น.)`
+          : `Cannot dispatch: ${first.technicianName} is already assigned (${first.startTime} - ${first.endTime})`,
       );
       return;
     }
 
-    const techObj = activeTechnicians.find((t) => t.id === technicianId);
-    const techName = techObj?.name ?? editTarget?.technicianName ?? "Technician";
+    const requiredSkills = requiredSkillsRaw
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const requiredEquipment = requiredEquipmentRaw
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const trimmedJobNo = customJobNumber.trim() || undefined;
+    const trimmedCompletionNotes = completionNotes.trim() || undefined;
 
+    isSubmittingRef.current = true;
+    setIsSubmitting(true);
     try {
       if (editTarget) {
+        const targetId = selectedTechIds[0];
+        const techObj = activeTechnicians.find((t) => t.id === targetId);
+        const techName = techObj?.name ?? editTarget.technicianName ?? "Technician";
         await updateDispatch.mutateAsync({
           id: editTarget.id,
-          technicianId,
+          technicianId: targetId,
           technicianName: techName,
-          vesselId,
-          vesselName,
-          workOrderNumber,
-          workOrderTitle,
+          vesselId: vesselId ?? editTarget.vesselId,
+          vesselName: vesselName ?? editTarget.vesselName,
+          workOrderNumber: workOrderNumber ?? editTarget.workOrderNumber,
+          workOrderTitle: workOrderTitle ?? editTarget.workOrderTitle,
           date,
           startTime,
           endTime,
           slotType,
           role,
           location,
-          taskDescription,
+          taskDescription: taskDescription.trim(),
           status,
+          priority,
+          scheduledJobNumber: trimmedJobNo,
+          requiredSkills,
+          requiredEquipment,
+          completionNotes: trimmedCompletionNotes,
+          clientId: clientId ?? undefined,
+          clientName: clientName ?? undefined,
         });
         toast.success(lang === "th" ? "อัปเดตการมอบหมายงานเรียบร้อย" : "Dispatch updated successfully");
       } else {
-        await createDispatch.mutateAsync({
-          workOrderId,
-          projectId,
-          vesselId,
-          vesselName,
-          workOrderNumber,
-          workOrderTitle,
-          jobCode: previewJobCode,
-          technicianId,
-          technicianName: techName,
-          date,
-          startTime,
-          endTime,
-          slotType,
-          role,
-          location,
-          taskDescription: taskDescription.trim() || (lang === "th" ? "ปฏิบัติงานตามใบสั่งงาน" : "Work according to work order instructions"),
-          status,
-        });
+        const assignedNames: string[] = [];
+        for (let idx = 0; idx < selectedTechIds.length; idx++) {
+          const targetId = selectedTechIds[idx];
+          const techObj = activeTechnicians.find((t) => t.id === targetId);
+          const techName = techObj?.name ?? "Technician";
+          const code = workOrderNumber || previewJobCode;
+          assignedNames.push(techName);
 
-        // Ensure this technician is registered in the Work Order (both assignedTo and technicianIds)
-        try {
-          await updateWorkOrder.mutateAsync({
-            assignedTo: technicianId,
-            technicianIds: currentTechnicianIds.includes(technicianId)
-              ? currentTechnicianIds
-              : [...currentTechnicianIds, technicianId],
+          await createDispatch.mutateAsync({
+            workOrderId,
+            projectId,
+            vesselId,
+            vesselName,
+            workOrderNumber,
+            workOrderTitle,
+            jobCode: code,
+            technicianId: targetId,
+            technicianName: techName,
+            date,
+            startTime,
+            endTime,
+            slotType,
+            role,
+            location,
+            taskDescription: taskDescription.trim(),
+            status,
+            priority,
+            scheduledJobNumber:
+              trimmedJobNo && selectedTechIds.length > 1
+                ? `${trimmedJobNo}-${idx + 1}`
+                : trimmedJobNo,
+            requiredSkills,
+            requiredEquipment,
+            completionNotes: trimmedCompletionNotes,
+            clientId: clientId ?? undefined,
+            clientName: clientName ?? undefined,
           });
-        } catch {
-          // non-fatal if backend network error
         }
 
         toast.success(
-          lang === "th"
-            ? `กระจายงานให้ช่าง ${techName} (${previewJobCode}) เรียบร้อย`
-            : `Assigned ${techName} (${previewJobCode}) successfully`,
+          selectedTechIds.length === 1
+            ? (lang === "th"
+                ? `กระจายงานให้ช่าง ${assignedNames[0]} (${previewJobCode}) เรียบร้อย`
+                : `Assigned ${assignedNames[0]} (${previewJobCode}) successfully`)
+            : (lang === "th"
+                ? `กระจายงานให้ช่าง ${selectedTechIds.length} คน (${assignedNames.join(", ")}) เรียบร้อย`
+                : `Dispatched ${selectedTechIds.length} technicians (${assignedNames.join(", ")})`),
         );
       }
       onOpenChange(false);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : (lang === "th" ? "เกิดข้อผิดพลาดในการบันทึก" : "Failed to save dispatch"));
+    } finally {
+      isSubmittingRef.current = false;
+      setIsSubmitting(false);
     }
   };
 
-  const selectedTech = activeTechnicians.find((t) => t.id === technicianId);
-  const isPending = createDispatch.isPending || updateDispatch.isPending;
+  const selectedTech = activeTechnicians.find((t) => t.id === primaryTechId);
+  const isPending = isSubmitting || createDispatch.isPending || updateDispatch.isPending;
 
   return (
     <Drawer
       open={open}
       onOpenChange={onOpenChange}
-      width="920px"
+      width="820px"
       title={
         editTarget
-          ? (lang === "th" ? "✏️ แก้ไขการจ่ายงานช่าง" : "✏️ Edit Technician Dispatch")
-          : (lang === "th" ? "👷 จ่ายงาน & ออก Job Code ให้ช่าง" : "Dispatch & Assign Technician")
+          ? (lang === "th" ? "แก้ไขการจ่ายงานช่าง" : "Edit Technician Dispatch")
+          : (lang === "th" ? "จ่ายงานช่างเทคนิค" : "Dispatch & Assign Technician")
       }
       subtitle={
         workOrderNumber
@@ -328,418 +604,475 @@ export function DispatchTechnicianDrawer({
           : undefined
       }
       footer={({ requestClose }) => (
-        <div className="flex w-full items-center justify-between">
-          <div className="hidden sm:flex items-center gap-2 text-[12px] text-ink-muted">
-            <Clock className="h-4 w-4 text-accent shrink-0" />
-            <span>
-              {lang === "th"
-                ? "เวลากะงานมาตรฐาน 08:00 - 17:00 น. (ปรับล่วงเวลา/โอทีได้ตามจริง)"
-                : "Shift standard: 08:00 - 17:00 (overtime & custom hours supported)"}
-            </span>
-          </div>
-          <div className="flex items-center gap-2.5 ml-auto">
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={requestClose}
-              disabled={isPending}
-              className="text-[13px] h-9.5 px-4"
-            >
-              {t.common.cancel}
-            </Button>
-            <Button
-              type="submit"
-              form="dispatch-tech-form"
-              disabled={isPending || Boolean(conflict)}
-              className={cn(
-                "gap-2 text-[13px] font-semibold h-9.5 px-5 shadow-sm text-white",
-                conflict
-                  ? "opacity-50 cursor-not-allowed bg-rose-600 hover:bg-rose-600"
-                  : "bg-accent hover:bg-accent/90",
-              )}
-              title={
-                conflict
-                  ? (lang === "th" ? "ไม่สามารถบันทึกได้เนื่องจากเวลาชนกัน" : "Cannot save due to schedule conflict")
-                  : undefined
-              }
-            >
-              <Wrench className="h-4 w-4" />
-              {isPending
-                ? t.common.saving
-                : editTarget
-                  ? t.common.save
-                  : (lang === "th" ? "จ่ายงานช่าง" : "Dispatch Technician")}
-            </Button>
-          </div>
+        <div className="flex w-full items-center justify-end gap-2.5">
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={requestClose}
+            disabled={isPending}
+            className="text-[13px] h-9 px-4"
+          >
+            {t.common.cancel}
+          </Button>
+          <Button
+            type="submit"
+            form="dispatch-tech-form"
+            disabled={
+              isPending || isInvalidTimeRange || isDateOutOfRange || Boolean(conflict) || selectedTechIds.length === 0
+            }
+            className={cn(
+              "gap-2 text-[13px] font-semibold h-9 px-5 shadow-xs",
+              conflict || isInvalidTimeRange || isDateOutOfRange
+                ? "opacity-50 cursor-not-allowed bg-rose-600 text-white hover:bg-rose-600"
+                : "bg-accent text-accent-ink hover:bg-accent-hover",
+            )}
+            title={
+              conflict
+                ? (lang === "th" ? "ไม่สามารถบันทึกได้เนื่องจากเวลาชนกัน" : "Cannot save due to schedule conflict")
+                : isDateOutOfRange
+                ? (lang === "th" ? "วันที่อยู่นอกช่วงใบสั่งงาน" : "Date is outside work order schedule")
+                : isInvalidTimeRange
+                ? (lang === "th" ? "เวลาเริ่มต้นต้องมาก่อนเวลาสิ้นสุด" : "Start time must be earlier than end time")
+                : undefined
+            }
+          >
+            <Wrench className="h-4 w-4" />
+            {isPending
+              ? t.common.saving
+              : editTarget
+                ? t.common.save
+                : selectedTechIds.length > 1
+                ? (lang === "th" ? `จ่ายงานช่าง (${selectedTechIds.length} คน)` : `Dispatch (${selectedTechIds.length})`)
+                : (lang === "th" ? "จ่ายงานช่าง" : "Dispatch Technician")}
+          </Button>
         </div>
       )}
     >
       <form id="dispatch-tech-form" onSubmit={handleSubmit} className="space-y-4">
         {/* Schedule Collision Alert Banner (High Visibility) */}
-        {conflict && (
-          <div className="rounded-(--radius-md) border border-rose-500/50 bg-rose-500/10 p-3.5 text-rose-700 dark:text-rose-300 space-y-1.5 animate-in fade-in duration-200 shadow-2xs">
+        {conflicts.length > 0 && (
+          <div className="rounded-(--radius-md) border border-rose-500/50 bg-rose-500/10 p-3.5 text-rose-800 space-y-1.5 animate-in fade-in duration-200 shadow-2xs">
             <div className="flex items-center gap-2 font-semibold text-[13px]">
-              <AlertTriangle className="h-4 w-4 shrink-0 text-rose-500" />
+              <AlertTriangle className="h-4 w-4 shrink-0 text-rose-600" />
               <span>
                 {lang === "th"
                   ? "ตรวจพบตารางงานชนกัน (Schedule Collision Detected)"
                   : "Schedule Collision Detected"}
               </span>
             </div>
-            <p className="text-[12px] leading-relaxed">
+            <div className="space-y-1 text-[12px] leading-relaxed">
+              {conflicts.map(({ techName, conflict: c }) => (
+                <p key={`${c.id}-${techName}`}>
+                  {lang === "th"
+                    ? `• ช่าง ${techName} มีคิวงาน${c.vesselName ? ` บนเรือ "${c.vesselName}"` : ""}${c.workOrderNumber ? ` (#${c.workOrderNumber})` : ""} วันที่ ${c.date} เวลา ${c.startTime} - ${c.endTime} น. อยู่แล้ว`
+                    : `• ${techName} is already assigned${c.vesselName ? ` on "${c.vesselName}"` : ""}${c.workOrderNumber ? ` (#${c.workOrderNumber})` : ""} on ${c.date} (${c.startTime} - ${c.endTime}).`}
+                </p>
+              ))}
+            </div>
+            <p className="text-[11px] font-medium text-rose-700">
               {lang === "th"
-                ? `ช่าง ${conflict.technicianName} มีคิวมอบหมายงาน${conflict.vesselName ? ` บนเรือ "${conflict.vesselName}"` : ""}${conflict.workOrderNumber ? ` (ใบสั่งงาน #${conflict.workOrderNumber})` : ""} ในวันที่ ${conflict.date} เวลา ${conflict.startTime} - ${conflict.endTime} น. อยู่แล้ว`
-                : `Technician ${conflict.technicianName} is already assigned${conflict.vesselName ? ` to vessel "${conflict.vesselName}"` : ""}${conflict.workOrderNumber ? ` (WO #${conflict.workOrderNumber})` : ""} on ${conflict.date} from ${conflict.startTime} to ${conflict.endTime}.`}
-            </p>
-            <p className="text-[11px] font-medium text-rose-600 dark:text-rose-400">
-              {lang === "th"
-                ? "⚠️ ระบบป้องกันไม่ให้ช่างคนเดียวกันรับงานซ้อนในเวลาเดียวกัน กรุณาเลือกช่างคนอื่น หรือปรับเปลี่ยนช่วงเวลากะงาน"
-                : "Double-booking across vessels is prevented. Please select another technician or adjust shift hours."}
+                ? "⚠️ ช่าง 1 คนสามารถรับหลายงานในวันเดียวกันได้ แต่เวลาต้องไม่ทับซ้อนกัน กรุณาคลิกเลือกช่วงเวลาว่างด้านขวา หรือปรับเวลาเริ่ม-สิ้นสุดใหม่"
+                : "A technician can take multiple jobs in one day as long as times do not overlap. Pick an available slot or adjust the start/end time."}
             </p>
           </div>
         )}
 
-        {/* 2-Column Balanced Form Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          {/* ============================================================== */}
-          {/* LEFT COLUMN: ช่างเทคนิค & ขอบเขตงาน (Technician & Assignment) */}
-          {/* ============================================================== */}
-          <div className="space-y-3.5 rounded-(--radius-lg) border border-line/70 bg-surface-subtle/30 p-4">
-            <div className="flex items-center gap-2 pb-1 border-b border-line/50">
-              <UserCheck className="h-4 w-4 text-accent" />
-              <h3 className="text-[13px] font-bold text-ink">
-                {lang === "th" ? "ข้อมูลช่าง & ขอบเขตงาน" : "Technician & Scope"}
-              </h3>
-            </div>
+        {/* Top: Task Instructions (Flat, clean) */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <label className="text-[12.5px] font-semibold text-ink">
+              {lang === "th" ? "คำสั่งงานช่าง *" : "Task Instructions *"}
+            </label>
+            <span className="text-[11px] text-ink-muted">
+              {lang === "th" ? "คลิกเลือกเทมเพลตด่วนได้:" : "Quick templates:"}
+            </span>
+          </div>
 
-            {/* Select Technician */}
-            <Field label={lang === "th" ? "เลือกช่างเทคนิค *" : "Select Technician *"}>
-              <select
-                value={technicianId}
-                onChange={(e) => setTechnicianId(e.target.value)}
-                className={cn(
-                  "flex h-9.5 w-full rounded-(--radius-md) border bg-surface px-3 text-sm text-ink outline-none focus:border-focus-ring font-medium shadow-2xs truncate",
-                  conflict ? "border-rose-500/70 bg-rose-500/5 text-rose-700 dark:text-rose-300" : "border-line",
-                )}
-              >
-                {availableTechs.length > 0 && (
-                  <optgroup label={lang === "th" ? `✅ ช่างที่ว่างพร้อมปฏิบัติงาน (${availableTechs.length})` : `✅ Available Technicians (${availableTechs.length})`}>
-                    {availableTechs.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.name} {m.profile?.employeeCode ? `(#${m.profile.employeeCode})` : ""} — {m.profile?.roleTitle[lang] ?? "ช่างเทคนิค"}
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
+          <div className="flex flex-wrap gap-1.5">
+            {TASK_INSTRUCTION_TEMPLATES.map((tpl) => {
+              const rawLabel = lang === "th" ? tpl.labelTh : tpl.labelEn;
+              const cleanLabel = rawLabel.replace(/^[^\p{L}\p{N}]+/u, "").trim();
+              return (
+                <button
+                  key={tpl.labelEn}
+                  type="button"
+                  onClick={() => {
+                    setTaskDescription(lang === "th" ? tpl.descTh : tpl.descEn);
+                    setTaskError(false);
+                  }}
+                  className="rounded-full border border-line bg-chrome/50 px-2.5 py-0.5 text-[11.5px] font-medium text-ink-muted transition hover:border-accent hover:bg-accent-tint hover:text-accent cursor-pointer"
+                >
+                  + {cleanLabel}
+                </button>
+              );
+            })}
+          </div>
 
-                {busyTechs.length > 0 && (
-                  <optgroup label={lang === "th" ? `⚠️ ติดงานอื่นในเวลานี้ (${busyTechs.length})` : `⚠️ Busy / Assigned (${busyTechs.length})`}>
-                    {busyTechs.map((m) => {
-                      const conf = techConflictMap.get(m.id);
-                      return (
-                        <option key={m.id} value={m.id}>
-                          ⚠️ [ติดงาน] {m.name} · {conf?.vesselName ? `เรือ ${conf.vesselName} ` : ""}({conf?.startTime}-{conf?.endTime})
-                        </option>
-                      );
-                    })}
-                  </optgroup>
-                )}
-              </select>
-            </Field>
-
-            {/* Technician Profile Snapshot Card */}
-            {selectedTech?.profile && (
-              <div
-                className={cn(
-                  "rounded-(--radius-md) border p-2.5 text-[11px] space-y-1 transition-colors",
-                  conflict
-                    ? "border-rose-500/40 bg-rose-500/5 text-rose-900 dark:text-rose-200"
-                    : "border-line/60 bg-surface text-ink-muted",
-                )}
-              >
-                <div className="flex items-center justify-between">
-                  <span className="font-semibold text-ink flex items-center gap-1.5">
-                    <span
-                      className={cn(
-                        "inline-block h-2 w-2 rounded-full",
-                        conflict ? "bg-rose-500 animate-pulse" : "bg-emerald-500",
-                      )}
-                    />
-                    {selectedTech.name}
-                    {conflict ? (
-                      <span className="rounded bg-rose-500/15 px-1.5 py-0.2 text-[10px] font-bold text-rose-600 dark:text-rose-400">
-                        {lang === "th" ? "ติดงานเรืออื่น" : "Busy on other vessel"}
-                      </span>
-                    ) : (
-                      <span className="rounded bg-emerald-500/15 px-1.5 py-0.2 text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
-                        {lang === "th" ? "พร้อมรับงาน" : "Available"}
-                      </span>
-                    )}
-                  </span>
-                  <span className="font-mono text-[10px] text-ink-faint">
-                    Code: #{selectedTech.profile.employeeCode || "N/A"}
-                  </span>
-                </div>
-                <div className="text-[11px]">
-                  <span className="text-ink-faint">{lang === "th" ? "ความเชี่ยวชาญ: " : "Specialty: "}</span>
-                  {selectedTech.profile.specialization[lang]}
-                </div>
-                <div className="flex items-center justify-between text-[11px] pt-0.5 border-t border-line/40">
-                  <span>📞 {selectedTech.profile.phone}</span>
-                  <span>{lang === "th" ? `ประสบการณ์ ${selectedTech.profile.yearsOfExperience} ปี` : `${selectedTech.profile.yearsOfExperience} yrs exp.`}</span>
-                </div>
-              </div>
+          <textarea
+            value={taskDescription}
+            onChange={(e) => {
+              setTaskDescription(e.target.value);
+              if (e.target.value.trim()) setTaskError(false);
+            }}
+            placeholder={
+              lang === "th"
+                ? "ระบุงานที่ช่างต้องทำหน้างาน หรือกดเลือกเทมเพลตด้านบน..."
+                : "Describe task instructions or pick a template above..."
+            }
+            rows={2}
+            className={cn(
+              "w-full rounded-lg border bg-surface px-3 py-2 text-[13px] text-ink focus:outline-hidden focus:ring-2 focus:ring-focus-ring/30",
+              taskError ? "border-danger focus:border-danger" : "border-line-strong focus:border-accent",
             )}
+          />
+          {taskError && (
+            <p className="text-[11.5px] font-semibold text-danger">
+              {lang === "th"
+                ? "กรุณาระบุคำสั่งงานเพื่อให้ช่างทราบว่าต้องปฏิบัติงานอะไร"
+                : "Task instructions are required."}
+            </p>
+          )}
+        </div>
 
-            {/* Role & Location (2 Sub-Columns) */}
-            <div className="grid grid-cols-2 gap-3">
-              <Field label={lang === "th" ? "บทบาทในงานนี้ *" : "Role / Function *"}>
-                <select
-                  value={role}
-                  onChange={(e) => setRole(e.target.value as DispatchRole)}
-                  className="flex h-9 w-full rounded-(--radius-md) border border-line bg-surface px-2.5 text-[13px] text-ink outline-none focus:border-focus-ring"
-                >
-                  {DISPATCH_ROLES.map((r) => (
-                    <option key={r} value={r}>
-                      {DISPATCH_ROLE_LABELS[r][lang]}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-
-              <Field label={lang === "th" ? "ตำแหน่งบนเรือ *" : "Work Location *"}>
-                <select
-                  value={location}
-                  onChange={(e) => setLocation(e.target.value)}
-                  className="flex h-9 w-full rounded-(--radius-md) border border-line bg-surface px-2.5 text-[13px] text-ink outline-none focus:border-focus-ring"
-                >
-                  {DISPATCH_LOCATIONS.map((loc) => (
-                    <option key={loc.value} value={loc.value}>
-                      {loc[lang]}
-                    </option>
-                  ))}
-                </select>
-              </Field>
+        {/* 2-Column Balanced Grid: Left = Technicians, Right = Date & Shift Time */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5 border-t border-line/70 pt-4">
+          {/* LEFT: Technician Selection */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-[12.5px] font-semibold text-ink">
+                {editTarget
+                  ? (lang === "th" ? "เลือกช่างเทคนิค *" : "Technician *")
+                  : (lang === "th" ? "เลือกช่างเทคนิค (เลือกได้หลายคน) *" : "Select Technician(s) *")}
+              </label>
+              {!editTarget && (
+                <span className="rounded-full bg-teal-50 border border-teal-200 px-2 py-0.5 text-[10.5px] font-semibold text-teal-800">
+                  {lang === "th" ? `เลือก ${selectedTechIds.length} คน` : `${selectedTechIds.length} selected`}
+                </span>
+              )}
             </div>
 
-            {/* Status & Job Code (2 Sub-Columns) */}
-            <div className="grid grid-cols-2 gap-3 items-end">
-              <Field label={lang === "th" ? "สถานะการมอบหมาย" : "Assignment Status"}>
-                <select
-                  value={status}
-                  onChange={(e) => setStatus(e.target.value as DispatchStatus)}
-                  className="flex h-9 w-full rounded-(--radius-md) border border-line bg-surface px-2.5 text-[13px] text-ink outline-none focus:border-focus-ring"
-                >
-                  <option value="scheduled">{lang === "th" ? "ตามกำหนดการ" : "Scheduled"}</option>
-                  <option value="in_progress">{lang === "th" ? "กำลังปฏิบัติงาน" : "In Progress"}</option>
-                  <option value="completed">{lang === "th" ? "เสร็จสิ้น" : "Completed"}</option>
-                  <option value="cancelled">{lang === "th" ? "ยกเลิก" : "Cancelled"}</option>
-                </select>
-              </Field>
+            <div className="max-h-56 overflow-y-auto space-y-1.5 pr-0.5">
+              {activeTechnicians.map((m) => {
+                const isSelected = selectedTechIds.includes(m.id);
+                const conf = techConflictMap.get(m.id);
+                const dayCount = techDayCountMap.get(m.id) ?? 0;
 
-              {/* Job Code Badge Box */}
-              <div className="flex flex-col justify-end">
-                <span className="text-[12px] font-medium text-ink-muted mb-1 block">
-                  {lang === "th" ? "รหัส Job Code (เช็คอิน)" : "Job Code"}
-                </span>
-                <div className="flex h-9 items-center justify-between rounded-(--radius-md) border border-accent/40 bg-accent-tint/30 px-2.5">
-                  <div className="flex items-center gap-1.5 overflow-hidden">
-                    <Ticket className="h-3.5 w-3.5 text-accent shrink-0" />
-                    <span className="font-mono text-[11px] font-bold text-accent truncate">
-                      {previewJobCode}
-                    </span>
-                  </div>
-                  <span className="shrink-0 rounded bg-accent/20 px-1 py-0.5 text-[9px] font-semibold text-accent uppercase">
-                    AUTO
-                  </span>
-                </div>
-              </div>
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => toggleTechId(m.id)}
+                    className={cn(
+                      "w-full text-left rounded-lg border p-2 transition flex items-center justify-between gap-2 cursor-pointer",
+                      isSelected && conf
+                        ? "border-rose-500 bg-rose-50"
+                        : isSelected
+                        ? "border-accent bg-accent-tint shadow-2xs"
+                        : conf
+                        ? "border-rose-200 bg-rose-50/50 hover:border-rose-300"
+                        : "border-line bg-surface hover:border-line-strong",
+                    )}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className={cn(
+                          "flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors",
+                          isSelected
+                            ? conf
+                              ? "border-rose-600 bg-rose-600 text-white"
+                              : "border-accent bg-accent text-white"
+                            : "border-line-strong bg-surface",
+                        )}
+                      >
+                        {isSelected && <Check className="h-3 w-3" />}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="text-[12.5px] font-semibold text-ink truncate">{m.name}</div>
+                        <div className="text-[11px] text-ink-muted truncate">
+                          {m.profile?.roleTitle?.[lang] ?? (lang === "th" ? "ช่างเทคนิค" : "Technician")}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="shrink-0">
+                      {conf ? (
+                        <span className="inline-flex items-center rounded bg-rose-100 border border-rose-300 px-1.5 py-0.5 font-mono text-[10px] font-bold text-rose-800">
+                          {`${conf.startTime}-${conf.endTime}`}
+                        </span>
+                      ) : dayCount > 0 ? (
+                        <span className="inline-flex items-center rounded bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800">
+                          {lang === "th" ? `${dayCount} งาน · ว่าง` : `${dayCount} job · Free`}
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center rounded bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800">
+                          {lang === "th" ? "ว่าง" : "Available"}
+                        </span>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
-          {/* ============================================================== */}
-          {/* RIGHT COLUMN: วันที่และกำหนดเวลากะงาน (Schedule & Shift Time) */}
-          {/* ============================================================== */}
-          <div className="space-y-3.5 rounded-(--radius-lg) border border-line/70 bg-surface-subtle/30 p-4">
-            <div className="flex items-center gap-2 pb-1 border-b border-line/50">
-              <Clock className="h-4 w-4 text-accent" />
-              <h3 className="text-[13px] font-bold text-ink">
-                {lang === "th" ? "กำหนดวัน & เวลากะงาน" : "Date & Shift Schedule"}
-              </h3>
-            </div>
-
-            {/* Date Picker */}
-            <Field label={lang === "th" ? "วันที่มอบหมายงาน *" : "Dispatch Date *"}>
+          {/* RIGHT: Date & Shift Time */}
+          <div className="space-y-3.5">
+            <Field
+              label={lang === "th" ? "วันที่ปฏิบัติงาน" : "Dispatch Date"}
+              required
+              error={
+                isDateOutOfRange
+                  ? lang === "th"
+                    ? `วันที่ต้องอยู่ในช่วงใบสั่งงาน (${woMinDate || "—"} → ${woMaxDate || "—"})`
+                    : `Date must be within work order schedule (${woMinDate || "—"} → ${woMaxDate || "—"})`
+                  : undefined
+              }
+              hint={
+                woMinDate || woMaxDate
+                  ? `${lang === "th" ? "ช่วงใบสั่งงาน:" : "Work Order:"} ${woMinDate || "—"} → ${woMaxDate || "—"}`
+                  : undefined
+              }
+            >
               <Input
                 type="date"
                 value={date}
+                min={woMinDate || undefined}
+                max={woMaxDate || undefined}
                 onChange={(e) => setDate(e.target.value)}
                 required
-                className="h-9.5 text-sm"
               />
             </Field>
 
-            {/* Working Shift Presets (Standard 3 shifts) */}
+            {techDayDispatches.length > 0 && (
+              <div className="rounded-lg border border-sky-200 bg-sky-50/70 p-2.5 space-y-1.5 text-[11px]">
+                <div className="font-semibold text-sky-900">
+                  {selectedTechIds.length > 1
+                    ? (lang === "th"
+                        ? `คิวงานที่มีอยู่ (${techDayDispatches.length} งาน)`
+                        : `Booked shifts (${techDayDispatches.length})`)
+                    : (lang === "th"
+                        ? `คิวงานของ ${selectedTech?.name || "ช่าง"} (${techDayDispatches.length} งาน)`
+                        : `${selectedTech?.name || "Tech"}'s booked shifts (${techDayDispatches.length})`)}
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  {techDayDispatches.map((d) => (
+                    <span
+                      key={d.id}
+                      className="inline-flex items-center rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 font-mono text-[10.5px] font-semibold text-amber-900"
+                    >
+                      {selectedTechIds.length > 1 ? `${d.technicianName}: ` : ""}
+                      {d.startTime}-{d.endTime}
+                    </span>
+                  ))}
+                </div>
+                {availableSlots.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1 pt-1">
+                    <span className="text-sky-800 font-medium">{lang === "th" ? "ช่วงว่าง:" : "Free:"}</span>
+                    {availableSlots.map((slot) => (
+                      <button
+                        key={`${slot.startTime}-${slot.endTime}`}
+                        type="button"
+                        onClick={() => handleCustomTime(slot.startTime, slot.endTime)}
+                        className={cn(
+                          "rounded-full border px-2 py-0.5 font-mono text-[10.5px] font-semibold transition cursor-pointer",
+                          startTime === slot.startTime && endTime === slot.endTime
+                            ? "border-emerald-600 bg-emerald-600 text-white"
+                            : "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100",
+                        )}
+                      >
+                        + {slot.startTime}-{slot.endTime}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Compact Shift Preset Pills */}
             <div className="space-y-1.5">
-              <label className="text-[12px] font-medium text-ink flex items-center justify-between">
-                <span>{lang === "th" ? "ช่วงเวลากะงานมาตรฐาน *" : "Standard Shift Presets *"}</span>
-                <span className="text-[10px] text-ink-faint">
-                  {lang === "th" ? "คลิกเพื่อเลือกเวลาด่วน" : "Quick 1-click select"}
-                </span>
+              <label className="text-[12px] font-semibold text-ink block">
+                {lang === "th" ? "กะงานด่วน" : "Quick Shift Presets"}
               </label>
               <div className="grid grid-cols-3 gap-2">
-                <button
-                  type="button"
-                  onClick={() => selectPresetSlot("morning")}
-                  className={cn(
-                    "flex flex-col items-center justify-center gap-1 rounded-(--radius-md) border p-2 text-center transition cursor-pointer",
-                    slotType === "morning"
-                      ? "border-accent bg-accent-tint text-accent font-semibold shadow-xs"
-                      : "border-line bg-surface text-ink-muted hover:border-accent/40 hover:text-ink",
-                  )}
-                >
-                  <Sunrise className="h-3.5 w-3.5 text-blue-500" />
-                  <span className="text-[11px]">{lang === "th" ? "ช่วงเช้า" : "Morning"}</span>
-                  <span className="font-mono text-[10px] text-ink-faint">08:00-12:00</span>
-                  <span className="text-[9px] text-ink-faint">(4 {t.common.hours})</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => selectPresetSlot("afternoon")}
-                  className={cn(
-                    "flex flex-col items-center justify-center gap-1 rounded-(--radius-md) border p-2 text-center transition cursor-pointer",
-                    slotType === "afternoon"
-                      ? "border-accent bg-accent-tint text-accent font-semibold shadow-xs"
-                      : "border-line bg-surface text-ink-muted hover:border-accent/40 hover:text-ink",
-                  )}
-                >
-                  <Sunset className="h-3.5 w-3.5 text-emerald-500" />
-                  <span className="text-[11px]">{lang === "th" ? "ช่วงบ่าย" : "Afternoon"}</span>
-                  <span className="font-mono text-[10px] text-ink-faint">13:00-17:00</span>
-                  <span className="text-[9px] text-ink-faint">(4 {t.common.hours})</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => selectPresetSlot("full_day")}
-                  className={cn(
-                    "flex flex-col items-center justify-center gap-1 rounded-(--radius-md) border p-2 text-center transition cursor-pointer",
-                    slotType === "full_day"
-                      ? "border-accent bg-accent-tint text-accent font-semibold shadow-xs"
-                      : "border-line bg-surface text-ink-muted hover:border-accent/40 hover:text-ink",
-                  )}
-                >
-                  <Sun className="h-3.5 w-3.5 text-amber-500" />
-                  <span className="text-[11px]">{lang === "th" ? "เต็มวันปกติ" : "Full Day"}</span>
-                  <span className="font-mono text-[10px] text-ink-faint">08:00-17:00</span>
-                  <span className="text-[9px] text-ink-faint">(8 {t.common.hours})</span>
-                </button>
+                {(
+                  [
+                    { key: "morning", label: lang === "th" ? "เช้า 08-12" : "Morning 08-12", busy: presetConflicts.morning },
+                    { key: "afternoon", label: lang === "th" ? "บ่าย 13-17" : "Afternoon 13-17", busy: presetConflicts.afternoon },
+                    { key: "full_day", label: lang === "th" ? "เต็มวัน 08-17" : "Full Day 08-17", busy: presetConflicts.full_day },
+                  ] as const
+                ).map((preset) => (
+                  <button
+                    key={preset.key}
+                    type="button"
+                    onClick={() => selectPresetSlot(preset.key)}
+                    className={cn(
+                      "rounded-lg border px-2 py-2 text-center text-[11.5px] font-semibold transition cursor-pointer",
+                      slotType === preset.key
+                        ? "border-accent bg-accent-tint text-accent shadow-2xs"
+                        : preset.busy
+                        ? "border-rose-300 bg-rose-50/60 text-rose-700"
+                        : "border-line bg-surface text-ink-muted hover:border-line-strong hover:text-ink",
+                    )}
+                  >
+                    {preset.label}
+                  </button>
+                ))}
               </div>
             </div>
 
-            {/* Time Picker Inputs: 24-Hour Selection */}
+            {/* Start / End Time */}
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
-                <label className="text-[12px] font-medium text-ink">
-                  {lang === "th" ? "กำหนดเวลาเริ่ม - สิ้นสุด (24 ชม.)" : "Work Hours (24-Hour)"}
+                <label className="text-[12px] font-semibold text-ink">
+                  {lang === "th" ? "เวลาเริ่ม - สิ้นสุด *" : "Work Hours *"}
                 </label>
                 {calculatedHours > 0 && (
-                  <span className="text-[11px] font-mono text-accent font-semibold bg-accent-tint/60 px-2 py-0.5 rounded">
-                    {lang === "th" ? `รวม: ${calculatedHours} ชม.` : `Total: ${calculatedHours} hrs`}
+                  <span className="rounded bg-teal-50 border border-teal-200 px-2 py-0.5 font-mono text-[11px] font-semibold text-teal-800">
+                    {lang === "th" ? `รวม ${calculatedHours} ชม.` : `Total: ${calculatedHours} hrs`}
                   </span>
                 )}
               </div>
 
               <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="text-[11px] text-ink-muted block mb-1">
-                    {lang === "th" ? "เวลาเริ่มงาน" : "Start Time"}
-                  </label>
-                  <select
-                    value={startTime}
-                    onChange={(e) => handleCustomTime(e.target.value, endTime)}
-                    className="flex h-9 w-full rounded-(--radius-md) border border-line bg-surface px-2.5 text-sm text-ink outline-none focus:border-focus-ring font-mono"
-                  >
-                    {TIME_SLOT_OPTIONS.slice(0, -1).map((tVal) => (
-                      <option key={tVal} value={tVal}>
-                        {tVal}{lang === "th" ? " น." : ""}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <Select value={startTime} onValueChange={handleStartTimeChange} className="font-mono">
+                  {TIME_SLOT_OPTIONS.slice(0, -1).map((tVal) => {
+                    const busy = isStartTimeBusy(tVal);
+                    return (
+                      <SelectOption key={tVal} value={tVal} disabled={busy}>
+                        <span className="flex items-center gap-2 font-mono text-[12.5px]">
+                          <span className={cn("h-2 w-2 rounded-full shrink-0", busy ? "bg-rose-500" : "bg-emerald-500")} />
+                          <span className={busy ? "text-rose-600/80 line-through" : "text-ink"}>{tVal}</span>
+                        </span>
+                      </SelectOption>
+                    );
+                  })}
+                </Select>
 
-                <div>
-                  <label className="text-[11px] text-ink-muted block mb-1">
-                    {lang === "th" ? "เวลาเสร็จงาน" : "End Time"}
-                  </label>
-                  <select
-                    value={endTime}
-                    onChange={(e) => handleCustomTime(startTime, e.target.value)}
-                    className="flex h-9 w-full rounded-(--radius-md) border border-line bg-surface px-2.5 text-sm text-ink outline-none focus:border-focus-ring font-mono"
-                  >
-                    {TIME_SLOT_OPTIONS.slice(1).map((tVal) => (
-                      <option key={tVal} value={tVal}>
-                        {tVal}{lang === "th" ? " น." : ""}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <Select value={endTime} onValueChange={(val) => handleCustomTime(startTime, val)} className="font-mono">
+                  {TIME_SLOT_OPTIONS.slice(1)
+                    .filter((tVal) => tVal > startTime || tVal === endTime)
+                    .map((tVal) => {
+                      const overlaps = isEndTimeConflict(tVal);
+                      return (
+                        <SelectOption key={tVal} value={tVal} disabled={overlaps}>
+                          <span className="flex items-center gap-2 font-mono text-[12.5px]">
+                            <span className={cn("h-2 w-2 rounded-full shrink-0", overlaps ? "bg-rose-500" : "bg-emerald-500")} />
+                            <span className={overlaps ? "text-rose-600/80 line-through" : "text-ink"}>{tVal}</span>
+                          </span>
+                        </SelectOption>
+                      );
+                    })}
+                </Select>
               </div>
-            </div>
-
-            {/* Standard Shift Notice */}
-            <div className="flex items-center gap-2 rounded-(--radius-md) border border-line/60 bg-chrome/40 p-2 text-[11px] text-ink-muted">
-              <Info className="h-3.5 w-3.5 text-accent shrink-0" />
-              <span>
-                {lang === "th"
-                  ? "กะปกติ 08:00 - 17:00 น. พักเที่ยง 12:00 - 13:00 น. ปรับเวลานอกกะหรือโอทีได้อิสระ"
-                  : "Standard: 08:00 - 17:00 (Lunch 12:00-13:00). Custom OT hours supported."}
-              </span>
+              {isInvalidTimeRange && (
+                <p className="text-xs font-medium text-danger">
+                  {lang === "th"
+                    ? `เวลาเริ่มต้น (${startTime}) ต้องมาก่อนเวลาสิ้นสุด (${endTime})`
+                    : `Start time (${startTime}) must be earlier than end time (${endTime})`}
+                </p>
+              )}
             </div>
           </div>
         </div>
 
-        {/* ============================================================== */}
-        {/* FULL WIDTH: รายละเอียดงาน & คำสั่งช่าง (Task Instructions)      */}
-        {/* ============================================================== */}
-        <div className="space-y-2 rounded-(--radius-lg) border border-line/70 bg-surface-subtle/30 p-4">
-          <div className="flex items-center justify-between">
-            <label className="text-[12px] font-bold text-ink flex items-center gap-1.5">
-              <Wrench className="h-3.5 w-3.5 text-accent" />
-              <span>{lang === "th" ? "รายละเอียดงานที่มอบหมาย / คำสั่งช่าง *" : "Assigned Task Instructions *"}</span>
-            </label>
-            <span className="text-[11px] text-ink-faint flex items-center gap-1">
-              <Sparkles className="h-3 w-3 text-accent" />
-              {lang === "th" ? "เลือกเทมเพลตคำสั่งงานด่วน:" : "Quick templates:"}
-            </span>
-          </div>
-
-          {/* Quick Task Template Chips */}
-          <div className="flex flex-wrap gap-1.5">
-            {TASK_INSTRUCTION_TEMPLATES.map((tpl) => (
-              <button
-                key={tpl.labelEn}
-                type="button"
-                onClick={() => setTaskDescription(lang === "th" ? tpl.descTh : tpl.descEn)}
-                className="rounded border border-line bg-surface px-2.5 py-1 text-[11px] text-ink-muted transition hover:border-accent hover:text-ink hover:bg-accent-tint/40 cursor-pointer shadow-2xs"
+        {/* Assignment & Scheduled Job Details (Unified 4-Row Grid) */}
+        <div className="border-t border-line/70 pt-4 space-y-3.5">
+          {/* Row 1: Role & Location */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <Field label={lang === "th" ? "บทบาทในงาน" : "Role"} required>
+              <select
+                value={role}
+                onChange={(e) => setRole(e.target.value as DispatchRole)}
+                className="flex h-10 w-full rounded-lg border border-line-strong bg-surface px-3 text-[13px] text-ink outline-none focus:border-accent focus:ring-2 focus:ring-focus-ring/30"
               >
-                + {lang === "th" ? tpl.labelTh : tpl.labelEn}
-              </button>
-            ))}
+                {DISPATCH_ROLES.map((r) => (
+                  <option key={r} value={r}>
+                    {DISPATCH_ROLE_LABELS[r][lang]}
+                  </option>
+                ))}
+              </select>
+            </Field>
+
+            <Field label={lang === "th" ? "ตำแหน่งบนเรือ" : "Location"} required>
+              <select
+                value={location}
+                onChange={(e) => setLocation(e.target.value)}
+                className="flex h-10 w-full rounded-lg border border-line-strong bg-surface px-3 text-[13px] text-ink outline-none focus:border-accent focus:ring-2 focus:ring-focus-ring/30"
+              >
+                {DISPATCH_LOCATIONS.map((loc) => (
+                  <option key={loc.value} value={loc.value}>
+                    {loc[lang]}
+                  </option>
+                ))}
+              </select>
+            </Field>
           </div>
 
-          <textarea
-            value={taskDescription}
-            onChange={(e) => setTaskDescription(e.target.value)}
-            placeholder={
-              lang === "th"
-                ? "เช่น ตรวจสอบซีลเพลาใบจักรช่วงเช้า หรือคลิกเลือกเทมเพลตคำสั่งงานด้านบน..."
-                : "e.g. Disassemble and inspect propeller shaft seal kit, or click a template above..."
-            }
-            rows={2}
-            className="w-full rounded-(--radius-md) border border-line bg-surface px-3 py-2 text-[13px] text-ink focus:border-focus-ring focus:outline-hidden"
-          />
+          {/* Row 2: Assignment Status, Priority, Scheduled Job Number */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+            <Field label={lang === "th" ? "สถานะการมอบหมาย" : "Assignment Status"}>
+              <select
+                value={status}
+                onChange={(e) => setStatus(e.target.value as DispatchStatus)}
+                className="flex h-10 w-full rounded-lg border border-line-strong bg-surface px-3 text-[13px] text-ink outline-none focus:border-accent focus:ring-2 focus:ring-focus-ring/30"
+              >
+                <option value="scheduled">{lang === "th" ? "ตามกำหนดการ" : "Scheduled"}</option>
+                <option value="in_progress">{lang === "th" ? "กำลังปฏิบัติงาน" : "In Progress"}</option>
+                <option value="completed">{lang === "th" ? "เสร็จสิ้น" : "Completed"}</option>
+                <option value="cancelled">{lang === "th" ? "ยกเลิก" : "Cancelled"}</option>
+              </select>
+            </Field>
+
+            <Field label={lang === "th" ? "ความสำคัญ (Priority)" : "Priority"}>
+              <select
+                value={priority}
+                onChange={(e) => setPriority(e.target.value as "low" | "medium" | "high" | "urgent")}
+                className="flex h-10 w-full rounded-lg border border-line-strong bg-surface px-3 text-[13px] text-ink outline-none focus:border-accent focus:ring-2 focus:ring-focus-ring/30"
+              >
+                <option value="low">{lang === "th" ? "ต่ำ (Low)" : "Low"}</option>
+                <option value="medium">{lang === "th" ? "ปานกลาง (Medium)" : "Medium"}</option>
+                <option value="high">{lang === "th" ? "สูง (High)" : "High"}</option>
+                <option value="urgent">{lang === "th" ? "เร่งด่วน (Urgent)" : "Urgent"}</option>
+              </select>
+            </Field>
+
+            <Field label={lang === "th" ? "เลขที่ Scheduled Job (ถ้ากำหนดเอง)" : "Scheduled Job Number"}>
+              <Input
+                value={customJobNumber}
+                onChange={(e) => setCustomJobNumber(e.target.value)}
+                placeholder={lang === "th" ? `อัตโนมัติ: ${workOrderNumber || "WO"}-...` : `Auto: ${workOrderNumber || "WO"}-...`}
+                className="font-mono text-[12.5px]"
+              />
+            </Field>
+          </div>
+
+          {/* Row 3: Required Skills & Required Equipment */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <Field label={lang === "th" ? "ทักษะที่ต้องการ (คั่นด้วยจุลภาค)" : "Required Skills"}>
+              <Input
+                value={requiredSkillsRaw}
+                onChange={(e) => setRequiredSkillsRaw(e.target.value)}
+                placeholder={lang === "th" ? "เช่น Shaft Alignment, Welding" : "e.g. Shaft Alignment, Welding"}
+              />
+            </Field>
+
+            <Field label={lang === "th" ? "อุปกรณ์ที่ต้องใช้ (คั่นด้วยจุลภาค)" : "Required Equipment"}>
+              <Input
+                value={requiredEquipmentRaw}
+                onChange={(e) => setRequiredEquipmentRaw(e.target.value)}
+                placeholder={lang === "th" ? "เช่น Torque Wrench, Megger" : "e.g. Torque Wrench, Megger"}
+              />
+            </Field>
+          </div>
+
+          {/* Row 4: Completion Notes */}
+          <Field label={lang === "th" ? "หมายเหตุสรุปงาน (ถ้ามี)" : "Completion Notes (Optional)"}>
+            <Input
+              value={completionNotes}
+              onChange={(e) => setCompletionNotes(e.target.value)}
+              placeholder={lang === "th" ? "บันทึกเพิ่มเติมหลังปฏิบัติงาน" : "Post-work notes or remarks"}
+            />
+          </Field>
         </div>
       </form>
     </Drawer>

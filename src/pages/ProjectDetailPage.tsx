@@ -55,6 +55,8 @@ import { useWorkTypes } from "@/api/work-types.ts";
 import { useClients } from "@/api/clients.ts";
 import { useProjectJobParts } from "@/api/job-parts.ts";
 import { useLanguage } from "@/contexts/language.tsx";
+import { useCurrentUser } from "@/contexts/current-user.tsx";
+import { PERMISSIONS } from "@/lib/permissions.ts";
 import { ApiError } from "@/api/client.ts";
 import { cn } from "@/lib/utils.ts";
 
@@ -65,11 +67,15 @@ function WorkOrderRow({
   projectId,
   workOrder,
   onEdit,
+  canUpdate,
+  canDelete,
 }: {
   vesselId: string;
   projectId: string;
   workOrder: ProjectWorkOrder;
   onEdit: () => void;
+  canUpdate: boolean;
+  canDelete: boolean;
 }) {
   const { lang, t } = useLanguage();
   const update = useUpdateProjectWorkOrder(projectId, workOrder.id);
@@ -84,6 +90,14 @@ function WorkOrderRow({
   }, [workOrder.workTypeId, workTypes]);
 
   const patch = async (field: "status" | "priority", value: string) => {
+    if (field === "status" && value === "cancelled") {
+      const confirmCancel = window.confirm(
+        lang === "th"
+          ? `คุณแน่ใจหรือไม่ว่าต้องการยกเลิกใบสั่งงาน #${workOrder.number}?`
+          : `Are you sure you want to cancel work order #${workOrder.number}?`,
+      );
+      if (!confirmCancel) return;
+    }
     try {
       await update.mutateAsync({ [field]: value } as never);
     } catch (err) {
@@ -96,6 +110,32 @@ function WorkOrderRow({
       await del.mutateAsync(workOrder.id);
       toast.success(lang === "th" ? `ลบใบสั่งงาน ${workOrder.number} เรียบร้อย` : `Deleted ${workOrder.number}`);
     } catch (err) {
+      const errMsg = err instanceof Error ? err.message : String(err);
+      if (
+        errMsg.includes("chk_work_sessions_one_target") ||
+        errMsg.includes("work_sessions") ||
+        errMsg.includes("violates check constraint") ||
+        errMsg.includes("foreign key")
+      ) {
+        const confirmCancel = window.confirm(
+          lang === "th"
+            ? `ไม่สามารถลบใบสั่งงาน ${workOrder.number} ออกจากระบบได้ เนื่องจากมีบันทึกเวลาทำงานหรือรายงานของช่างผูกอยู่แล้วในฐานข้อมูล\n\nต้องการเปลี่ยนสถานะเป็น "ยกเลิก (Cancelled)" แทนหรือไม่?`
+            : `Cannot permanently delete work order ${workOrder.number} because technician work sessions or field reports are already attached.\n\nWould you like to mark its status as "Cancelled" instead?`
+        );
+        if (confirmCancel) {
+          try {
+            await update.mutateAsync({ status: "cancelled" } as never);
+            toast.success(
+              lang === "th"
+                ? `ยกเลิกและซ่อนใบสั่งงาน ${workOrder.number} เรียบร้อยแล้ว`
+                : `Cancelled and hidden ${workOrder.number} from the list`
+            );
+          } catch (updateErr) {
+            toast.error(updateErr instanceof ApiError ? updateErr.message : "Failed to cancel work order");
+          }
+        }
+        return;
+      }
       toast.error(err instanceof ApiError ? err.message : "Failed to delete work order");
     }
   };
@@ -106,11 +146,11 @@ function WorkOrderRow({
   const priorityColorClass = useMemo(() => {
     switch (workOrder.priority) {
       case "urgent":
-        return "border-l-[3.5px] border-l-rose-500 bg-rose-500/[0.02]";
+        return "border-l-[3.5px] border-l-red-600 bg-red-500/[0.03]";
       case "high":
-        return "border-l-[3.5px] border-l-amber-500 bg-amber-500/[0.02]";
+        return "border-l-[3.5px] border-l-orange-500 bg-orange-500/[0.03]";
       case "medium":
-        return "border-l-[3.5px] border-l-[#40E0D0] bg-[#40E0D0]/[0.02]";
+        return "border-l-[3.5px] border-l-sky-500 bg-sky-500/[0.02]";
       case "low":
       default:
         return "border-l-[3.5px] border-l-slate-300";
@@ -134,7 +174,7 @@ function WorkOrderRow({
                 {workOrder.title}
               </Link>
               {workOrder.billable && (
-                <span className="inline-flex items-center px-1.5 py-0.2 rounded text-[10px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-300/40">
+                <span className="inline-flex items-center px-1.5 py-0.2 rounded text-[10px] font-semibold bg-emerald-500/10 text-emerald-700 border border-emerald-300/40">
                   {t.projectDetail.orders.billable}
                 </span>
               )}
@@ -168,7 +208,7 @@ function WorkOrderRow({
           value={workOrder.status}
           options={WORK_ORDER_STATUSES}
           onChange={(v) => patch("status", v)}
-          disabled={update.isPending}
+          disabled={!canUpdate || update.isPending}
         />
       </TableCell>
 
@@ -178,7 +218,7 @@ function WorkOrderRow({
           value={workOrder.priority}
           options={WORK_ORDER_PRIORITIES}
           onChange={(v) => patch("priority", v)}
-          disabled={update.isPending}
+          disabled={!canUpdate || update.isPending}
         />
       </TableCell>
 
@@ -213,28 +253,32 @@ function WorkOrderRow({
           >
             <ExternalLink className="h-4 w-4" />
           </Link>
-          <button
-            onClick={onEdit}
-            className="flex h-8 w-8 items-center justify-center rounded-(--radius-sm) p-1 text-ink-faint transition hover:bg-surface hover:text-ink active:scale-90 cursor-pointer"
-            aria-label={t.common.edit}
-            title={t.common.edit}
-          >
-            <Pencil className="h-3.5 w-3.5" />
-          </button>
-          <ConfirmPopover
-            trigger={
-              <button
-                className="flex h-8 w-8 items-center justify-center rounded-(--radius-sm) p-1 text-ink-faint transition hover:bg-danger-tint hover:text-danger active:scale-90 cursor-pointer"
-                aria-label={t.common.delete}
-                title={t.common.delete}
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-              </button>
-            }
-            title={`${t.common.delete} ${workOrder.number}?`}
-            loading={del.isPending}
-            onConfirm={handleDelete}
-          />
+          {canUpdate && (
+            <button
+              onClick={onEdit}
+              className="flex h-8 w-8 items-center justify-center rounded-(--radius-sm) p-1 text-ink-faint transition hover:bg-surface hover:text-ink active:scale-90 cursor-pointer"
+              aria-label={t.common.edit}
+              title={t.common.edit}
+            >
+              <Pencil className="h-3.5 w-3.5" />
+            </button>
+          )}
+          {canDelete && (
+            <ConfirmPopover
+              trigger={
+                <button
+                  className="flex h-8 w-8 items-center justify-center rounded-(--radius-sm) p-1 text-ink-faint transition hover:bg-danger-tint hover:text-danger active:scale-90 cursor-pointer"
+                  aria-label={t.common.delete}
+                  title={t.common.delete}
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              }
+              title={`${t.common.delete} ${workOrder.number}?`}
+              loading={del.isPending}
+              onConfirm={handleDelete}
+            />
+          )}
         </div>
       </TableCell>
     </TableRow>
@@ -243,6 +287,12 @@ function WorkOrderRow({
 
 export default function ProjectDetailPage() {
   const { lang, t } = useLanguage();
+  const { hasPermission } = useCurrentUser();
+  const canCreateOrder = hasPermission(PERMISSIONS.WORK_ORDERS_CREATE);
+  const canUpdateOrder = hasPermission(PERMISSIONS.WORK_ORDERS_UPDATE);
+  const canDeleteOrder = hasPermission(PERMISSIONS.WORK_ORDERS_DELETE);
+  const canUpdateProject = hasPermission(PERMISSIONS.PROJECTS_UPDATE);
+  const canDeleteProject = hasPermission(PERMISSIONS.PROJECTS_DELETE);
   const { vesselId, projectId } = useParams<{ vesselId: string; projectId: string }>();
   const navigate = useNavigate();
   const { data: vessel } = useVessel(vesselId);
@@ -273,7 +323,7 @@ export default function ProjectDetailPage() {
 
   // Project statistics calculation
   const stats = useMemo(() => {
-    const list = workOrders ?? [];
+    const list = (workOrders ?? []).filter((w) => w.status !== "cancelled");
     const totalCount = list.length;
     const completedCount = list.filter((w) => w.status === "completed").length;
     const totalProgress = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
@@ -294,13 +344,15 @@ export default function ProjectDetailPage() {
 
   // Status counts for AdminCN filter tabs
   const statusCounts = useMemo(() => {
-    const list = workOrders ?? [];
+    const allOrders = workOrders ?? [];
+    const list = allOrders.filter((w) => w.status !== "cancelled");
     return {
       all: list.length,
       open: list.filter((w) => w.status === "open").length,
       in_progress: list.filter((w) => w.status === "in_progress").length,
       on_hold: list.filter((w) => w.status === "on_hold").length,
       completed: list.filter((w) => w.status === "completed").length,
+      cancelled: allOrders.filter((w) => w.status === "cancelled").length,
     };
   }, [workOrders]);
 
@@ -308,9 +360,12 @@ export default function ProjectDetailPage() {
   // Sorted by operational importance: urgent/high priority and active (in_progress/on_hold) first
   const filteredWorkOrders = useMemo(() => {
     if (!workOrders) return [];
-    let list = workOrders;
+    let list =
+      statusFilter === "cancelled"
+        ? workOrders.filter((w) => w.status === "cancelled")
+        : workOrders.filter((w) => w.status !== "cancelled");
 
-    if (statusFilter !== "all") {
+    if (statusFilter !== "all" && statusFilter !== "cancelled") {
       list = list.filter((w) => w.status === statusFilter);
     }
 
@@ -322,12 +377,12 @@ export default function ProjectDetailPage() {
     if (q) {
       list = list.filter(
         (w) =>
-          w.title.toLowerCase().includes(q) ||
-          w.number.toLowerCase().includes(q) ||
-          w.status.toLowerCase().includes(q) ||
-          w.priority.toLowerCase().includes(q) ||
-          w.jobSystem?.toLowerCase().includes(q) ||
-          w.technicians.some((t) => t.name.toLowerCase().includes(q)),
+          (w.title || "").toLowerCase().includes(q) ||
+          (w.number || "").toLowerCase().includes(q) ||
+          (w.status || "").toLowerCase().includes(q) ||
+          (w.priority || "").toLowerCase().includes(q) ||
+          (w.jobSystem || "").toLowerCase().includes(q) ||
+          (w.technicians || []).some((t) => (t?.name || "").toLowerCase().includes(q)),
       );
     }
 
@@ -373,7 +428,7 @@ export default function ProjectDetailPage() {
   };
 
   if (isLoading) return <div className="h-40 animate-pulse bg-chrome" />;
-  if (isError) {
+  if (isError && !project) {
     return (
       <div className="mx-auto max-w-[640px] px-5 py-8">
         <EmptyState
@@ -391,7 +446,7 @@ export default function ProjectDetailPage() {
   }
   if (!project) return <div className="p-10 text-center text-sm text-ink-muted">Project not found.</div>;
 
-  const currencySymbol = lang === "th" ? "฿" : "$";
+  const currencySymbol = "฿";
 
   const facts: { label: string; value: React.ReactNode }[] = [
     { label: lang === "th" ? "เจ้าของเรือ" : "Owner", value: project.ownerName },
@@ -414,7 +469,7 @@ export default function ProjectDetailPage() {
 
       <div className="mx-auto max-w-[1200px] px-4 sm:px-5 py-4 sm:py-6">
         {/* Project Command Deck Hero (30% Deep Navy, 10% Turquoise Highlights, 60% Canvas Context) */}
-        <div className="mb-6 rounded-(--radius-lg) border border-navy-800/80 bg-gradient-to-br from-[#0b1b33] via-[#0e223d] to-[#071324] p-5 sm:p-6 text-white shadow-md relative overflow-hidden">
+        <div className="mb-6 rounded-[10px] border border-[#1E3A5F] bg-gradient-to-br from-[#0B1F3A] via-[#132D52] to-[#0B1F3A] p-5 sm:p-6 text-white shadow-[0_1px_2px_0_rgba(11,31,58,0.05)] relative overflow-hidden">
           {/* Subtle maritime decorative glow */}
           <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-[#40E0D0]/10 blur-3xl" />
           <div className="pointer-events-none absolute -left-20 -bottom-20 h-64 w-64 rounded-full bg-[#142945]/50 blur-2xl" />
@@ -449,49 +504,55 @@ export default function ProjectDetailPage() {
             </div>
 
             <div className="relative z-10 flex items-center gap-2.5 ml-auto sm:ml-0">
-              <Button
-                size="sm"
-                onClick={() => setWorkOrderDrawer({ open: true, workOrder: null })}
-                className="gap-2 bg-[#40E0D0] text-[#0b1b33] font-bold hover:bg-[#2cd4c3] shadow-sm hover:shadow-[0_0_16px_rgba(64,224,208,0.35)] transition-all h-9 px-4"
-              >
-                <Plus className="h-4 w-4" />
-                <span>{t.projectDetail.orders.newOrder}</span>
-              </Button>
+              {canCreateOrder && (
+                <Button
+                  size="sm"
+                  onClick={() => setWorkOrderDrawer({ open: true, workOrder: null })}
+                  className="gap-2 bg-[#0D9488] text-white font-semibold hover:bg-[#0F766E] shadow-xs transition-all h-9 px-4"
+                >
+                  <Plus className="h-4 w-4" />
+                  <span>{t.projectDetail.orders.newOrder}</span>
+                </Button>
+              )}
 
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => setEditProjectOpen(true)}
-                className="gap-1.5 border-white/20 bg-white/10 text-white hover:bg-white/20 hover:text-white h-9"
-                title={t.common.edit}
-              >
-                <Pencil className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">{t.common.edit}</span>
-              </Button>
+              {canUpdateProject && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => setEditProjectOpen(true)}
+                  className="gap-1.5 border-white/20 bg-white/10 text-white hover:bg-white/20 hover:text-white h-9"
+                  title={t.common.edit}
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">{t.common.edit}</span>
+                </Button>
+              )}
 
-              <ConfirmPopover
-                trigger={
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    className="border-white/20 bg-white/10 text-rose-300 hover:bg-rose-500/20 hover:text-rose-200 h-9"
-                    title={t.common.delete}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </Button>
-                }
-                title={`${t.common.delete} ${project.name}?`}
-                description={
-                  workOrders && workOrders.length > 0
-                    ? lang === "th"
-                      ? `ไม่สามารถลบโครงการได้เนื่องจากยังมีใบสั่งงานค้างอยู่ ${workOrders.length} รายการ กรุณาลบใบสั่งงานออกก่อน`
-                      : `Cannot delete project: It still has ${workOrders.length} work order(s) attached. Please delete them first.`
-                    : "A project with work orders still attached can't be deleted."
-                }
-                confirmDisabled={Boolean(workOrders && workOrders.length > 0)}
-                loading={deleteProject.isPending}
-                onConfirm={handleDeleteProject}
-              />
+              {canDeleteProject && (
+                <ConfirmPopover
+                  trigger={
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      className="border-white/20 bg-white/10 text-rose-300 hover:bg-rose-500/20 hover:text-rose-200 h-9"
+                      title={t.common.delete}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
+                  }
+                  title={`${t.common.delete} ${project.name}?`}
+                  description={
+                    workOrders && workOrders.length > 0
+                      ? lang === "th"
+                        ? `ไม่สามารถลบโครงการได้เนื่องจากยังมีใบสั่งงานค้างอยู่ ${workOrders.length} รายการ กรุณาลบใบสั่งงานออกก่อน`
+                        : `Cannot delete project: It still has ${workOrders.length} work order(s) attached. Please delete them first.`
+                      : "A project with work orders still attached can't be deleted."
+                  }
+                  confirmDisabled={Boolean(workOrders && workOrders.length > 0)}
+                  loading={deleteProject.isPending}
+                  onConfirm={handleDeleteProject}
+                />
+              )}
             </div>
           </div>
 
@@ -569,13 +630,15 @@ export default function ProjectDetailPage() {
                       : (lang === "th" ? "ต้นทุนอะไหล่รวม" : "Total Parts Cost")}
                   </span>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setEditProjectOpen(true)}
-                  className="text-[10px] font-semibold text-[#40E0D0] hover:underline shrink-0 cursor-pointer ml-1"
-                >
-                  {project.budget ? (lang === "th" ? "แก้" : "Edit") : (lang === "th" ? "+ ตั้งงบ" : "+ Set")}
-                </button>
+                {canUpdateProject && (
+                  <button
+                    type="button"
+                    onClick={() => setEditProjectOpen(true)}
+                    className="text-[10px] font-semibold text-[#40E0D0] hover:underline shrink-0 cursor-pointer ml-1"
+                  >
+                    {project.budget ? (lang === "th" ? "แก้" : "Edit") : (lang === "th" ? "+ ตั้งงบ" : "+ Set")}
+                  </button>
+                )}
               </div>
               <div className="mt-2 flex items-baseline gap-1.5 truncate">
                 {project.budget ? (
@@ -639,9 +702,36 @@ export default function ProjectDetailPage() {
                   </span>
                 </button>
               ))}
+              {statusCounts.cancelled > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStatusFilter("cancelled");
+                    setWoPage(1);
+                  }}
+                  className={cn(
+                    "flex items-center gap-1.5 rounded-(--radius-md) px-3 py-1.5 text-[12.5px] font-semibold transition cursor-pointer shrink-0",
+                    statusFilter === "cancelled"
+                      ? "bg-rose-600 text-white shadow-xs"
+                      : "bg-surface text-rose-600/80 border border-rose-200 hover:border-rose-300 hover:bg-rose-50/50",
+                  )}
+                >
+                  <span>{lang === "th" ? "ยกเลิกแล้ว" : "Cancelled"}</span>
+                  <span
+                    className={cn(
+                      "font-mono text-[10.5px] px-1.5 py-0.2 rounded-full",
+                      statusFilter === "cancelled"
+                        ? "bg-white/25 text-white font-bold"
+                        : "bg-rose-500/10 text-rose-600",
+                    )}
+                  >
+                    {statusCounts.cancelled}
+                  </span>
+                </button>
+              )}
             </div>
 
-            {/* Right side controls: Search + Priority Dropdown + New Order Button */}
+            {/* Right side controls: Search + Priority Dropdown */}
             <div className="flex items-center gap-2.5">
               <div className="relative w-48 sm:w-60">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-faint" />
@@ -683,16 +773,6 @@ export default function ProjectDetailPage() {
                 <option value="medium">{lang === "th" ? "ปานกลาง (Medium)" : "Medium"}</option>
                 <option value="low">{lang === "th" ? "ต่ำ (Low)" : "Low"}</option>
               </select>
-
-              <Button
-                size="sm"
-                variant="primary"
-                onClick={() => setWorkOrderDrawer({ open: true, workOrder: null })}
-                className="gap-1.5 bg-[#40E0D0] text-[#0b1b33] font-bold hover:bg-[#2cd4c3] h-8.5 px-3.5 shadow-xs shrink-0"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">{t.projectDetail.orders.newOrder}</span>
-              </Button>
             </div>
           </div>
 
@@ -718,7 +798,7 @@ export default function ProjectDetailPage() {
                   title={woSearch ? (lang === "th" ? "ไม่พบใบสั่งงานที่ค้นหา" : "No matching work orders") : t.projectDetail.orders.noOrders}
                   description={woSearch ? (lang === "th" ? "ลองค้นหาด้วยคำอื่น" : "Try searching with a different keyword.") : t.projectDetail.orders.noOrdersDesc}
                   action={
-                    !woSearch && (
+                    !woSearch && canCreateOrder && (
                       <Button size="sm" variant="primary" onClick={() => setWorkOrderDrawer({ open: true, workOrder: null })}>
                         <Plus className="h-4 w-4" />
                         {t.projectDetail.orders.newOrder}
@@ -750,6 +830,8 @@ export default function ProjectDetailPage() {
                         projectId={projectId!}
                         workOrder={w}
                         onEdit={() => setWorkOrderDrawer({ open: true, workOrder: w })}
+                        canUpdate={canUpdateOrder}
+                        canDelete={canDeleteOrder}
                       />
                     ))}
                   </TableBody>
@@ -772,6 +854,8 @@ export default function ProjectDetailPage() {
         onOpenChange={(open) => setWorkOrderDrawer((prev) => ({ ...prev, open }))}
         projectId={projectId!}
         workOrder={workOrderDrawer.workOrder}
+        projectStartDate={project?.startDate || project?.berthArrivalDate}
+        projectEndDate={project?.dueDate || project?.berthDepartureDate}
       />
     </div>
   );

@@ -8,18 +8,20 @@ export function Select({
   placeholder,
   children,
   className,
+  disabled,
 }: {
   value: string;
   onValueChange: (value: string) => void;
   placeholder?: string;
   children: React.ReactNode;
   className?: string;
+  disabled?: boolean;
 }) {
   return (
-    <SelectPrimitive.Root value={value} onValueChange={onValueChange}>
+    <SelectPrimitive.Root value={value} onValueChange={onValueChange} disabled={disabled}>
       <SelectPrimitive.Trigger
         className={cn(
-          "flex h-9 w-full items-center justify-between rounded-(--radius-md) border border-line-strong bg-surface px-3 text-sm text-ink outline-none focus:border-accent focus:ring-2 focus:ring-accent-tint",
+          "flex h-10 w-full items-center justify-between rounded-[6px] border border-line-strong bg-surface px-3.5 text-[13.5px] text-ink outline-none transition-colors duration-150 hover:border-ink-faint focus:border-accent focus:ring-2 focus:ring-focus-ring/25 disabled:opacity-60 disabled:cursor-not-allowed",
           className,
         )}
       >
@@ -32,23 +34,37 @@ export function Select({
         <SelectPrimitive.Content
           position="popper"
           sideOffset={4}
-          className="z-50 overflow-hidden rounded-(--radius-md) border border-line bg-surface shadow-[0_4px_16px_rgba(18,22,29,0.12)]"
+          className="z-50 overflow-hidden rounded-[10px] border border-line bg-surface shadow-[0_10px_25px_-5px_rgba(11,31,58,0.12),0_4px_10px_-2px_rgba(11,31,58,0.06)]"
         >
-          <SelectPrimitive.Viewport className="p-1">{children}</SelectPrimitive.Viewport>
+          <SelectPrimitive.Viewport className="max-h-64 overflow-y-auto p-1">{children}</SelectPrimitive.Viewport>
         </SelectPrimitive.Content>
       </SelectPrimitive.Portal>
     </SelectPrimitive.Root>
   );
 }
 
-export function SelectOption({ value, children }: { value: string; children: React.ReactNode }) {
+export function SelectOption({
+  value,
+  children,
+  disabled,
+  className,
+}: {
+  value: string;
+  children: React.ReactNode;
+  disabled?: boolean;
+  className?: string;
+}) {
   return (
     <SelectPrimitive.Item
       value={value}
-      className="relative flex h-8 items-center rounded-(--radius-sm) pl-7 pr-3 text-sm text-ink outline-none data-[highlighted]:bg-chrome cursor-pointer"
+      disabled={disabled}
+      className={cn(
+        "relative flex h-9 items-center rounded-md pl-7 pr-3 text-[13px] text-ink outline-none data-[highlighted]:bg-teal-50 data-[highlighted]:text-ink cursor-pointer data-[disabled]:pointer-events-none data-[disabled]:opacity-60",
+        className,
+      )}
     >
       <SelectPrimitive.ItemIndicator className="absolute left-2 inline-flex items-center">
-        <Check className="h-3.5 w-3.5 text-accent" />
+        <Check className="h-3.5 w-3.5 text-teal-700" />
       </SelectPrimitive.ItemIndicator>
       <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
     </SelectPrimitive.Item>

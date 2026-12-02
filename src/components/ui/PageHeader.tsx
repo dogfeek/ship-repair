@@ -4,8 +4,8 @@ import { ArrowLeft } from "lucide-react";
 import { useLanguage } from "@/contexts/language.tsx";
 import { cn } from "@/lib/utils.ts";
 
-// Presentational with built-in back navigation support: a short turquoise rule,
-// the page title in navy, an optional description, slot for actions, and intuitive back button.
+// Elevated modern page header card with turquoise left accent bar,
+// optional back button, crisp navy title, description, and actions slot.
 export function PageHeader({
   title,
   description,
@@ -43,15 +43,19 @@ export function PageHeader({
   const hasBack = Boolean(showBack || onBack || backTo);
 
   return (
-    <div className={cn("mb-6 flex flex-wrap items-end justify-between gap-4", className)}>
+    <div
+      className={cn(
+        "mb-6 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-line/90 border-l-4 border-l-accent bg-surface/95 px-5 py-4 shadow-[0_2px_10px_rgba(11,27,51,0.04)] backdrop-blur-xs",
+        className,
+      )}
+    >
       <div className="min-w-0">
-        <span aria-hidden="true" className="mb-2 block h-0.5 w-8 rounded-full bg-focus-ring" />
         <div className="flex items-center gap-3">
           {hasBack && (
             <button
               type="button"
               onClick={handleBack}
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-(--radius-md) border border-line bg-surface text-ink-muted transition hover:border-focus-ring/60 hover:bg-chrome hover:text-ink cursor-pointer shadow-2xs"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-(--radius-md) border border-line bg-canvas text-ink-muted transition hover:border-focus-ring/60 hover:bg-chrome hover:text-ink cursor-pointer shadow-2xs"
               title={backTitle ?? (lang === "th" ? "ย้อนกลับ" : "Back")}
               aria-label={backTitle ?? (lang === "th" ? "ย้อนกลับ" : "Back")}
             >
@@ -59,15 +63,15 @@ export function PageHeader({
             </button>
           )}
           <div className="min-w-0">
-            <h1 className="flex items-center gap-2.5 font-display text-[28px] sm:text-[32px] font-bold leading-tight text-ink">
+            <h1 className="flex items-center gap-2.5 font-display text-[22px] sm:text-[26px] font-bold leading-tight tracking-tight text-ink">
               {leading}
               {title}
             </h1>
+            {description && <p className="mt-1 text-[13px] text-ink-muted">{description}</p>}
           </div>
         </div>
-        {description && <p className={cn("mt-1 text-sm text-ink-muted", hasBack && "pl-12")}>{description}</p>}
       </div>
-      {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
+      {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
     </div>
   );
 }

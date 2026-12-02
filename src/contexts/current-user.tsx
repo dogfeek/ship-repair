@@ -5,10 +5,34 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { login as apiLogin, fetchMe, ssoHydrate, ssoLogout } from "@/api/auth.ts";
-import { setAuthToken, setUnauthorizedHandler, ApiError } from "@/api/client.ts";
+import { AUTH_TOKEN_STORAGE_KEY, setAuthToken, setUnauthorizedHandler, ApiError } from "@/api/client.ts";
 import type { User } from "@/api/users.ts";
 
-const TOKEN_KEY = "shiprepair.authToken";
+const TOKEN_KEY = AUTH_TOKEN_STORAGE_KEY;
+
+function readStoredToken(): string | null {
+  try {
+    return localStorage.getItem(TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredToken(token: string): void {
+  try {
+    localStorage.setItem(TOKEN_KEY, token);
+  } catch {
+    // Keep the current session in memory when browser storage is unavailable.
+  }
+}
+
+function clearStoredToken(): void {
+  try {
+    localStorage.removeItem(TOKEN_KEY);
+  } catch {
+    // The in-memory session still clears when browser storage is unavailable.
+  }
+}
 
 type CurrentUserContextValue = {
   token: string | null;
@@ -26,7 +50,7 @@ type CurrentUserContextValue = {
 const CurrentUserContext = createContext<CurrentUserContextValue | null>(null);
 
 export function CurrentUserProvider({ children }: { children: ReactNode }) {
-  const [token, setToken] = useState<string | null>(() => localStorage.getItem(TOKEN_KEY));
+  const [token, setToken] = useState<string | null>(readStoredToken);
   const [user, setUser] = useState<User | null>(null);
   const [roles, setRoles] = useState<string[]>([]);
   const [permissions, setPermissions] = useState<string[]>([]);
@@ -37,11 +61,12 @@ export function CurrentUserProvider({ children }: { children: ReactNode }) {
   }, [token]);
 
   const clearSession = () => {
+    clearStoredToken();
+    setAuthToken(null);
     setToken(null);
     setUser(null);
     setRoles([]);
     setPermissions([]);
-    localStorage.removeItem(TOKEN_KEY);
   };
 
   // A 401 only means "your session expired" when the user was actually signed
@@ -78,7 +103,8 @@ export function CurrentUserProvider({ children }: { children: ReactNode }) {
       ssoHydrate()
         .then((res) => {
           if (cancelled) return;
-          localStorage.setItem(TOKEN_KEY, res.accessToken);
+          writeStoredToken(res.accessToken);
+          setAuthToken(res.accessToken);
           setToken(res.accessToken);
           setUser(res.user);
           setRoles(res.roles);
@@ -102,8 +128,13 @@ export function CurrentUserProvider({ children }: { children: ReactNode }) {
         setRoles(res.roles);
         setPermissions(res.permissions);
       })
-      .catch(() => {
-        if (!cancelled) clearSession();
+      .catch((err) => {
+        if (cancelled) return;
+        // Only clear session when the backend explicitly rejects the token (401/403).
+        // Transient network blips or 5xx errors should NOT log the user out.
+        if (err instanceof ApiError && (err.statusCode === 401 || err.statusCode === 403)) {
+          clearSession();
+        }
       })
       .finally(() => {
         if (!cancelled) setIsLoading(false);
@@ -113,6 +144,22 @@ export function CurrentUserProvider({ children }: { children: ReactNode }) {
     };
   }, [token]);
 
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== TOKEN_KEY) return;
+      const nextToken = event.newValue;
+      setAuthToken(nextToken);
+      setToken(nextToken);
+      if (!nextToken) {
+        setUser(null);
+        setRoles([]);
+        setPermissions([]);
+      }
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
+
   const login = async (username: string, password: string) => {
     let result;
     try {
@@ -121,7 +168,8 @@ export function CurrentUserProvider({ children }: { children: ReactNode }) {
       throw err instanceof ApiError ? err : new Error("Login failed");
     }
 
-    localStorage.setItem(TOKEN_KEY, result.accessToken);
+    writeStoredToken(result.accessToken);
+    setAuthToken(result.accessToken);
     setToken(result.accessToken);
     setUser(result.user);
     setRoles(result.roles);

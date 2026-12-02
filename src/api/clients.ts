@@ -69,10 +69,11 @@ const CLIENTS_KEY = ["clients"] as const;
 // Shared by this module's own Clients page AND the vessel-project
 // drawer's client selector -- one query key, so a create/update/delete
 // here invalidates both without either needing to know about the other.
-export function useClients() {
+export function useClients(options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: CLIENTS_KEY,
     queryFn: () => apiClient.get<Client[]>("/crm/clients"),
+    enabled: options?.enabled ?? true,
   });
 }
 

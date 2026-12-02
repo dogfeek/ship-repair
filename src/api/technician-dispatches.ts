@@ -1,7 +1,267 @@
-// Maps to hr.work_assignments and hr.work_sessions in database schema
-// Enforces company operational working schedule: 08:00 - 17:00
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { apiClient } from "./client.ts";
+// Maps to hr.work_assignments and operations.scheduled_jobs in database schema
+// 100% Database-backed (no browser storage).
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { apiClient, ApiError } from "./client.ts";
+import { useCurrentUser } from "@/contexts/current-user.tsx";
+
+const UUID_LIKE_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const SJ_MARKER_RE = /\s*\[SJ:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\]/i;
+const WO_MARKER_RE = /\s*\[WO:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\]/i;
+
+function isUuidLike(v?: string | null): v is string {
+  return Boolean(v && UUID_LIKE_RE.test(v.trim()));
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function extractDispatchArray(res: any): any[] {
+  if (!res) return [];
+  if (Array.isArray(res)) return res;
+  if (Array.isArray(res.data)) return res.data;
+  if (Array.isArray(res.items)) return res.items;
+  return [];
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type RawScheduledJob = Record<string, any>;
+
+function parseAssignmentNotes(notes?: string | null): {
+  taskDescription: string;
+  scheduledJobId?: string;
+  workOrderId?: string;
+} {
+  const raw = String(notes || "");
+  const sjMatch = raw.match(SJ_MARKER_RE);
+  const woMatch = raw.match(WO_MARKER_RE);
+  const scheduledJobId = sjMatch ? sjMatch[1] : undefined;
+  const workOrderId = woMatch ? woMatch[1] : undefined;
+  const taskDescription = raw.replace(SJ_MARKER_RE, "").replace(WO_MARKER_RE, "").trim();
+  return { taskDescription, scheduledJobId, workOrderId };
+}
+
+function formatAssignmentNotes(
+  taskDescription?: string,
+  scheduledJobId?: string,
+  workOrderId?: string,
+): string | undefined {
+  let out = (taskDescription || "").replace(SJ_MARKER_RE, "").replace(WO_MARKER_RE, "").trim();
+  if (scheduledJobId && isUuidLike(scheduledJobId)) {
+    out = out ? `${out} [SJ:${scheduledJobId.trim()}]` : `[SJ:${scheduledJobId.trim()}]`;
+  }
+  if (workOrderId && isUuidLike(workOrderId)) {
+    out = out ? `${out} [WO:${workOrderId.trim()}]` : `[WO:${workOrderId.trim()}]`;
+  }
+  return out || undefined;
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function extractScheduledJobId(raw: any): string | undefined {
+  const direct = raw?.scheduledJobId || raw?.scheduled_job_id;
+  if (direct) return String(direct);
+  return parseAssignmentNotes(raw?.notes).scheduledJobId;
+}
+
+function isoToBangkokHHmm(iso?: string | null): string | undefined {
+  if (!iso) return undefined;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return undefined;
+  const bkk = new Date(d.getTime() + 7 * 60 * 60 * 1000);
+  const hh = String(bkk.getUTCHours()).padStart(2, "0");
+  const mm = String(bkk.getUTCMinutes()).padStart(2, "0");
+  if (hh === "23" && mm === "59") return "24:00";
+  return `${hh}:${mm}`;
+}
+
+function normalizeTimeValue(value?: unknown): string | undefined {
+  if (typeof value !== "string" || !value.trim()) return undefined;
+  const trimmed = value.trim();
+  const timeMatch = trimmed.match(/^(\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?$/);
+  if (timeMatch) return `${timeMatch[1]}:${timeMatch[2]}`;
+  return isoToBangkokHHmm(trimmed);
+}
+
+function inferSlotType(startTime: string, endTime: string): TechnicianDispatch["slotType"] {
+  if (startTime === "08:00" && endTime === "17:00") return "full_day";
+  if (startTime === "08:00" && endTime === "12:00") return "morning";
+  if (startTime === "13:00" && endTime === "17:00") return "afternoon";
+  return "custom";
+}
+
+function parseLocationValue(rawLoc?: string | null): string {
+  if (!rawLoc) return "main_engine_room";
+  const trimmed = rawLoc.trim();
+  const byValue = DISPATCH_LOCATIONS.find((l) => l.value === trimmed);
+  if (byValue) return byValue.value;
+  const byLabel = DISPATCH_LOCATIONS.find(
+    (l) => `${l.en} (${l.th})` === trimmed || l.en === trimmed || l.th === trimmed,
+  );
+  return byLabel ? byLabel.value : trimmed;
+}
+
+type ScheduledJobsResult = {
+  map: Map<string, RawScheduledJob>;
+  loaded: boolean;
+};
+
+async function fetchScheduledJobsMap(): Promise<ScheduledJobsResult> {
+  const map = new Map<string, RawScheduledJob>();
+  try {
+    const res = await apiClient.get<unknown>("/work-orders/scheduling");
+    for (const row of extractDispatchArray(res)) {
+      if (row && row.id) {
+        map.set(String(row.id), row as RawScheduledJob);
+      }
+    }
+    return { map, loaded: true };
+  } catch (err) {
+    if (err instanceof ApiError && (err.statusCode === 403 || err.statusCode === 404 || err.statusCode === 405)) {
+      return { map, loaded: false };
+    }
+    throw err;
+  }
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function filterAndPruneOrphanedAssignments(rows: any[], sjResult: ScheduledJobsResult): any[] {
+  if (!sjResult.loaded) return rows;
+  return rows.filter((row) => {
+    const sjId = extractScheduledJobId(row);
+    if (sjId && !sjResult.map.has(sjId)) {
+      return false;
+    }
+    return true;
+  });
+}
+
+function toBangkokYmd(raw?: string | null): string {
+  const fmt = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Bangkok",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  });
+  if (!raw) return fmt.format(new Date());
+  const trimmed = String(raw).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+  if (trimmed.includes("T")) {
+    const d = new Date(trimmed);
+    if (!Number.isNaN(d.getTime())) return fmt.format(d);
+  }
+  return trimmed.slice(0, 10);
+}
+
+function enrichWithTeamNames(dispatches: TechnicianDispatch[], queryClient: QueryClient): TechnicianDispatch[] {
+  const members = queryClient.getQueryData<{ id: string; name: string }[]>(["team-members"]);
+  if (!members || members.length === 0) return dispatches;
+  const nameMap = new Map(members.map((m) => [m.id, m.name]));
+  return dispatches.map((d) => {
+    if (d.technicianName && d.technicianName.trim() !== "") return d;
+    const resolved = nameMap.get(d.technicianId);
+    return resolved ? { ...d, technicianName: resolved } : d;
+  });
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function normalizeDispatch(raw: any, scheduledJobsMap?: Map<string, RawScheduledJob>): TechnicianDispatch {
+  const id = String(raw?.id || "");
+  const parsedNotes = parseAssignmentNotes(raw?.notes);
+  const directSjId = extractScheduledJobId(raw);
+  const sj = directSjId && scheduledJobsMap ? scheduledJobsMap.get(String(directSjId)) : undefined;
+
+  const workOrderNumber =
+    raw?.workOrderNumber || raw?.work_order_number || raw?.workOrder?.number;
+  const technicianId = String(
+    raw?.teamMemberId ||
+      raw?.team_member_id ||
+      raw?.teamMember?.id ||
+      raw?.technicianId ||
+      raw?.technician_id ||
+      raw?.userId ||
+      raw?.user_id ||
+      raw?.user?.id ||
+      "",
+  );
+  const technicianName = String(
+    raw?.technicianName ||
+      raw?.technician_name ||
+      raw?.teamMember?.name ||
+      raw?.userName ||
+      raw?.user_name ||
+      raw?.user?.name ||
+      raw?.technician?.name ||
+      "",
+  );
+
+  const rawDate = String(
+    sj?.scheduledDate ||
+      sj?.scheduled_date ||
+      raw?.date ||
+      raw?.shiftDate ||
+      raw?.shift_date ||
+      raw?.assignedAt ||
+      raw?.createdAt ||
+      raw?.created_at ||
+      "",
+  );
+  const date = toBangkokYmd(rawDate);
+
+  const startTime =
+    normalizeTimeValue(sj?.scheduledStartTime || sj?.scheduled_start_time) ||
+    normalizeTimeValue(raw?.startTime || raw?.start_time) ||
+    WORKING_HOURS.START;
+  const endTime =
+    normalizeTimeValue(sj?.scheduledEndTime || sj?.scheduled_end_time) ||
+    normalizeTimeValue(raw?.endTime || raw?.end_time) ||
+    WORKING_HOURS.END;
+  const slotType = (raw?.slotType || raw?.slot_type || inferSlotType(startTime, endTime)) as TechnicianDispatch["slotType"];
+  const hours = Number(raw?.hours) || computeHours(startTime, endTime, slotType);
+
+  const scheduledJobNumber = sj?.jobNumber ? String(sj.jobNumber) : undefined;
+  const dbJobCode =
+    scheduledJobNumber ||
+    workOrderNumber ||
+    raw?.jobCode ||
+    raw?.job_code ||
+    (raw?.workOrderId ? `WO-${String(raw.workOrderId).slice(0, 6).toUpperCase()}` : "—");
+
+  return {
+    id,
+    jobCode: String(dbJobCode),
+    workOrderId: String(raw?.workOrderId || raw?.work_order_id || parsedNotes.workOrderId || ""),
+    projectId: String(raw?.projectId || raw?.project_id || sj?.projectId || raw?.workOrder?.projectId || ""),
+    vesselId: raw?.vesselId || raw?.vessel_id,
+    vesselName: raw?.vesselName || raw?.vessel_name || raw?.vessel?.name,
+    workOrderNumber,
+    workOrderTitle: raw?.workOrderTitle || raw?.work_order_title || raw?.workOrder?.title,
+    technicianId,
+    technicianName,
+    date,
+    startTime,
+    endTime,
+    hours,
+    slotType,
+    role: raw?.assignmentRole || raw?.assignment_role || raw?.role || sj?.jobType || "mechanical",
+    location: parseLocationValue(sj?.location || raw?.location),
+    taskDescription: String(
+      sj?.description ||
+        raw?.taskDescription ||
+        raw?.task_description ||
+        raw?.taskInstruction ||
+        raw?.task_instruction ||
+        parsedNotes.taskDescription ||
+        "",
+    ),
+    status: (sj?.status || raw?.status || "scheduled") as DispatchStatus,
+    priority: (sj?.priority || raw?.priority) as TechnicianDispatch["priority"],
+    scheduledJobNumber,
+    scheduledJobId: directSjId ? String(directSjId) : undefined,
+    requiredSkills: Array.isArray(sj?.requiredSkills) ? sj.requiredSkills : undefined,
+    requiredEquipment: Array.isArray(sj?.requiredEquipment) ? sj.requiredEquipment : undefined,
+    completionNotes: sj?.completionNotes ? String(sj.completionNotes) : undefined,
+    clientId: sj?.clientId ? String(sj.clientId) : undefined,
+    clientName: sj?.clientName ? String(sj.clientName) : undefined,
+    createdAt: String(raw?.createdAt || raw?.created_at || new Date().toISOString()),
+  };
+}
 
 export const WORKING_HOURS = {
   START: "08:00",
@@ -29,10 +289,10 @@ export const DISPATCH_STATUSES = ["scheduled", "in_progress", "completed", "canc
 export type DispatchStatus = (typeof DISPATCH_STATUSES)[number];
 
 export const DISPATCH_STATUS_LABELS: Record<DispatchStatus, { th: string; en: string; color: string }> = {
-  scheduled: { th: "ตามกำหนดการ", en: "Scheduled", color: "bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-300/40" },
-  in_progress: { th: "กำลังปฏิบัติงาน", en: "In Progress", color: "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-300/40" },
-  completed: { th: "เสร็จสิ้น", en: "Completed", color: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-300/40" },
-  cancelled: { th: "ยกเลิก", en: "Cancelled", color: "bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-300/40" },
+  scheduled: { th: "ตามกำหนดการ", en: "Scheduled", color: "bg-blue-500/10 text-blue-700 border-blue-300/40" },
+  in_progress: { th: "กำลังปฏิบัติงาน", en: "In Progress", color: "bg-amber-500/10 text-amber-800 border-amber-300/40" },
+  completed: { th: "เสร็จสิ้น", en: "Completed", color: "bg-emerald-500/10 text-emerald-700 border-emerald-300/40" },
+  cancelled: { th: "ยกเลิก", en: "Cancelled", color: "bg-rose-500/10 text-rose-700 border-rose-300/40" },
 };
 
 export const DISPATCH_ROLES = [
@@ -100,7 +360,7 @@ export const TASK_INSTRUCTION_TEMPLATES = [
 
 export type TechnicianDispatch = {
   id: string;
-  jobCode: string; // Unique job code for technician check-in and field reports (e.g. JC-261126-0001-M01)
+  jobCode: string;
   workOrderId: string;
   projectId: string;
   vesselId?: string;
@@ -118,6 +378,14 @@ export type TechnicianDispatch = {
   location?: string;
   taskDescription: string;
   status: DispatchStatus;
+  priority?: "low" | "medium" | "high" | "urgent";
+  scheduledJobNumber?: string;
+  scheduledJobId?: string;
+  requiredSkills?: string[];
+  requiredEquipment?: string[];
+  completionNotes?: string;
+  clientId?: string;
+  clientName?: string;
   createdAt: string;
 };
 
@@ -139,6 +407,14 @@ export type CreateDispatchInput = {
   location?: string;
   taskDescription: string;
   status?: DispatchStatus;
+  priority?: "low" | "medium" | "high" | "urgent";
+  scheduledJobNumber?: string;
+  scheduledJobId?: string;
+  requiredSkills?: string[];
+  requiredEquipment?: string[];
+  completionNotes?: string;
+  clientId?: string;
+  clientName?: string;
 };
 
 export function generateJobCode(
@@ -147,7 +423,7 @@ export function generateJobCode(
   techName?: string,
   seq = 1,
 ): string {
-  const cleanDate = (date || new Date().toISOString().slice(0, 10)).replace(/-/g, "").slice(2);
+  const cleanDate = (date || new Date().toISOString()).slice(0, 10).replace(/-/g, "").slice(2);
   const cleanWo = workOrderNumber ? workOrderNumber.replace(/\D/g, "").slice(-4) || "0001" : "0001";
   const initials = techName
     ? techName
@@ -159,6 +435,44 @@ export function generateJobCode(
     : "TC";
   const seqStr = String(seq).padStart(2, "0");
   return `JC-${cleanDate}-${cleanWo}-${initials}${seqStr}`;
+}
+
+export function generateUniqueJobCode({
+  date,
+  workOrderNumber,
+  techName,
+  existingCodes,
+}: {
+  date: string;
+  workOrderNumber?: string;
+  techName?: string;
+  existingCodes: Iterable<string>;
+}): string {
+  const used = new Set<string>();
+  for (const c of existingCodes) {
+    if (c) used.add(c.toUpperCase());
+  }
+  let seq = 1;
+  while (seq < 1000) {
+    const candidate = generateJobCode(date, workOrderNumber, techName, seq);
+    if (!used.has(candidate.toUpperCase())) {
+      return candidate;
+    }
+    seq++;
+  }
+  return `${generateJobCode(date, workOrderNumber, techName, seq)}-${Date.now().toString(36).slice(-3).toUpperCase()}`;
+}
+
+function timeToMinutes(t: string): number {
+  const [h, m] = (t || "").split(":").map(Number);
+  if (!Number.isFinite(h) || !Number.isFinite(m)) return NaN;
+  return h * 60 + m;
+}
+
+function minutesToTime(mins: number): string {
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 }
 
 export function checkTechnicianScheduleConflict({
@@ -177,10 +491,9 @@ export function checkTechnicianScheduleConflict({
   dispatches: TechnicianDispatch[];
 }): TechnicianDispatch | null {
   if (!technicianId || !date || !startTime || !endTime) return null;
-  const [sh1, sm1] = startTime.split(":").map(Number);
-  const [eh1, em1] = endTime.split(":").map(Number);
-  const startMin1 = sh1 * 60 + sm1;
-  const endMin1 = eh1 * 60 + em1;
+  const startMin1 = timeToMinutes(startTime);
+  const endMin1 = timeToMinutes(endTime);
+  if (Number.isNaN(startMin1) || Number.isNaN(endMin1) || startMin1 >= endMin1) return null;
 
   return (
     dispatches.find((d) => {
@@ -189,94 +502,97 @@ export function checkTechnicianScheduleConflict({
       if (d.date !== date) return false;
       if (d.status === "cancelled") return false;
 
-      const [sh2, sm2] = d.startTime.split(":").map(Number);
-      const [eh2, em2] = d.endTime.split(":").map(Number);
-      const startMin2 = sh2 * 60 + sm2;
-      const endMin2 = eh2 * 60 + em2;
+      const startMin2 = timeToMinutes(d.startTime);
+      const endMin2 = timeToMinutes(d.endTime);
+      if (Number.isNaN(startMin2) || Number.isNaN(endMin2)) return false;
 
-      // Overlap when shift 1 starts before shift 2 ends AND shift 2 starts before shift 1 ends
       return startMin1 < endMin2 && startMin2 < endMin1;
     }) ?? null
   );
 }
 
-const DISPATCH_STORAGE_KEY = "ems_technician_dispatches_store";
-const DISPATCH_INITIALIZED_KEY = "ems_technician_dispatches_initialized_v3";
-const DELETED_WORK_ORDERS_KEY = "ems_deleted_work_orders_store";
-const DELETED_DISPATCHES_KEY = "ems_deleted_dispatches_store";
-
-export function getDeletedWorkOrderIds(): Set<string> {
-  try {
-    const raw = localStorage.getItem(DELETED_WORK_ORDERS_KEY);
-    return raw ? new Set(JSON.parse(raw)) : new Set();
-  } catch {
-    return new Set();
-  }
+export function getTechnicianDayDispatches({
+  technicianId,
+  date,
+  excludeDispatchId,
+  dispatches,
+}: {
+  technicianId: string;
+  date: string;
+  excludeDispatchId?: string;
+  dispatches: TechnicianDispatch[];
+}): TechnicianDispatch[] {
+  if (!technicianId || !date) return [];
+  return dispatches
+    .filter(
+      (d) =>
+        d.id !== excludeDispatchId &&
+        d.technicianId === technicianId &&
+        d.date === date &&
+        d.status !== "cancelled",
+    )
+    .sort((a, b) => timeToMinutes(a.startTime) - timeToMinutes(b.startTime));
 }
 
-export function recordDeletedWorkOrder(workOrderId: string) {
-  try {
-    const set = getDeletedWorkOrderIds();
-    set.add(workOrderId);
-    localStorage.setItem(DELETED_WORK_ORDERS_KEY, JSON.stringify(Array.from(set)));
-  } catch {
-    // ignore
-  }
-}
+export function getAvailableTimeRanges({
+  technicianId,
+  date,
+  excludeDispatchId,
+  dispatches,
+  dayStart = WORKING_HOURS.START,
+  dayEnd = WORKING_HOURS.END,
+}: {
+  technicianId: string;
+  date: string;
+  excludeDispatchId?: string;
+  dispatches: TechnicianDispatch[];
+  dayStart?: string;
+  dayEnd?: string;
+}): { startTime: string; endTime: string }[] {
+  const windowStart = timeToMinutes(dayStart);
+  const windowEnd = timeToMinutes(dayEnd);
+  if (Number.isNaN(windowStart) || Number.isNaN(windowEnd) || windowStart >= windowEnd) return [];
 
-export function getDeletedDispatchIds(): Set<string> {
-  try {
-    const raw = localStorage.getItem(DELETED_DISPATCHES_KEY);
-    return raw ? new Set(JSON.parse(raw)) : new Set();
-  } catch {
-    return new Set();
-  }
-}
+  const booked = getTechnicianDayDispatches({ technicianId, date, excludeDispatchId, dispatches })
+    .map((d) => ({
+      start: Math.max(windowStart, timeToMinutes(d.startTime)),
+      end: Math.min(windowEnd, timeToMinutes(d.endTime)),
+    }))
+    .filter((b) => b.start < b.end)
+    .sort((a, b) => a.start - b.start);
 
-export function recordDeletedDispatch(dispatchId: string) {
-  try {
-    const set = getDeletedDispatchIds();
-    set.add(dispatchId);
-    localStorage.setItem(DELETED_DISPATCHES_KEY, JSON.stringify(Array.from(set)));
-  } catch {
-    // ignore
-  }
-}
+  const free: { startTime: string; endTime: string }[] = [];
+  let cursor = windowStart;
 
-export function deleteDispatchesByWorkOrderId(workOrderId: string): TechnicianDispatch[] {
-  recordDeletedWorkOrder(workOrderId);
-  const all = getStoredDispatches();
-  const remaining = all.filter((d) => d.workOrderId !== workOrderId);
-  saveStoredDispatches(remaining);
-  return remaining;
-}
-
-export function reconcileDispatchesWithWorkOrders(projectId: string, activeWorkOrders: { id: string }[]) {
-  try {
-    const activeIds = new Set(activeWorkOrders.map((w) => w.id));
-    const all = getStoredDispatches();
-    let changed = false;
-    const remaining = all.filter((d) => {
-      // If dispatch belongs to this project, but workOrderId is not in active work orders from DB, it's deleted!
-      if (d.projectId === projectId && !activeIds.has(d.workOrderId)) {
-        changed = true;
-        recordDeletedWorkOrder(d.workOrderId);
-        return false;
-      }
-      return true;
-    });
-    if (changed) {
-      saveStoredDispatches(remaining);
+  for (const b of booked) {
+    if (b.start - cursor >= 30) {
+      free.push({ startTime: minutesToTime(cursor), endTime: minutesToTime(b.start) });
     }
-    return remaining;
-  } catch {
-    return [];
+    cursor = Math.max(cursor, b.end);
   }
+
+  if (windowEnd - cursor >= 30) {
+    free.push({ startTime: minutesToTime(cursor), endTime: minutesToTime(windowEnd) });
+  }
+
+  return free;
+}
+
+// Retained as clean DB-backed no-ops for callers in project-work-orders.ts
+export function deleteDispatchesByWorkOrderId(_workOrderId: string): TechnicianDispatch[] {
+  return [];
+}
+
+export function reconcileDispatchesWithWorkOrders(
+  _projectId: string,
+  _activeWorkOrders: { id: string }[],
+): TechnicianDispatch[] {
+  return [];
 }
 
 function computeHours(startTime: string, endTime: string, slotType?: string): number {
   if (slotType === "full_day" || (startTime === "08:00" && endTime === "17:00")) {
-    return 8; // 8 hours work + 1 hour lunch
+    return 8;
   }
   if (slotType === "morning" || (startTime === "08:00" && endTime === "12:00")) {
     return 4;
@@ -286,276 +602,370 @@ function computeHours(startTime: string, endTime: string, slotType?: string): nu
   }
   const [sh, sm] = startTime.split(":").map(Number);
   const [eh, em] = endTime.split(":").map(Number);
+  if (!Number.isFinite(sh) || !Number.isFinite(sm) || !Number.isFinite(eh) || !Number.isFinite(em)) {
+    return 0;
+  }
   let diffMinutes = eh * 60 + em - (sh * 60 + sm);
-  if (diffMinutes < 0) diffMinutes += 24 * 60; // handles overnight shifts
-  // Deduct 1 hr lunch if shift spans standard lunch (12:00-13:00) and is >= 5 hrs
+  if (diffMinutes < 0) diffMinutes += 24 * 60;
   if (sh <= 12 && eh >= 13 && diffMinutes >= 300) {
     diffMinutes -= 60;
   }
   return Math.max(0.5, Math.round((diffMinutes / 60) * 10) / 10);
 }
 
-// Real database work assignments from hr.work_assignments in schema_dump_43with_data.sql
-export const REAL_DB_WORK_ASSIGNMENTS: TechnicianDispatch[] = [];
-
-// Seed IDs that should be permanently purged if ever encountered
-export const DUMMY_SEED_DISPATCH_IDS = new Set([
-  "354074b5-6997-4dd8-a36d-6ea711a7b999",
-  "d6d71044-c56a-4cbe-a055-f01f7a22ab2a",
-  "d0fa7a0c-b986-42f0-8fb2-411d0c9edce1",
-  "ec5393de-41a3-4c17-928f-6e1ee7e8aa98",
-  "efd30aea-213a-47b1-808f-bd8a7d0f5375",
-]);
-
-function getStoredDispatches(): TechnicianDispatch[] {
-  try {
-    const deletedWOs = getDeletedWorkOrderIds();
-    const deletedDispatches = getDeletedDispatchIds();
-    const raw = localStorage.getItem(DISPATCH_STORAGE_KEY);
-    const initialized = localStorage.getItem(DISPATCH_INITIALIZED_KEY);
-
-    let list: TechnicianDispatch[] = [];
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) {
-        list = parsed;
-      }
-    } else if (!initialized) {
-      // First-time seed only
-      list = [...REAL_DB_WORK_ASSIGNMENTS];
-      localStorage.setItem(DISPATCH_INITIALIZED_KEY, "true");
+function dedupeBareWorkOrderAssignments(list: TechnicianDispatch[]): TechnicianDispatch[] {
+  const realKeys = new Set<string>();
+  for (const d of list) {
+    if (d.scheduledJobId && d.technicianId && d.workOrderId) {
+      realKeys.add(`${d.technicianId}::${d.workOrderId}`);
     }
-
-    // Strictly filter out any dispatch tied to a deleted work order, deleted dispatch ID, or dummy mock seed
-    let changed = false;
-    const initialLen = list.length;
-    list = list.filter((d) => {
-      if (DUMMY_SEED_DISPATCH_IDS.has(d.id)) return false;
-      if (deletedWOs.has(d.workOrderId)) return false;
-      if (deletedDispatches.has(d.id)) return false;
-      if (d.workOrderId === "seed-wo-1" || d.workOrderId === "seed-wo-2") return false;
-      if (d.workOrderId === "a2d89475-e914-4027-bc45-f5aefe817833") return false;
-      if (d.workOrderId === "9bca5c8f-30b5-434e-9c96-76dabaa51fd8") return false;
-      if (d.workOrderId === "b8753e1b-cb2b-4765-82b8-c03bcbd0f94d") return false;
-      return true;
-    });
-
-    if (list.length !== initialLen) {
-      changed = true;
-    }
-
-    // Ensure valid jobCodes
-    const cleaned = list.map((d, idx) => {
-      if (!d.jobCode) {
-        changed = true;
-        return {
-          ...d,
-          jobCode: generateJobCode(d.date, d.workOrderNumber, d.technicianName, idx + 1),
-        };
-      }
-      return d;
-    });
-
-    if (changed) {
-      saveStoredDispatches(cleaned);
-    }
-    return cleaned;
-  } catch {
-    return [];
   }
+  if (realKeys.size === 0) return list;
+  return list.filter((d) => {
+    const isBareGhost = !d.scheduledJobId && !d.scheduledJobNumber && !d.taskDescription;
+    if (isBareGhost && d.technicianId && d.workOrderId && realKeys.has(`${d.technicianId}::${d.workOrderId}`)) {
+      return false;
+    }
+    return true;
+  });
 }
 
-function saveStoredDispatches(list: TechnicianDispatch[]) {
-  try {
-    localStorage.setItem(DISPATCH_STORAGE_KEY, JSON.stringify(list));
-  } catch {
-    // ignore storage quota errors
-  }
-}
-
-export function useAllDispatches() {
+export function useAllDispatches(options?: { enabled?: boolean }) {
+  const queryClient = useQueryClient();
   return useQuery({
     queryKey: ["technician-dispatches"],
     queryFn: async () => {
-      const stored = getStoredDispatches();
-      if (stored.length === 0) return [];
-
-      const projectIds = Array.from(new Set(stored.map((d) => d.projectId).filter(Boolean)));
-      if (projectIds.length === 0) return stored;
-
-      try {
-        const results = await Promise.allSettled(
-          projectIds.map((pid) => apiClient.get<{ id: string }[]>(`/projects/${pid}/work-orders`)),
-        );
-
-        let cleaned = [...stored];
-        let hasChanges = false;
-
-        results.forEach((res, idx) => {
-          const pid = projectIds[idx];
-          if (res.status === "fulfilled" && Array.isArray(res.value)) {
-            const activeWoIds = new Set(res.value.map((wo) => wo.id));
-
-            cleaned = cleaned.filter((d) => {
-              // If dispatch belongs to this project, but workOrderId is missing in DB active work orders, purge it!
-              if (d.projectId === pid && !activeWoIds.has(d.workOrderId)) {
-                recordDeletedWorkOrder(d.workOrderId);
-                hasChanges = true;
-                return false;
-              }
-              return true;
-            });
-          } else if (res.status === "rejected") {
-            // Project does not exist or was deleted from database -> purge all dispatches for this project!
-            cleaned = cleaned.filter((d) => {
-              if (d.projectId === pid) {
-                recordDeletedWorkOrder(d.workOrderId);
-                hasChanges = true;
-                return false;
-              }
-              return true;
-            });
-          }
-        });
-
-        if (hasChanges) {
-          saveStoredDispatches(cleaned);
-        }
-        return cleaned;
-      } catch {
-        return stored;
-      }
+      const [res, sjResult] = await Promise.all([
+        apiClient.get<unknown>("/work-assignments"),
+        fetchScheduledJobsMap(),
+      ]);
+      const activeRows = filterAndPruneOrphanedAssignments(extractDispatchArray(res), sjResult);
+      const list = dedupeBareWorkOrderAssignments(activeRows.map((r) => normalizeDispatch(r, sjResult.map)));
+      return enrichWithTeamNames(list, queryClient);
     },
+    enabled: options?.enabled ?? true,
   });
 }
 
 export function useWorkOrderDispatches(workOrderId: string | undefined) {
+  const queryClient = useQueryClient();
   return useQuery({
     queryKey: ["technician-dispatches", "work-order", workOrderId],
-    queryFn: () => {
+    queryFn: async () => {
       if (!workOrderId) return [];
-      const all = getStoredDispatches();
-      return all.filter((d) => d.workOrderId === workOrderId);
+      const [res, sjResult] = await Promise.all([
+        apiClient.get<unknown>("/work-assignments"),
+        fetchScheduledJobsMap(),
+      ]);
+      const activeRows = filterAndPruneOrphanedAssignments(extractDispatchArray(res), sjResult);
+      const list = dedupeBareWorkOrderAssignments(
+        activeRows.map((r) => normalizeDispatch(r, sjResult.map)).filter((d) => d.workOrderId === workOrderId),
+      );
+      return enrichWithTeamNames(list, queryClient);
     },
     enabled: !!workOrderId,
   });
 }
 
 export function useTechnicianDispatches(technicianId: string | undefined) {
+  const queryClient = useQueryClient();
   return useQuery({
     queryKey: ["technician-dispatches", "technician", technicianId],
     queryFn: async () => {
       if (!technicianId) return [];
-      const all = getStoredDispatches();
-      return all.filter((d) => d.technicianId === technicianId);
+      const [res, sjResult] = await Promise.all([
+        apiClient.get<unknown>(`/work-assignments?teamMemberId=${technicianId}`),
+        fetchScheduledJobsMap(),
+      ]);
+      const activeRows = filterAndPruneOrphanedAssignments(extractDispatchArray(res), sjResult);
+      const list = dedupeBareWorkOrderAssignments(
+        activeRows.map((r) => normalizeDispatch(r, sjResult.map)).filter((d) => d.technicianId === technicianId),
+      );
+      return enrichWithTeamNames(list, queryClient);
     },
     enabled: !!technicianId,
   });
 }
 
+function toBangkokIso(date: string, hhmm: string): string {
+  const d = (date || new Date().toISOString()).slice(0, 10);
+  if (hhmm === "24:00") return `${d}T23:59:59+07:00`;
+  const cleanTime = /^\d{2}:\d{2}$/.test(hhmm) ? hhmm : "08:00";
+  return `${d}T${cleanTime}:00+07:00`;
+}
+
+function resolveLocationLabel(loc?: string): string | undefined {
+  if (!loc) return undefined;
+  const found = DISPATCH_LOCATIONS.find((l) => l.value === loc);
+  return found ? `${found.en} (${found.th})` : loc;
+}
+
+type ScheduledJobSyncInput = {
+  workOrderNumber?: string;
+  workOrderTitle?: string;
+  technicianId?: string;
+  technicianName?: string;
+  taskDescription?: string;
+  role?: string;
+  status?: DispatchStatus;
+  priority?: "low" | "medium" | "high" | "urgent";
+  scheduledJobNumber?: string;
+  scheduledJobId?: string;
+  requiredSkills?: string[];
+  requiredEquipment?: string[];
+  completionNotes?: string;
+  clientId?: string;
+  clientName?: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  location?: string;
+  projectId?: string;
+};
+
+function buildScheduledJobPayload(
+  input: ScheduledJobSyncInput,
+  includeCreateFields: boolean,
+  createdBy?: string,
+): Record<string, unknown> {
+  const woNum = input.workOrderNumber || "WO";
+  const initials = (input.technicianName || "TC")
+    .split(" ")
+    .map((p) => p[0])
+    .join("")
+    .toUpperCase()
+    .slice(0, 3) || "TC";
+  const uniqueSuffix = Date.now().toString(36).slice(-4).toUpperCase();
+
+  const payload: Record<string, unknown> = {
+    title: `[${woNum}] ${input.workOrderTitle || "Work Order"} — ${input.technicianName || "Technician"}`,
+    description: input.taskDescription || undefined,
+    jobType: input.role || "mechanical",
+    priority: input.priority || "medium",
+    status: input.status || "scheduled",
+    scheduledDate: (input.date || new Date().toISOString()).slice(0, 10),
+    scheduledStartTime: toBangkokIso(input.date, input.startTime),
+    scheduledEndTime: toBangkokIso(input.date, input.endTime),
+    location: resolveLocationLabel(input.location),
+    ...(isUuidLike(input.projectId) ? { projectId: input.projectId.trim() } : {}),
+    ...(isUuidLike(input.clientId) ? { clientId: input.clientId.trim() } : {}),
+    ...(input.clientName ? { clientName: input.clientName } : {}),
+    ...(input.requiredSkills && input.requiredSkills.length > 0 ? { requiredSkills: input.requiredSkills } : {}),
+    ...(input.requiredEquipment && input.requiredEquipment.length > 0 ? { requiredEquipment: input.requiredEquipment } : {}),
+    ...(input.completionNotes ? { completionNotes: input.completionNotes } : {}),
+  };
+
+  if (includeCreateFields) {
+    payload.jobNumber = input.scheduledJobNumber?.trim() || `${woNum}-${initials}-${uniqueSuffix}`;
+    const resolvedCreatedBy = isUuidLike(createdBy)
+      ? createdBy.trim()
+      : isUuidLike(input.technicianId)
+        ? input.technicianId.trim()
+        : undefined;
+    if (resolvedCreatedBy) {
+      payload.createdBy = resolvedCreatedBy;
+    }
+  }
+
+  return payload;
+}
+
+async function syncScheduledJobRecord(
+  existingSjId: string | undefined,
+  input: ScheduledJobSyncInput,
+  createdBy?: string,
+): Promise<RawScheduledJob | undefined> {
+  try {
+    if (existingSjId) {
+      try {
+        return await apiClient.patch<RawScheduledJob>(
+          `/work-orders/scheduling/${existingSjId}`,
+          buildScheduledJobPayload(input, false),
+        );
+      } catch (patchErr) {
+        if (!(patchErr instanceof ApiError && patchErr.statusCode === 404)) {
+          throw patchErr;
+        }
+      }
+    }
+    return await apiClient.post<RawScheduledJob>(
+      "/work-orders/scheduling",
+      buildScheduledJobPayload(input, true, createdBy),
+    );
+  } catch (err) {
+    if (err instanceof ApiError && (err.statusCode === 403 || err.statusCode === 404 || err.statusCode === 405)) {
+      console.warn("Skipped /work-orders/scheduling sync:", err.message);
+      return undefined;
+    }
+    throw err;
+  }
+}
+
 export function useCreateDispatch() {
   const queryClient = useQueryClient();
+  const { currentUserId } = useCurrentUser();
   return useMutation({
     mutationFn: async (input: CreateDispatchInput) => {
-      const all = getStoredDispatches();
-
-      // Check conflict before creating
-      const conflict = checkTechnicianScheduleConflict({
-        technicianId: input.technicianId,
-        date: input.date,
-        startTime: input.startTime,
-        endTime: input.endTime,
-        dispatches: all,
-      });
-      if (conflict) {
-        const vesselPart = conflict.vesselName ? ` บนเรือ "${conflict.vesselName}"` : "";
-        throw new Error(
-          `ตารางงานชนกัน: ช่าง ${conflict.technicianName} มีคิวปฏิบัติงาน${vesselPart} วันที่ ${conflict.date} (${conflict.startTime} - ${conflict.endTime} น.) อยู่แล้ว`,
-        );
+      if (timeToMinutes(input.startTime) >= timeToMinutes(input.endTime)) {
+        throw new Error(`เวลาเริ่มงาน (${input.startTime}) ต้องมาก่อนเวลาเสร็จงาน (${input.endTime})`);
       }
 
-      const hours = computeHours(input.startTime, input.endTime, input.slotType);
-      const seq = all.filter((d) => d.date === input.date).length + 1;
-      const jobCode =
-        input.jobCode ||
-        generateJobCode(input.date, input.workOrderNumber, input.technicianName, seq);
+      const createdBy = currentUserId ?? undefined;
+      const sjRecord = await syncScheduledJobRecord(undefined, input, createdBy);
+      const sjId = sjRecord?.id ? String(sjRecord.id) : undefined;
 
-      const newDispatch: TechnicianDispatch = {
-        id: `disp-${Date.now()}`,
-        jobCode,
-        workOrderId: input.workOrderId,
-        projectId: input.projectId,
-        vesselId: input.vesselId,
-        vesselName: input.vesselName,
-        workOrderNumber: input.workOrderNumber,
-        workOrderTitle: input.workOrderTitle,
-        technicianId: input.technicianId,
-        technicianName: input.technicianName,
-        date: input.date,
-        startTime: input.startTime,
-        endTime: input.endTime,
-        hours,
-        slotType: input.slotType ?? "custom",
-        role: input.role ?? "mechanical",
-        location: input.location ?? "main_engine_room",
-        taskDescription: input.taskDescription,
-        status: input.status ?? "scheduled",
-        createdAt: new Date().toISOString(),
+      // Always link via scheduledJobId from shift #1 onward so Mobile App & Scheduled Jobs
+      // consistently see every assignment, while storing [WO:<uuid>] in notes.
+      const buildAssignmentPayload = (useScheduledJobTarget: boolean): Record<string, unknown> => {
+        if (useScheduledJobTarget && sjId) {
+          const sjNotes = formatAssignmentNotes(input.taskDescription, undefined, input.workOrderId);
+          return {
+            teamMemberId: input.technicianId,
+            scheduledJobId: sjId,
+            assignmentRole: input.role ?? "mechanical",
+            isPrimary: input.role === "lead",
+            ...(sjNotes ? { notes: sjNotes } : {}),
+            ...(isUuidLike(createdBy) ? { assignedBy: createdBy.trim() } : {}),
+          };
+        }
+
+        const woNotes = formatAssignmentNotes(input.taskDescription, sjId);
+        return {
+          teamMemberId: input.technicianId,
+          ...(input.workOrderId ? { workOrderId: input.workOrderId } : { projectId: input.projectId }),
+          assignmentRole: input.role ?? "mechanical",
+          isPrimary: input.role === "lead",
+          ...(woNotes ? { notes: woNotes } : {}),
+          ...(isUuidLike(createdBy) ? { assignedBy: createdBy.trim() } : {}),
+        };
       };
-      all.unshift(newDispatch);
-      saveStoredDispatches(all);
-      return newDispatch;
+
+      const assignmentRow = await apiClient.post<unknown>(
+        "/work-assignments",
+        buildAssignmentPayload(Boolean(sjId)),
+      );
+
+      const sjMap = new Map<string, RawScheduledJob>();
+      if (sjId && sjRecord) sjMap.set(sjId, sjRecord);
+      return normalizeDispatch(assignmentRow, sjMap);
     },
     onSuccess: (_, vars) => {
       queryClient.invalidateQueries({ queryKey: ["technician-dispatches"] });
       queryClient.invalidateQueries({ queryKey: ["technician-dispatches", "work-order", vars.workOrderId] });
       queryClient.invalidateQueries({ queryKey: ["technician-dispatches", "technician", vars.technicianId] });
+      queryClient.invalidateQueries({ queryKey: ["scheduled-jobs"] });
     },
   });
 }
 
 export function useUpdateDispatch() {
   const queryClient = useQueryClient();
+  const { currentUserId } = useCurrentUser();
   return useMutation({
     mutationFn: async ({ id, ...patch }: Partial<TechnicianDispatch> & { id: string }) => {
-      const all = getStoredDispatches();
-      const idx = all.findIndex((d) => d.id === id);
-      if (idx === -1) throw new Error("Dispatch not found");
-      const current = all[idx];
-      const targetTechId = patch.technicianId ?? current.technicianId;
-      const targetDate = patch.date ?? current.date;
-      const targetStart = patch.startTime ?? current.startTime;
-      const targetEnd = patch.endTime ?? current.endTime;
+      const [listRes, sjResult] = await Promise.all([
+        apiClient.get<unknown>("/work-assignments"),
+        fetchScheduledJobsMap(),
+      ]);
+      const sjMap = sjResult.map;
+      const found = extractDispatchArray(listRes).find((r) => String(r?.id) === id);
+      if (!found) {
+        throw new Error("Dispatch not found");
+      }
 
-      if (patch.status !== "cancelled") {
-        const conflict = checkTechnicianScheduleConflict({
-          technicianId: targetTechId,
-          date: targetDate,
-          startTime: targetStart,
-          endTime: targetEnd,
-          excludeDispatchId: id,
-          dispatches: all,
+      const existingSjId = extractScheduledJobId(found);
+      const isScheduledJobTarget = Boolean(found?.scheduledJobId || found?.scheduled_job_id);
+      const current = normalizeDispatch(found, sjMap);
+      const merged: TechnicianDispatch = { ...current, ...patch };
+
+      if (merged.status !== "cancelled" && timeToMinutes(merged.startTime) >= timeToMinutes(merged.endTime)) {
+        throw new Error(`เวลาเริ่มงาน (${merged.startTime}) ต้องมาก่อนเวลาเสร็จงาน (${merged.endTime})`);
+      }
+
+      const sjRecord = await syncScheduledJobRecord(
+        existingSjId,
+        {
+          workOrderNumber: merged.workOrderNumber,
+          workOrderTitle: merged.workOrderTitle,
+          technicianId: merged.technicianId,
+          technicianName: merged.technicianName,
+          taskDescription: merged.taskDescription,
+          role: merged.role,
+          status: merged.status,
+          priority: merged.priority,
+          scheduledJobNumber: merged.scheduledJobNumber,
+          requiredSkills: merged.requiredSkills,
+          requiredEquipment: merged.requiredEquipment,
+          completionNotes: merged.completionNotes,
+          clientId: merged.clientId,
+          clientName: merged.clientName,
+          date: merged.date,
+          startTime: merged.startTime,
+          endTime: merged.endTime,
+          location: merged.location,
+          projectId: merged.projectId,
+        },
+        currentUserId ?? undefined,
+      );
+
+      const nextSjId = sjRecord?.id ? String(sjRecord.id) : existingSjId;
+      if (nextSjId && sjRecord) {
+        sjMap.set(nextSjId, sjRecord);
+      }
+      const nextNotes = isScheduledJobTarget
+        ? formatAssignmentNotes(merged.taskDescription, undefined, current.workOrderId)
+        : formatAssignmentNotes(merged.taskDescription, nextSjId);
+
+      let updatedRaw: unknown;
+      if (patch.technicianId && patch.technicianId !== current.technicianId) {
+        const sjTargetNotes = formatAssignmentNotes(merged.taskDescription, undefined, current.workOrderId);
+        const buildRecreatedPayload = (useSjTarget: boolean): Record<string, unknown> => ({
+          teamMemberId: patch.technicianId,
+          ...(useSjTarget && nextSjId
+            ? { scheduledJobId: nextSjId }
+            : current.workOrderId
+              ? { workOrderId: current.workOrderId }
+              : { projectId: current.projectId }),
+          assignmentRole: merged.role,
+          isPrimary: merged.role === "lead",
+          ...((useSjTarget ? sjTargetNotes : nextNotes) ? { notes: useSjTarget ? sjTargetNotes : nextNotes } : {}),
+          ...(isUuidLike(currentUserId) ? { assignedBy: currentUserId.trim() } : {}),
         });
-        if (conflict) {
-          const vesselPart = conflict.vesselName ? ` บนเรือ "${conflict.vesselName}"` : "";
-          throw new Error(
-            `ตารางงานชนกัน: ช่าง ${conflict.technicianName} มีคิวปฏิบัติงาน${vesselPart} วันที่ ${conflict.date} (${conflict.startTime} - ${conflict.endTime} น.) อยู่แล้ว`,
+        try {
+          updatedRaw = await apiClient.post<unknown>(
+            "/work-assignments",
+            buildRecreatedPayload(isScheduledJobTarget),
           );
+        } catch (postErr) {
+          const msg = postErr instanceof Error ? postErr.message : "";
+          if (
+            !isScheduledJobTarget &&
+            nextSjId &&
+            (msg.includes("uq_work_assignments_user_work_order") || msg.toLowerCase().includes("duplicate key"))
+          ) {
+            updatedRaw = await apiClient.post<unknown>("/work-assignments", buildRecreatedPayload(true));
+          } else if (msg.includes("uq_work_assignments_user_work_order") || msg.toLowerCase().includes("duplicate key")) {
+            throw new Error("ช่างคนนี้ได้รับมอบหมายในใบสั่งงานนี้อยู่แล้ว");
+          } else {
+            throw postErr;
+          }
         }
+        await apiClient.delete<void>(`/work-assignments/${id}`);
+      } else {
+        updatedRaw = await apiClient.patch<unknown>(`/work-assignments/${id}`, {
+          assignmentRole: merged.role,
+          isPrimary: merged.role === "lead",
+          ...(nextNotes !== undefined ? { notes: nextNotes } : {}),
+        });
       }
 
-      const updated = { ...current, ...patch };
-      if (patch.startTime || patch.endTime) {
-        updated.hours = computeHours(updated.startTime, updated.endTime, updated.slotType);
-      }
-      all[idx] = updated;
-      saveStoredDispatches(all);
-      return updated;
+      return normalizeDispatch(updatedRaw, sjMap);
     },
     onSuccess: (updated) => {
       queryClient.invalidateQueries({ queryKey: ["technician-dispatches"] });
       queryClient.invalidateQueries({ queryKey: ["technician-dispatches", "work-order", updated.workOrderId] });
       queryClient.invalidateQueries({ queryKey: ["technician-dispatches", "technician", updated.technicianId] });
+      queryClient.invalidateQueries({ queryKey: ["scheduled-jobs"] });
     },
   });
 }
@@ -564,14 +974,32 @@ export function useDeleteDispatch() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (id: string) => {
-      recordDeletedDispatch(id);
-      const all = getStoredDispatches();
-      const filtered = all.filter((d) => d.id !== id);
-      saveStoredDispatches(filtered);
+      let scheduledJobId: string | undefined;
+      try {
+        const [res, sjResult] = await Promise.all([apiClient.get<unknown>("/work-assignments"), fetchScheduledJobsMap()]);
+        const found = extractDispatchArray(res).find((r) => String(r?.id) === id);
+        if (found) {
+          scheduledJobId = extractScheduledJobId(found);
+          if (scheduledJobId && !sjResult.map.has(scheduledJobId)) scheduledJobId = undefined;
+        }
+      } catch {
+        // Proceed with deleting assignment even if lookup fails
+      }
+
+      await apiClient.delete<void>(`/work-assignments/${id}`);
+      if (scheduledJobId) {
+        try {
+          await apiClient.delete<void>(`/work-orders/scheduling/${scheduledJobId}`);
+        } catch {
+          // Ignore if already deleted externally or user lacks delete permission
+        }
+      }
       return id;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["technician-dispatches"] });
+      queryClient.invalidateQueries({ queryKey: ["scheduled-jobs"] });
+      queryClient.invalidateQueries({ queryKey: ["technician-reports"] });
     },
   });
 }
@@ -580,18 +1008,33 @@ export function useClearTechnicianDispatches() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (technicianId: string) => {
-      const all = getStoredDispatches();
-      const removed = all.filter((d) => d.technicianId === technicianId);
-      for (const d of removed) {
-        recordDeletedDispatch(d.id);
-      }
-      const filtered = all.filter((d) => d.technicianId !== technicianId);
-      saveStoredDispatches(filtered);
-      return { technicianId, removedCount: removed.length };
+      const [res, sjResult] = await Promise.all([
+        apiClient.get<unknown>(`/work-assignments?teamMemberId=${technicianId}`),
+        fetchScheduledJobsMap(),
+      ]);
+      const targets = extractDispatchArray(res).filter(
+        (r) => String(r?.teamMemberId || r?.team_member_id || r?.userId || "") === technicianId,
+      );
+      await Promise.all(
+        targets.map(async (row) => {
+          const sjId = extractScheduledJobId(row);
+          await apiClient.delete<void>(`/work-assignments/${row.id}`);
+          if (sjId && sjResult.map.has(sjId)) {
+            try {
+              await apiClient.delete<void>(`/work-orders/scheduling/${sjId}`);
+            } catch {
+              // Ignore if already deleted externally
+            }
+          }
+        }),
+      );
+      return { technicianId, removedCount: targets.length };
     },
     onSuccess: (_, vars) => {
       queryClient.invalidateQueries({ queryKey: ["technician-dispatches"] });
       queryClient.invalidateQueries({ queryKey: ["technician-dispatches", "technician", vars] });
+      queryClient.invalidateQueries({ queryKey: ["scheduled-jobs"] });
+      queryClient.invalidateQueries({ queryKey: ["technician-reports"] });
     },
   });
 }
@@ -600,51 +1043,14 @@ export function useSyncDispatches() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async () => {
-      const stored = getStoredDispatches();
-      if (stored.length === 0) return { removedCount: 0, remainingCount: 0 };
-
-      const projectIds = Array.from(new Set(stored.map((d) => d.projectId).filter(Boolean)));
-      if (projectIds.length === 0) return { removedCount: 0, remainingCount: stored.length };
-
-      const results = await Promise.allSettled(
-        projectIds.map((pid) => apiClient.get<{ id: string }[]>(`/projects/${pid}/work-orders`)),
-      );
-
-      let cleaned = [...stored];
-      const initialCount = cleaned.length;
-
-      results.forEach((res, idx) => {
-        const pid = projectIds[idx];
-        if (res.status === "fulfilled" && Array.isArray(res.value)) {
-          const activeWoIds = new Set(res.value.map((wo) => wo.id));
-          cleaned = cleaned.filter((d) => {
-            if (d.projectId === pid && !activeWoIds.has(d.workOrderId)) {
-              recordDeletedWorkOrder(d.workOrderId);
-              recordDeletedDispatch(d.id);
-              return false;
-            }
-            return true;
-          });
-        } else if (res.status === "rejected") {
-          cleaned = cleaned.filter((d) => {
-            if (d.projectId === pid) {
-              recordDeletedWorkOrder(d.workOrderId);
-              recordDeletedDispatch(d.id);
-              return false;
-            }
-            return true;
-          });
-        }
-      });
-
-      saveStoredDispatches(cleaned);
-      return {
-        removedCount: initialCount - cleaned.length,
-        remainingCount: cleaned.length,
-      };
+      const res = await apiClient.get<unknown>("/work-assignments");
+      const serverRows = extractDispatchArray(res);
+      return { removedCount: 0, remainingCount: serverRows.length };
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["technician-dispatches"] });
+      queryClient.invalidateQueries({ queryKey: ["team-members"] });
+      queryClient.invalidateQueries({ queryKey: ["scheduled-jobs"] });
     },
   });
 }

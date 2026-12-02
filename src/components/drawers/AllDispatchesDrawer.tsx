@@ -41,9 +41,9 @@ export function AllDispatchesDrawer({
     return dispatches.filter((d) => {
       const matchQuery =
         !q ||
-        d.technicianName.toLowerCase().includes(q) ||
-        d.taskDescription.toLowerCase().includes(q) ||
-        d.date.includes(q);
+        (d.technicianName || "").toLowerCase().includes(q) ||
+        (d.taskDescription || "").toLowerCase().includes(q) ||
+        (d.date || "").includes(q);
 
       const matchStatus =
         statusFilter === "all" || d.status === statusFilter;

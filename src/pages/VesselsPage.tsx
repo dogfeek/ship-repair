@@ -30,12 +30,18 @@ import { Pagination } from "@/components/ui/Pagination.tsx";
 import { VesselDrawer } from "@/components/drawers/VesselDrawer.tsx";
 import { useVessels, useDeleteVessel, type Vessel } from "@/api/vessels.ts";
 import { useLanguage } from "@/contexts/language.tsx";
+import { useCurrentUser } from "@/contexts/current-user.tsx";
+import { PERMISSIONS } from "@/lib/permissions.ts";
 import { ApiError } from "@/api/client.ts";
 
 const PAGE_SIZE = 10;
 
 export default function VesselsPage() {
   const { lang, t } = useLanguage();
+  const { hasPermission } = useCurrentUser();
+  const canCreateVessel = hasPermission(PERMISSIONS.PROJECTS_CREATE);
+  const canUpdateVessel = hasPermission(PERMISSIONS.PROJECTS_UPDATE);
+  const canDeleteVessel = hasPermission(PERMISSIONS.PROJECTS_DELETE);
   const { data: vessels, isLoading, isError, error, refetch } = useVessels();
   const deleteVessel = useDeleteVessel();
 
@@ -81,23 +87,28 @@ export default function VesselsPage() {
   };
 
   return (
-    <div className="mx-auto max-w-[980px] px-4 sm:px-5 py-4 sm:py-8">
+    <div className="mx-auto max-w-[1440px] space-y-5 px-4 py-6 sm:px-6">
       <PageHeader
         title={t.vessels.title}
         description={t.vessels.subtitle}
+        leading={<Ship className="h-5 w-5 text-accent" />}
+        className="mb-0"
         actions={
-          <Button variant="primary" size="sm" onClick={() => setDrawerOpen(true)}>
-            <Plus className="h-4 w-4" />
-            {t.vessels.newVessel}
-          </Button>
+          canCreateVessel ? (
+            <Button variant="primary" size="sm" onClick={() => setDrawerOpen(true)}>
+              <Plus className="h-4 w-4" />
+              {t.vessels.newVessel}
+            </Button>
+          ) : undefined
         }
       />
 
-      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 rounded-(--radius-lg) border border-line bg-surface p-3 shadow-2xs sm:flex-row sm:items-center sm:justify-between sm:p-4">
         <div className="relative flex-1 max-w-md">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-faint" />
           <Input
             className="pl-9 pr-8"
+            aria-label={t.vessels.searchVessels}
             placeholder={t.vessels.searchVessels}
             value={search}
             onChange={(e) => handleSearchChange(e.target.value)}
@@ -134,7 +145,7 @@ export default function VesselsPage() {
             ))}
           </div>
         </Panel>
-      ) : isError ? (
+      ) : isError && !vessels ? (
         <Panel>
           <EmptyState
             icon={AlertTriangle}
@@ -158,7 +169,8 @@ export default function VesselsPage() {
                 : t.vessels.noVesselsDesc
             }
             action={
-              !search && (
+              !search &&
+              canCreateVessel && (
                 <Button size="sm" variant="primary" onClick={() => setDrawerOpen(true)}>
                   <Plus className="h-4 w-4" />
                   {t.vessels.newVessel}
@@ -170,7 +182,7 @@ export default function VesselsPage() {
       ) : (
         <div className="overflow-hidden rounded-(--radius-lg) border border-line bg-surface shadow-sm">
           <Table>
-            <TableHeader>
+            <TableHeader className="bg-navbar [&_th]:text-white">
               <TableRow className="hover:bg-transparent">
                 <TableHead className="pl-4 sm:pl-5 w-[65%] sm:w-[55%]">{t.vessels.vesselName}</TableHead>
                 <TableHead className="hidden sm:table-cell w-[25%]">{t.common.schedule}</TableHead>
@@ -227,29 +239,33 @@ export default function VesselsPage() {
                       >
                         <FolderKanban className="h-4 w-4" />
                       </Link>
-                      <button
-                        onClick={() => openEdit(v)}
-                        className="flex h-8 w-8 items-center justify-center rounded-(--radius-sm) border border-line bg-surface text-ink-muted transition hover:bg-chrome hover:text-ink active:scale-90 cursor-pointer"
-                        aria-label="Edit vessel"
-                        title="Edit vessel"
-                      >
-                        <Pencil className="h-3.5 w-3.5" />
-                      </button>
-                      <ConfirmPopover
-                        trigger={
-                          <button
-                            className="flex h-8 w-8 items-center justify-center rounded-(--radius-sm) border border-line bg-surface text-ink-muted transition hover:border-danger/30 hover:bg-danger-tint hover:text-danger active:scale-90 cursor-pointer"
-                            aria-label="Delete vessel"
-                            title="Delete vessel"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        }
-                        title={`Delete ${v.name}?`}
-                        description="A vessel with projects still attached can't be deleted."
-                        loading={deleteVessel.isPending}
-                        onConfirm={() => handleDelete(v)}
-                      />
+                      {canUpdateVessel && (
+                        <button
+                          onClick={() => openEdit(v)}
+                          className="flex h-8 w-8 items-center justify-center rounded-(--radius-sm) border border-line bg-surface text-ink-muted transition hover:bg-chrome hover:text-ink active:scale-90 cursor-pointer"
+                          aria-label="Edit vessel"
+                          title="Edit vessel"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                      {canDeleteVessel && (
+                        <ConfirmPopover
+                          trigger={
+                            <button
+                              className="flex h-8 w-8 items-center justify-center rounded-(--radius-sm) border border-line bg-surface text-ink-muted transition hover:border-danger/30 hover:bg-danger-tint hover:text-danger active:scale-90 cursor-pointer"
+                              aria-label="Delete vessel"
+                              title="Delete vessel"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          }
+                          title={`Delete ${v.name}?`}
+                          description="A vessel with projects still attached can't be deleted."
+                          loading={deleteVessel.isPending}
+                          onConfirm={() => handleDelete(v)}
+                        />
+                      )}
                     </div>
                   </TableCell>
                 </TableRow>

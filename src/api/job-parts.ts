@@ -1,6 +1,6 @@
 // Maps to operations.job_parts in ems-backend / database schema
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { apiClient } from "./client.ts";
+import { apiClient, ApiError } from "./client.ts";
 
 export const JOB_PART_STATUSES = [
   "planned",
@@ -24,11 +24,14 @@ export const JOB_PART_UNITS = [
 ] as const;
 
 export const JOB_PART_SOURCES = [
-  { value: "คลังสินค้าหลัก", th: "คลังสินค้าหลักอู่เรือ", en: "Main Yard Warehouse" },
-  { value: "จัดซื้อด่วน", th: "สั่งซื้อด่วนจากผู้จำหน่าย", en: "Direct Supplier PO" },
-  { value: "ลูกค้าจัดหา", th: "ลูกค้านำมาเอง", en: "Customer Supplied" },
-  { value: "อะไหล่สำรองฉุกเฉิน", th: "อะไหล่สำรองฉุกเฉิน", en: "Consignment Stock" },
+  { value: "additional", th: "เบิกเพิ่มเติม (Additional)", en: "Additional Requisition" },
+  { value: "planned", th: "ตามแผนงานซ่อม (Planned)", en: "Planned Material" },
 ] as const;
+export type JobPartSource = (typeof JOB_PART_SOURCES)[number]["value"];
+
+export function normalizeJobPartSource(rawSource?: string | null): JobPartSource {
+  return rawSource === "planned" ? "planned" : "additional";
+}
 
 export type WarehouseCatalogItem = {
   id: string;
@@ -206,12 +209,12 @@ export const WAREHOUSE_CATALOG_ITEMS: WarehouseCatalogItem[] = [
 export const COMMON_JOB_PART_PRESETS = WAREHOUSE_CATALOG_ITEMS;
 
 export const JOB_PART_STATUS_LABELS: Record<JobPartStatus, { th: string; color: string }> = {
-  planned: { th: "วางแผน", color: "bg-slate-500/10 text-slate-700 dark:text-slate-300 border-slate-300" },
-  requested: { th: "ขอเบิกแล้ว", color: "bg-blue-500/10 text-blue-700 dark:text-blue-300 border-blue-300" },
-  issued: { th: "จ่ายของแล้ว", color: "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-300" },
-  used: { th: "ใช้งานแล้ว", color: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-300" },
-  returned: { th: "ส่งคืนคลัง", color: "bg-purple-500/10 text-purple-700 dark:text-purple-300 border-purple-300" },
-  cancelled: { th: "ยกเลิก", color: "bg-rose-500/10 text-rose-700 dark:text-rose-300 border-rose-300" },
+  planned: { th: "วางแผน", color: "bg-slate-500/10 text-slate-700 border-slate-300" },
+  requested: { th: "ขอเบิกแล้ว", color: "bg-blue-500/10 text-blue-700 border-blue-300" },
+  issued: { th: "จ่ายของแล้ว", color: "bg-amber-500/10 text-amber-800 border-amber-300" },
+  used: { th: "ใช้งานแล้ว", color: "bg-emerald-500/10 text-emerald-700 border-emerald-300" },
+  returned: { th: "ส่งคืนคลัง", color: "bg-purple-500/10 text-purple-700 border-purple-300" },
+  cancelled: { th: "ยกเลิก", color: "bg-rose-500/10 text-rose-700 border-rose-300" },
 };
 
 export type JobPart = {
@@ -219,12 +222,14 @@ export type JobPart = {
   projectId: string;
   workOrderId?: string | null;
   workOrderNumber?: string | null;
+  itemId?: string | null;
+  warehouseId?: string | null;
   partName: string;
   partNo: string | null;
   unit: string;
-  source: string;
+  source: JobPartSource;
   status: JobPartStatus;
-  quantityPlanned: number;
+  quantityPlanned: number | null;
   quantityRequested: number;
   quantityIssued: number;
   quantityUsed: number;
@@ -240,6 +245,8 @@ export type JobPart = {
 export type CreateJobPartInput = {
   projectId: string;
   workOrderId?: string;
+  itemId?: string;
+  warehouseId?: string;
   partName: string;
   partNo?: string;
   unit: string;
@@ -248,54 +255,68 @@ export type CreateJobPartInput = {
   quantityUsed?: number;
   unitCost: number;
   unitSellPrice?: number;
-  source?: string;
+  source?: JobPartSource;
   notes?: string;
 };
 
-const STORAGE_KEY = "ems_project_job_parts_store";
-
-function getLocalStore(): Record<string, JobPart[]> {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return {};
-    const store: Record<string, JobPart[]> = JSON.parse(raw);
-    // Purge any legacy simulated mock items (part-001 to part-005)
-    for (const key of Object.keys(store)) {
-      if (Array.isArray(store[key])) {
-        store[key] = store[key].filter((p) => !p.id.startsWith("part-00"));
-      }
-    }
-    return store;
-  } catch {
-    return {};
-  }
-}
-
-function saveLocalStore(store: Record<string, JobPart[]>) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
-  } catch {
-    // Ignore quota errors
-  }
-}
-
 const key = (projectId: string) => ["projects", projectId, "job-parts"] as const;
 
-export function useProjectJobParts(projectId: string | undefined) {
+function normalizeJobPart(p: JobPart): JobPart {
+  const qtyReq = Number(p.quantityRequested) || 0;
+  const qtyIssued = Number(p.quantityIssued) || 0;
+  const qtyUsed = Number(p.quantityUsed) || 0;
+  const qtyReturned = Number(p.quantityReturned) || 0;
+  const unitCost = Number(p.unitCost) || 0;
+  const unitSellPrice = Number(p.unitSellPrice) || 0;
+  const parsedCost = p.totalCost !== null && p.totalCost !== undefined && (p.totalCost as unknown) !== "" ? Number(p.totalCost) : NaN;
+  const parsedSell =
+    p.totalCustomerPrice !== null && p.totalCustomerPrice !== undefined && (p.totalCustomerPrice as unknown) !== ""
+      ? Number(p.totalCustomerPrice)
+      : NaN;
+  const parsedPlanned = p.quantityPlanned != null ? Number(p.quantityPlanned) : NaN;
+  const totalCost = Number.isFinite(parsedCost) ? parsedCost : qtyReq * unitCost;
+  const totalCustomerPrice = Number.isFinite(parsedSell) ? parsedSell : qtyReq * unitSellPrice;
+  const source = normalizeJobPartSource(p.source);
+  return {
+    ...p,
+    source,
+    quantityPlanned: source === "planned" ? (Number.isFinite(parsedPlanned) ? parsedPlanned : qtyReq) : null,
+    quantityRequested: qtyReq,
+    quantityIssued: qtyIssued,
+    quantityUsed: qtyUsed,
+    quantityReturned: qtyReturned,
+    unitCost,
+    unitSellPrice,
+    totalCost,
+    totalCustomerPrice,
+  };
+}
+
+export function useProjectJobParts(projectId: string | undefined, workOrderId?: string) {
   return useQuery({
-    queryKey: projectId ? key(projectId) : ["projects", "job-parts"],
+    queryKey: workOrderId
+      ? ["job-parts", "work-order", workOrderId]
+      : projectId
+        ? key(projectId)
+        : ["job-parts"],
     queryFn: async () => {
-      if (!projectId) return [];
-      try {
-        const res = await apiClient.get<JobPart[]>(`/projects/${projectId}/job-parts`);
-        if (Array.isArray(res) && res.length > 0) return res;
-      } catch {
-        // Fallback to locally added parts if backend endpoint is not yet mounted
+      if (!projectId && !workOrderId) return [];
+      const path = workOrderId ? `/job-parts?workOrderId=${workOrderId}` : "/job-parts";
+      const res = await apiClient.get<unknown>(path);
+      const rawArr = Array.isArray(res)
+        ? res
+        : res && typeof res === "object"
+          ? ((res as Record<string, unknown>).data ?? (res as Record<string, unknown>).items ?? [])
+          : [];
+      const list = Array.isArray(rawArr)
+        ? rawArr.filter((item): item is JobPart => Boolean(item && typeof item === "object")).map(normalizeJobPart)
+        : [];
+      if (!workOrderId && projectId) {
+        return list.filter((p) => !p.projectId || p.projectId === projectId);
       }
-      const store = getLocalStore();
-      return store[projectId] ?? [];
+      return list;
     },
-    enabled: !!projectId,
+    enabled: Boolean(projectId || workOrderId),
   });
 }
 
@@ -303,40 +324,266 @@ export function useCreateJobPart(projectId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (input: CreateJobPartInput) => {
-      try {
-        return await apiClient.post<JobPart>(`/projects/${projectId}/job-parts`, input);
-      } catch {
-        const store = getLocalStore();
-        const list = store[projectId] ?? [];
-        const qtyUsed = input.quantityUsed ?? 0;
-        const unitSellPrice = input.unitSellPrice ?? input.unitCost * 1.3;
-        const newPart: JobPart = {
-          id: `part-${Date.now()}`,
-          projectId,
-          workOrderId: input.workOrderId ?? null,
-          partName: input.partName,
-          partNo: input.partNo ?? null,
-          unit: input.unit,
-          source: input.source ?? "คลังสินค้า",
-          status: input.status ?? "requested",
-          quantityPlanned: input.quantityRequested,
-          quantityRequested: input.quantityRequested,
-          quantityIssued: qtyUsed,
-          quantityUsed: qtyUsed,
-          quantityReturned: 0,
-          unitCost: input.unitCost,
+      const normalizedSource = normalizeJobPartSource(input.source);
+      // Strictly match CreateJobPartDto in ems-backend (status is derived server-side from source)
+      const backendPayload = {
+        ...(input.workOrderId ? { workOrderId: input.workOrderId } : {}),
+        ...(input.itemId ? { itemId: input.itemId } : {}),
+        ...(input.warehouseId ? { warehouseId: input.warehouseId } : {}),
+        partName: input.partName,
+        ...(input.partNo ? { partNo: input.partNo } : {}),
+        unit: input.unit,
+        source: normalizedSource,
+        ...(normalizedSource === "planned" ? { quantityPlanned: input.quantityRequested } : {}),
+        quantityRequested: input.quantityRequested,
+        unitCost: input.unitCost,
+        unitSellPrice: input.unitSellPrice ?? input.unitCost,
+        ...(input.notes ? { notes: input.notes } : {}),
+      };
+      const created = await apiClient.post<JobPart>("/job-parts", backendPayload);
+      return normalizeJobPart(created);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["job-parts"] });
+      queryClient.invalidateQueries({ queryKey: key(projectId) });
+      queryClient.invalidateQueries({ queryKey: ["inventory-stock-catalog"] });
+    },
+  });
+}
+
+export type LiveCatalogItem = {
+  id: string;
+  partNo: string;
+  partCode?: string;
+  partName: string;
+  unit: string;
+  unitCost: number;
+  unitSellPrice: number;
+  balance: number;
+  reserved: number;
+  available: number;
+  brandName?: string | null;
+  categoryName?: string | null;
+  returnPolicy?: string | null;
+};
+
+export type JobPartWarehouse = {
+  id: string;
+  name: string;
+  code: string;
+  status: string;
+};
+
+type RawStockBalance = {
+  partId: string;
+  description?: string;
+  stockCode?: string;
+  balance?: string | number;
+  reserved?: string | number;
+  available?: string | number;
+};
+
+type RawInventoryItem = {
+  id: string;
+  stockCode?: string;
+  partCode?: string;
+  partNo?: string;
+  description?: string;
+  name?: string;
+  unit?: string;
+  unitName?: string;
+  unitAbbreviation?: string | null;
+  unitPrice?: string | number;
+  costPrice?: string | number;
+  unitCost?: string | number;
+  sellPrice?: string | number;
+  unitSellPrice?: string | number;
+  brandName?: string | null;
+  categoryName?: string | null;
+  returnPolicy?: string | null;
+};
+
+export function useInventoryStockCatalog() {
+  return useQuery({
+    queryKey: ["inventory-stock-catalog"],
+    queryFn: async (): Promise<LiveCatalogItem[]> => {
+      const [balances, items] = await Promise.all([
+        apiClient.get<RawStockBalance[]>("/inventory/stock-balances"),
+        apiClient.get<RawInventoryItem[]>("/inventory/items"),
+      ]);
+      if (!Array.isArray(balances) || !Array.isArray(items)) {
+        throw new Error("Inventory API returned an invalid catalog response.");
+      }
+      const itemMap = new Map(items.map((it) => [it.id, it]));
+
+      if (balances.length > 0) {
+        return balances.map((b) => {
+          const it = itemMap.get(b.partId);
+          const unitCost = Number(it?.unitPrice ?? it?.costPrice ?? it?.unitCost ?? 0) || 0;
+          const unitSellPrice = Number(it?.sellPrice ?? it?.unitSellPrice ?? it?.unitPrice ?? unitCost) || unitCost;
+          return {
+            id: b.partId,
+            partNo: b.stockCode || it?.stockCode || it?.partCode || it?.partNo || "",
+            partCode: it?.partCode,
+            partName: b.description || it?.description || it?.name || b.stockCode || "Unnamed Part",
+            unit: it?.unitAbbreviation || it?.unitName || it?.unit || "ชิ้น",
+            unitCost,
+            unitSellPrice,
+            balance: Number(b.balance ?? 0) || 0,
+            reserved: Number(b.reserved ?? 0) || 0,
+            available: Number(b.available ?? b.balance ?? 0) || 0,
+            brandName: it?.brandName ?? null,
+            categoryName: it?.categoryName ?? null,
+            returnPolicy: it?.returnPolicy ?? null,
+          };
+        });
+      }
+
+      return items.map((it) => {
+        const unitCost = Number(it.unitPrice ?? it.costPrice ?? it.unitCost ?? 0) || 0;
+        const unitSellPrice = Number(it.sellPrice ?? it.unitSellPrice ?? it.unitPrice ?? unitCost) || unitCost;
+        return {
+          id: it.id,
+          partNo: it.stockCode || it.partCode || it.partNo || "",
+          partCode: it.partCode,
+          partName: it.description || it.name || it.stockCode || "Unnamed Part",
+          unit: it.unitAbbreviation || it.unitName || it.unit || "ชิ้น",
+          unitCost,
           unitSellPrice,
-          totalCost: qtyUsed * input.unitCost,
-          totalCustomerPrice: qtyUsed * unitSellPrice,
-          notes: input.notes,
-          createdAt: new Date().toISOString(),
+          balance: 0,
+          reserved: 0,
+          available: 0,
+          brandName: it.brandName ?? null,
+          categoryName: it.categoryName ?? null,
+          returnPolicy: it.returnPolicy ?? null,
         };
-        store[projectId] = [newPart, ...list];
-        saveLocalStore(store);
-        return newPart;
+      });
+    },
+  });
+}
+
+export function useJobPartWarehouses() {
+  return useQuery({
+    queryKey: ["job-part-warehouses"],
+    queryFn: async (): Promise<JobPartWarehouse[]> => {
+      try {
+        const res = await apiClient.get<JobPartWarehouse[]>("/job-parts/warehouses");
+        return Array.isArray(res) ? res : [];
+      } catch (err) {
+        if (err instanceof ApiError && (err.statusCode === 403 || err.statusCode === 404 || err.statusCode === 405)) {
+          return [];
+        }
+        throw err;
       }
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: key(projectId) }),
+    refetchInterval: 60_000,
+  });
+}
+
+export function useRequestJobPart(projectId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, quantityRequested }: { id: string; quantityRequested?: number }) => {
+      const updated = await apiClient.post<JobPart>(`/job-parts/${id}/request`, {
+        ...(quantityRequested !== undefined ? { quantityRequested } : {}),
+      });
+      return normalizeJobPart(updated);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["job-parts"] });
+      queryClient.invalidateQueries({ queryKey: key(projectId) });
+      queryClient.invalidateQueries({ queryKey: ["inventory-stock-catalog"] });
+    },
+  });
+}
+
+export function useIssueJobPart(projectId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      id,
+      quantity,
+      issuedBy,
+      warehouseId,
+    }: {
+      id: string;
+      quantity: number;
+      issuedBy?: string;
+      warehouseId?: string;
+    }) => {
+      const updated = await apiClient.post<JobPart>(`/job-parts/${id}/issue`, {
+        quantity,
+        ...(issuedBy ? { issuedBy } : {}),
+        ...(warehouseId ? { warehouseId } : {}),
+      });
+      return normalizeJobPart(updated);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["job-parts"] });
+      queryClient.invalidateQueries({ queryKey: key(projectId) });
+      queryClient.invalidateQueries({ queryKey: ["inventory-stock-catalog"] });
+    },
+  });
+}
+
+export function useUseJobPart(projectId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      id,
+      quantity,
+      teamMemberId,
+      createdBy,
+      notes,
+    }: {
+      id: string;
+      quantity: number;
+      teamMemberId: string;
+      createdBy: string;
+      notes?: string;
+    }) => {
+      const updated = await apiClient.post<JobPart>(`/job-parts/${id}/use`, {
+        quantity,
+        teamMemberId,
+        createdBy,
+        ...(notes ? { notes } : {}),
+      });
+      return normalizeJobPart(updated);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["job-parts"] });
+      queryClient.invalidateQueries({ queryKey: key(projectId) });
+      queryClient.invalidateQueries({ queryKey: ["inventory-stock-catalog"] });
+    },
+  });
+}
+
+export function useReturnJobPart(projectId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      id,
+      quantity,
+      issuedBy,
+      warehouseId,
+    }: {
+      id: string;
+      quantity: number;
+      issuedBy?: string;
+      warehouseId?: string;
+    }) => {
+      const updated = await apiClient.post<JobPart>(`/job-parts/${id}/return`, {
+        quantity,
+        ...(issuedBy ? { issuedBy } : {}),
+        ...(warehouseId ? { warehouseId } : {}),
+      });
+      return normalizeJobPart(updated);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["job-parts"] });
+      queryClient.invalidateQueries({ queryKey: key(projectId) });
+      queryClient.invalidateQueries({ queryKey: ["inventory-stock-catalog"] });
+    },
   });
 }
 
@@ -345,15 +592,20 @@ export function useDeleteJobPart(projectId: string) {
   return useMutation({
     mutationFn: async (partId: string) => {
       try {
-        await apiClient.delete<void>(`/projects/${projectId}/job-parts/${partId}`);
-      } catch {
-        const store = getLocalStore();
-        if (store[projectId]) {
-          store[projectId] = store[projectId].filter((p) => p.id !== partId);
-          saveLocalStore(store);
+        await apiClient.delete<void>(`/job-parts/${partId}`);
+      } catch (delErr) {
+        // If row is already past delete-allowed state, cancel via action endpoint
+        if (delErr instanceof ApiError && (delErr.statusCode === 400 || delErr.statusCode === 403)) {
+          await apiClient.post<unknown>(`/job-parts/${partId}/cancel`, {});
+          return;
         }
+        throw delErr;
       }
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: key(projectId) }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["job-parts"] });
+      queryClient.invalidateQueries({ queryKey: key(projectId) });
+      queryClient.invalidateQueries({ queryKey: ["inventory-stock-catalog"] });
+    },
   });
 }
