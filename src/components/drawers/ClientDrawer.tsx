@@ -135,14 +135,20 @@ export function ClientDrawer({ open, onOpenChange, client }: { open: boolean; on
 
   const onSubmit = async (values: FormValues) => {
     if (isPending) return;
-    const payload = { ...values, assignedTo: values.assignedTo === NO_ONE ? undefined : values.assignedTo };
     setFormError(null);
     try {
       if (isEditing) {
-        await updateClient.mutateAsync(payload);
+        await updateClient.mutateAsync({
+          ...values,
+          assignedTo: values.assignedTo === NO_ONE ? null : values.assignedTo,
+          dealValue: values.dealValue ?? null,
+        });
         toast.success(lang === "th" ? "บันทึกการแก้ไขข้อมูลลูกค้าเรียบร้อย" : "Client updated");
       } else {
-        await createClient.mutateAsync(payload);
+        await createClient.mutateAsync({
+          ...values,
+          assignedTo: values.assignedTo === NO_ONE ? undefined : values.assignedTo,
+        });
         toast.success(lang === "th" ? "เพิ่มข้อมูลลูกค้าใหม่เรียบร้อย" : "Client created");
       }
       onOpenChange(false);

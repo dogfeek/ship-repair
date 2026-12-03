@@ -142,8 +142,9 @@ export function DispatchTechnicianDrawer({
       setCompletionNotes(editTarget.completionNotes ?? "");
     } else {
       const targetDate = prefillDate || clampedDefaultDate;
-      // Intelligently select the first available technician who isn't double-booked (unless prefilled)
+      // Intelligently select the first available technician who isn't on approved leave or double-booked (unless prefilled)
       const firstFree = activeTechnicians.find((t) => {
+        if (getLeaveOnDate(approvedLeaves, t.id, targetDate)) return false;
         const conf = checkTechnicianScheduleConflict({
           technicianId: t.id,
           date: targetDate,
@@ -153,8 +154,9 @@ export function DispatchTechnicianDrawer({
         });
         return !conf;
       });
+      const firstNotOnLeave = activeTechnicians.find((t) => !getLeaveOnDate(approvedLeaves, t.id, targetDate));
 
-      const chosenTechId = prefillTechnicianId || firstFree?.id || activeTechnicians[0]?.id || "";
+      const chosenTechId = prefillTechnicianId || firstFree?.id || firstNotOnLeave?.id || "";
       setSelectedTechIds(chosenTechId ? [chosenTechId] : []);
       setDate(targetDate);
 
@@ -429,6 +431,18 @@ export function DispatchTechnicianDrawer({
     return { availableTechs: available, busyTechs: busy };
   }, [activeTechnicians, techConflictMap]);
 
+  const selectedOnLeave = useMemo(() => {
+    if (!date) return [];
+    return selectedTechIds
+      .map((id) => {
+        const leave = getLeaveOnDate(approvedLeaves, id, date);
+        if (!leave) return null;
+        const tech = activeTechnicians.find((t) => t.id === id);
+        return { techId: id, techName: tech?.name ?? id, leave };
+      })
+      .filter((x): x is NonNullable<typeof x> => x !== null);
+  }, [selectedTechIds, approvedLeaves, date, activeTechnicians]);
+
   const previewJobCode = useMemo(() => {
     return workOrderNumber || editTarget?.workOrderNumber || editTarget?.jobCode || "—";
   }, [editTarget, workOrderNumber]);
@@ -486,6 +500,16 @@ export function DispatchTechnicianDrawer({
         lang === "th"
           ? `ไม่สามารถมอบหมายงานได้: ช่าง ${first.technicianName} ติดงาน${first.vesselName ? ` ที่เรือ "${first.vesselName}"` : ""} (${first.startTime} - ${first.endTime} น.)`
           : `Cannot dispatch: ${first.technicianName} is already assigned (${first.startTime} - ${first.endTime})`,
+      );
+      return;
+    }
+
+    if (selectedOnLeave.length > 0) {
+      const firstLeave = selectedOnLeave[0];
+      toast.error(
+        lang === "th"
+          ? `ไม่สามารถมอบหมายงานได้: ช่าง ${firstLeave.techName} อยู่ระหว่างลางาน (${formatLeaveTypeLabel(firstLeave.leave.type, lang)})`
+          : `Cannot dispatch: ${firstLeave.techName} is on approved leave (${formatLeaveTypeLabel(firstLeave.leave.type, lang)})`,
       );
       return;
     }
@@ -625,16 +649,23 @@ export function DispatchTechnicianDrawer({
             type="submit"
             form="dispatch-tech-form"
             disabled={
-              isPending || isInvalidTimeRange || isDateOutOfRange || Boolean(conflict) || selectedTechIds.length === 0
+              isPending ||
+              isInvalidTimeRange ||
+              isDateOutOfRange ||
+              Boolean(conflict) ||
+              selectedOnLeave.length > 0 ||
+              selectedTechIds.length === 0
             }
             className={cn(
               "gap-2 text-[13px] font-semibold h-9 px-5 shadow-xs",
-              conflict || isInvalidTimeRange || isDateOutOfRange
+              conflict || selectedOnLeave.length > 0 || isInvalidTimeRange || isDateOutOfRange
                 ? "opacity-50 cursor-not-allowed bg-rose-600 text-white hover:bg-rose-600"
                 : "bg-accent text-accent-ink hover:bg-accent-hover",
             )}
             title={
-              conflict
+              selectedOnLeave.length > 0
+                ? (lang === "th" ? "ไม่สามารถบันทึกได้เนื่องจากช่างลางาน" : "Cannot save: selected technician is on approved leave")
+                : conflict
                 ? (lang === "th" ? "ไม่สามารถบันทึกได้เนื่องจากเวลาชนกัน" : "Cannot save due to schedule conflict")
                 : isDateOutOfRange
                 ? (lang === "th" ? "วันที่อยู่นอกช่วงใบสั่งงาน" : "Date is outside work order schedule")
@@ -765,20 +796,28 @@ export function DispatchTechnicianDrawer({
                 const dayCount = techDayCountMap.get(m.id) ?? 0;
                 const leave = getLeaveOnDate(approvedLeaves, m.id, date);
 
+                const isBlockedByLeave = Boolean(leave) && !isSelected;
+
                 return (
                   <button
                     key={m.id}
                     type="button"
+                    disabled={isBlockedByLeave}
                     onClick={() => toggleTechId(m.id)}
                     className={cn(
-                      "w-full text-left rounded-lg border p-2 transition flex items-center justify-between gap-2 cursor-pointer",
-                      isSelected && conf
+                      "w-full text-left rounded-lg border p-2 transition flex items-center justify-between gap-2",
+                      isBlockedByLeave
+                        ? "border-purple-200 bg-purple-50/40 opacity-65 cursor-not-allowed"
+                        : "cursor-pointer",
+                      isSelected && (conf || leave)
                         ? "border-rose-500 bg-rose-50"
                         : isSelected
                         ? "border-accent bg-accent-tint shadow-2xs"
-                        : conf
+                        : conf && !isBlockedByLeave
                         ? "border-rose-200 bg-rose-50/50 hover:border-rose-300"
-                        : "border-line bg-surface hover:border-line-strong",
+                        : !isBlockedByLeave
+                        ? "border-line bg-surface hover:border-line-strong"
+                        : "",
                     )}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
@@ -786,7 +825,7 @@ export function DispatchTechnicianDrawer({
                         className={cn(
                           "flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors",
                           isSelected
-                            ? conf
+                            ? conf || leave
                               ? "border-rose-600 bg-rose-600 text-white"
                               : "border-accent bg-accent text-white"
                             : "border-line-strong bg-surface",
@@ -802,27 +841,28 @@ export function DispatchTechnicianDrawer({
                       </div>
                     </div>
 
-                    <div className="shrink-0">
-                      {leave ? (
+                    <div className="shrink-0 flex items-center gap-1.5">
+                      {leave && (
                         <span
                           className="inline-flex items-center rounded bg-purple-100 border border-purple-300 px-1.5 py-0.5 text-[10px] font-bold text-purple-800"
                           title={leave.reason || `${leave.startDate} → ${leave.endDate}`}
                         >
                           {lang === "th" ? "ลางาน" : "On Leave"} · {formatLeaveTypeLabel(leave.type, lang)}
                         </span>
-                      ) : conf ? (
+                      )}
+                      {conf ? (
                         <span className="inline-flex items-center rounded bg-rose-100 border border-rose-300 px-1.5 py-0.5 font-mono text-[10px] font-bold text-rose-800">
                           {`${conf.startTime}-${conf.endTime}`}
                         </span>
-                      ) : dayCount > 0 ? (
+                      ) : !leave && dayCount > 0 ? (
                         <span className="inline-flex items-center rounded bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800">
                           {lang === "th" ? `${dayCount} งาน · ว่าง` : `${dayCount} job · Free`}
                         </span>
-                      ) : (
+                      ) : !leave ? (
                         <span className="inline-flex items-center rounded bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800">
                           {lang === "th" ? "ว่าง" : "Available"}
                         </span>
-                      )}
+                      ) : null}
                     </div>
                   </button>
                 );

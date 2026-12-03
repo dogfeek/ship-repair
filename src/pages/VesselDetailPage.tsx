@@ -234,7 +234,8 @@ export default function VesselDetailPage() {
   const { data: quotations = [], isLoading: quotationsLoading } = useVesselQuotations(vesselId, {
     enabled: canReadSales,
   });
-  const { data: clients } = useClients();
+  const canReadClients = hasPermission(PERMISSIONS.CRM_READ);
+  const { data: clients } = useClients({ enabled: canReadClients });
   const deleteVessel = useDeleteVessel();
 
   const [activeTab, setActiveTab] = useState<"projects" | "quotations">("projects");
@@ -501,7 +502,7 @@ export default function VesselDetailPage() {
                       <TableCell className="pr-4 text-right">
                         <span
                           className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-semibold uppercase ${
-                            q.status === "approved" || q.status === "converted"
+                            q.status === "approved" || q.status === "accepted" || q.status === "converted"
                               ? "border-emerald-200 bg-emerald-50 text-emerald-800"
                               : q.status === "sent"
                                 ? "border-sky-200 bg-sky-50 text-sky-800"

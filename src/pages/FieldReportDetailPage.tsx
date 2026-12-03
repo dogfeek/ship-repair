@@ -92,9 +92,6 @@ export default function FieldReportDetailPage() {
       const byId = workOrders.find((w) => w.id === targetWoId);
       if (byId) return byId;
     }
-    if (report.projectId) {
-      return workOrders.find((w) => w.projectId === report.projectId);
-    }
     return undefined;
   }, [report, matchedDispatch, workOrders]);
 
@@ -197,7 +194,7 @@ export default function FieldReportDetailPage() {
   const photos = report.photoUrls ?? [];
 
   const backfillFields = {
-    ...(!report.rawWorkType
+    ...(!report.rawWorkType && report.reportKind !== "office"
       ? { workType: deriveReportWorkType(matchedWorkOrder?.workNature, matchedWorkOrder?.type) }
       : {}),
     ...(!report.projectId && matchedWorkOrder?.projectId

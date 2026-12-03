@@ -13,6 +13,7 @@ export const PERMISSIONS = {
   WORK_ORDERS_UPDATE: "work_orders.update",
   WORK_ORDERS_DELETE: "work_orders.delete",
 
+  WORK_ASSIGNMENTS_READ: "work_assignments.read",
   WORK_ASSIGNMENTS_CREATE: "work_assignments.create",
   WORK_ASSIGNMENTS_UPDATE: "work_assignments.update",
   WORK_ASSIGNMENTS_DELETE: "work_assignments.delete",

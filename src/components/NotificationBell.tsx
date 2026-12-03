@@ -1,11 +1,9 @@
 import { useMemo, useState } from "react";
 import * as PopoverPrimitive from "@radix-ui/react-popover";
 import { useNavigate } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, Bell, Clock, FileText, Package, Ship } from "lucide-react";
-import { apiClient } from "@/api/client.ts";
 import { useOperationsOverview } from "@/api/operations-overview.ts";
-import type { JobPart } from "@/api/job-parts.ts";
+import { useInventoryRequisitions } from "@/api/inventory-requisitions.ts";
 import { useLanguage } from "@/contexts/language.tsx";
 import { useCurrentUser } from "@/contexts/current-user.tsx";
 import { hasAnyPermission, PERMISSIONS } from "@/lib/permissions.ts";
@@ -31,20 +29,11 @@ export function NotificationBell() {
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState<AlertCategory>("all");
 
-  const canReadInventory = hasAnyPermission(permissions, [
-    PERMISSIONS.INVENTORY_READ,
-    PERMISSIONS.WORK_ORDERS_READ,
-  ]);
+  const canReadRequisitions = hasAnyPermission(permissions, [PERMISSIONS.REQUISITIONS_READ]);
   const { projects, workOrders, dispatches, reports } = useOperationsOverview();
 
-  const { data: allJobParts = [] } = useQuery({
-    queryKey: ["job-parts"],
-    queryFn: async () => {
-      const res = await apiClient.get<JobPart[]>("/job-parts");
-      return Array.isArray(res) ? res : [];
-    },
-    enabled: canReadInventory,
-    staleTime: 30_000,
+  const { data: requisitions = [] } = useInventoryRequisitions({
+    enabled: canReadRequisitions,
   });
 
   const alerts = useMemo<OperationalAlert[]>(() => {
@@ -109,29 +98,30 @@ export function NotificationBell() {
       }
     }
 
-    // 3. Issued job parts not yet marked as used or returned
-    const woById = new Map(workOrders.map((w) => [w.id, w]));
-    for (const part of allJobParts) {
-      const issued = Number(part.quantityIssued) || 0;
-      const used = Number(part.quantityUsed) || 0;
-      const returned = Number(part.quantityReturned) || 0;
-      const pendingReturn = Math.max(0, issued - used - returned);
-      if (pendingReturn > 0 && part.status !== "cancelled") {
-        const wo = part.workOrderId ? woById.get(part.workOrderId) : undefined;
+    // 3. Pending warehouse requisitions awaiting approval
+    const firstActiveWo = workOrders.find(
+      (w) => w.status !== "completed" && w.status !== "cancelled",
+    );
+    for (const req of requisitions) {
+      if (req.status === "pending") {
+        const code = `REQ-${req.id.slice(0, 8).toUpperCase()}`;
         out.push({
-          id: `part-${part.id}`,
+          id: `req-${req.id}`,
           category: "parts",
           severity: "warning",
           title:
             lang === "th"
-              ? `อะไหล่ค้างสรุปใช้/คืน: ${part.partName}`
-              : `Unreconciled part: ${part.partName}`,
-          subtitle:
-            lang === "th"
-              ? `คงค้าง ${pendingReturn} ${part.unit}${wo ? ` · #${wo.number}` : ""}`
-              : `${pendingReturn} ${part.unit} pending use/return${wo ? ` · #${wo.number}` : ""}`,
-          to: wo
-            ? `/vessels/${wo.vesselId}/projects/${wo.projectId}/work-orders/${wo.id}?tab=parts`
+              ? `ใบขอเบิกอะไหล่รออนุมัติ: ${code}`
+              : `Pending requisition: ${code}`,
+          subtitle: req.requestedByName
+            ? lang === "th"
+              ? `ผู้ขอเบิก: ${req.requestedByName}`
+              : `Requested by ${req.requestedByName}`
+            : lang === "th"
+              ? "รอฝ่ายคลังอนุมัติจ่ายของ"
+              : "Awaiting warehouse approval",
+          to: firstActiveWo
+            ? `/vessels/${firstActiveWo.vesselId}/projects/${firstActiveWo.projectId}/work-orders/${firstActiveWo.id}?tab=parts`
             : "/dashboard",
           icon: Package,
         });
@@ -166,7 +156,7 @@ export function NotificationBell() {
     }
 
     return out;
-  }, [projects, workOrders, dispatches, allJobParts, reports, lang]);
+  }, [projects, workOrders, dispatches, requisitions, reports, lang]);
 
   const visibleAlerts = useMemo(
     () => (filter === "all" ? alerts : alerts.filter((a) => a.category === filter)),

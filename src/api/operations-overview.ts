@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { useQueries, useQueryClient } from "@tanstack/react-query";
-import { apiClient } from "./client.ts";
+import { ApiError, apiClient } from "./client.ts";
 import { useVessels, type Vessel } from "./vessels.ts";
 import { type VesselProject } from "./vessel-projects.ts";
 import { normalizeProjectWorkOrder, type ProjectWorkOrder } from "./project-work-orders.ts";
@@ -46,17 +46,15 @@ export function useOperationsOverview() {
     PERMISSIONS.WORK_ORDERS_READ,
   ]);
   const canReadDispatches = hasAnyPermission(permissions, [
-    PERMISSIONS.WORK_ASSIGNMENTS_CREATE,
-    PERMISSIONS.WORK_ASSIGNMENTS_UPDATE,
-    PERMISSIONS.WORK_ORDERS_READ,
-    PERMISSIONS.TEAM_MEMBERS_READ,
+    PERMISSIONS.WORK_ASSIGNMENTS_READ,
   ]);
   const canReadTechs = hasAnyPermission(permissions, [
     PERMISSIONS.TEAM_MEMBERS_READ,
-    PERMISSIONS.WORK_ORDERS_READ,
   ]);
   const canReadReports = hasAnyPermission(permissions, [
     PERMISSIONS.TECHNICIAN_REPORTS_READ,
+  ]);
+  const canReadWorkSessions = hasAnyPermission(permissions, [
     PERMISSIONS.WORK_ORDERS_READ,
   ]);
 
@@ -120,7 +118,7 @@ export function useOperationsOverview() {
   const dispatchesQuery = useAllDispatches({ enabled: canReadDispatches });
   const teamQuery = useTeamMembers({ enabled: canReadTechs });
   const reportsQuery = useProjectTechnicianReports(undefined, undefined, undefined, { enabled: canReadReports });
-  const workSessionsQuery = useAllWorkSessions({ enabled: canReadDispatches || canReadReports });
+  const workSessionsQuery = useAllWorkSessions({ enabled: canReadWorkSessions });
 
   const dispatches = useMemo(() => dispatchesQuery.data ?? [], [dispatchesQuery.data]);
   const teamMembers = useMemo(() => teamQuery.data ?? [], [teamQuery.data]);
@@ -208,14 +206,17 @@ export function useOperationsOverview() {
     workSessionsQuery.isFetching ||
     reportsQuery.isFetching;
 
+  const isNonAuthError = (q: { isError: boolean; error: unknown }) =>
+    q.isError && !(q.error instanceof ApiError && q.error.statusCode === 403);
+
   const isError =
     vesselsQuery.isError ||
     projectQueries.some((q) => q.isError) ||
     workOrderQueries.some((q) => q.isError) ||
-    dispatchesQuery.isError ||
-    teamQuery.isError ||
-    workSessionsQuery.isError ||
-    reportsQuery.isError;
+    isNonAuthError(dispatchesQuery) ||
+    isNonAuthError(teamQuery) ||
+    isNonAuthError(workSessionsQuery) ||
+    isNonAuthError(reportsQuery);
 
   const refetchAll = () => {
     void queryClient.invalidateQueries({ queryKey: ["vessels"] });

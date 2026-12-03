@@ -62,7 +62,10 @@ export type CreateClientInput = {
   notes?: string;
 };
 
-export type UpdateClientInput = Partial<CreateClientInput>;
+export type UpdateClientInput = Partial<Omit<CreateClientInput, "assignedTo" | "dealValue">> & {
+  assignedTo?: string | null;
+  dealValue?: number | null;
+};
 
 const CLIENTS_KEY = ["clients"] as const;
 

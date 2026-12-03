@@ -206,7 +206,7 @@ export default function FieldReportsPage() {
         id: rep.id,
         status: "approved",
         currentDescription: rep.workDescription,
-        ...(!rep.rawWorkType
+        ...(!rep.rawWorkType && rep.reportKind !== "office"
           ? {
               workType: deriveReportWorkType(
                 rep.matchedWorkOrder?.workNature,
@@ -837,7 +837,7 @@ export default function FieldReportsPage() {
                             status: "draft",
                             revisionNote,
                             currentDescription: revisionTarget.desc,
-                            ...(!rep.rawWorkType
+                            ...(!rep.rawWorkType && rep.reportKind !== "office"
                               ? {
                                   workType: deriveReportWorkType(
                                     rep.matchedWorkOrder?.workNature,

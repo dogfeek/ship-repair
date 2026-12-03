@@ -22,17 +22,15 @@ export function openPartsRequisitionPrint(data: {
 
   const isTh = data.lang === "th";
   const generatedAt = new Date().toLocaleString(isTh ? "th-TH" : "en-US");
-  const totalCost = data.parts.reduce((sum, p) => {
-    if (p.status === "cancelled") return sum;
-    return sum + (Number(p.totalCost) || 0);
-  }, 0);
+  const activeParts = data.parts.filter((p) => p.status !== "cancelled");
+  const totalCost = activeParts.reduce((sum, p) => sum + (Number(p.totalCost) || 0), 0);
 
   const rowsHtml =
-    data.parts.length === 0
+    activeParts.length === 0
       ? `<tr><td colspan="8" style="text-align:center;color:#64748b;padding:18px;">${
           isTh ? "ยังไม่มีรายการอะไหล่ในใบสั่งงานนี้" : "No parts in this work order"
         }</td></tr>`
-      : data.parts
+      : activeParts
           .map(
             (p, idx) => `
           <tr>

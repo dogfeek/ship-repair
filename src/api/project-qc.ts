@@ -75,6 +75,7 @@ export type TechnicianReport = {
   pdfFileName?: string | null;
   pdfFileSize?: string | null;
   photoUrls?: string[];
+  reportKind?: string | null;
   createdAt?: string;
   updatedAt?: string;
 };
@@ -262,6 +263,7 @@ export function normalizeTechnicianReport(raw: Record<string, any>): TechnicianR
     pdfFileName,
     pdfFileSize,
     photoUrls: photosList,
+    reportKind: raw.reportKind ?? raw.report_kind ? String(raw.reportKind ?? raw.report_kind) : null,
     createdAt: raw.createdAt || raw.created_at || "",
     updatedAt: raw.updatedAt || raw.updated_at || "",
   };
@@ -377,6 +379,7 @@ export function useProjectTechnicianReports(
     },
     enabled: options?.enabled ?? true,
     refetchOnWindowFocus: true,
+    refetchInterval: 15_000,
   });
 }
 
@@ -438,6 +441,7 @@ export function useCreateTechnicianReport(projectId: string) {
     mutationFn: async (payload: Partial<TechnicianReport>) => {
       const created = await apiClient.post<Record<string, unknown>>("/technician-reports", {
         ...(payload.workOrderId ? { workOrderId: payload.workOrderId } : {}),
+        ...(payload.workOrderId ? { workType: payload.workType || "service" } : payload.workType ? { workType: payload.workType } : {}),
         workDescription: payload.workDescription || "ปฏิบัติงานตามใบสั่งงาน",
         ...(payload.customerName ? { customerName: payload.customerName } : {}),
         status: "submitted",

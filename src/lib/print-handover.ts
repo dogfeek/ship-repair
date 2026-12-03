@@ -1,4 +1,5 @@
 import { parseTechnicianReportDescription, type TechnicianReport } from "@/api/project-qc.ts";
+import { fetchAuthenticatedImageAsDataUrl } from "@/lib/authenticated-file.ts";
 
 function escapeHtml(val: string | number | null | undefined): string {
   return String(val ?? "")
@@ -37,11 +38,26 @@ export type HandoverPrintData = {
   reports: TechnicianReport[];
 };
 
-export function openWorkOrderHandoverPrint(data: HandoverPrintData): boolean {
+export async function openWorkOrderHandoverPrint(data: HandoverPrintData): Promise<boolean> {
   const win = window.open("", "_blank", "width=960,height=900");
   if (!win) return false;
 
   const isTh = data.lang === "th";
+  win.document.open();
+  win.document.write(
+    `<!doctype html><html><body style="font-family:sans-serif;padding:24px;color:#334155;">${
+      isTh ? "กำลังเตรียมเอกสารและโหลดรูปภาพสำหรับพิมพ์..." : "Preparing handover document & loading photos..."
+    }</body></html>`,
+  );
+  win.document.close();
+
+  const uniquePhotoUrls = Array.from(
+    new Set(data.reports.flatMap((rep) => rep.photoUrls ?? []).filter(Boolean)),
+  );
+  const resolvedPairs = await Promise.all(
+    uniquePhotoUrls.map(async (u) => [u, await fetchAuthenticatedImageAsDataUrl(u)] as const),
+  );
+  const photoMap = new Map(resolvedPairs);
   const generatedAt = new Date().toLocaleString(isTh ? "th-TH" : "en-US");
 
   const crewRowsHtml =
@@ -69,7 +85,7 @@ export function openWorkOrderHandoverPrint(data: HandoverPrintData): boolean {
             const photosHtml =
               rep.photoUrls && rep.photoUrls.length > 0
                 ? `<div class="photos">${rep.photoUrls
-                    .map((u) => `<img src="${escapeHtml(u)}" alt="Photo" />`)
+                    .map((u) => `<img src="${escapeHtml(photoMap.get(u) ?? u)}" alt="Photo" />`)
                     .join("")}</div>`
                 : "";
             return `
