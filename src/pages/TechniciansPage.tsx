@@ -1,5 +1,6 @@
 import { useState, useMemo, useEffect } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { AnimatePresence, motion } from "motion/react";
 import {
   Users,
   Phone,
@@ -41,6 +42,16 @@ import { useAllDispatches, useSyncDispatches, type TechnicianDispatch } from "@/
 import { useApprovedLeaveRequests } from "@/api/leave-requests.ts";
 import { useOperationsOverview, type OverviewWorkOrder } from "@/api/operations-overview.ts";
 import { cn } from "@/lib/utils.ts";
+
+function getTechInitials(name: string): string {
+  return (name || "?")
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((part) => part[0])
+    .join("")
+    .toUpperCase()
+    .slice(0, 2);
+}
 
 export default function TechniciansPage() {
   const [searchParams] = useSearchParams();
@@ -347,229 +358,280 @@ export default function TechniciansPage() {
             }
           />
         </Panel>
-      ) : viewMode === "timeline" ? (
-        <TechnicianTimelineBoard
-          technicians={filtered}
-          dispatches={allDispatches}
-          workOrders={workOrders}
-          reports={reports}
-          workSessions={workSessions}
-          leaveRequests={approvedLeaves}
-          onSelectTechnician={(tech) => setSelectedTechForSchedule(tech)}
-          onInspectWorkOrder={(wo, tech) => {
-            setInspectedWo(wo);
-            setInspectedTech(tech ?? null);
-          }}
-          onDropDispatch={({ wo, tech, date, startTime, endTime }) =>
-            setDispatchTarget({ wo, techId: tech.id, date, startTime, endTime })
-          }
-          canDispatch={canCreateDispatch}
-        />
       ) : (
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
-          {filtered.map((tech) => {
-            const profile = tech.profile;
-            const techDispatches = dispatchesByTech.get(tech.id) ?? [];
-            const activeJobs = techDispatches.filter((d) => d.status !== "cancelled");
+        <AnimatePresence mode="wait">
+          {viewMode === "timeline" ? (
+            <motion.div
+              key="timeline"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.2 }}
+            >
+              <TechnicianTimelineBoard
+                technicians={filtered}
+                dispatches={allDispatches}
+                workOrders={workOrders}
+                reports={reports}
+                workSessions={workSessions}
+                leaveRequests={approvedLeaves}
+                onSelectTechnician={(tech) => setSelectedTechForSchedule(tech)}
+                onInspectWorkOrder={(wo, tech) => {
+                  setInspectedWo(wo);
+                  setInspectedTech(tech ?? null);
+                }}
+                onDropDispatch={({ wo, tech, date, startTime, endTime }) =>
+                  setDispatchTarget({ wo, techId: tech.id, date, startTime, endTime })
+                }
+                canDispatch={canCreateDispatch}
+              />
+            </motion.div>
+          ) : (
+            <motion.div
+              key="roster"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.2 }}
+              className="grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-3"
+            >
+              {filtered.map((tech, idx) => {
+                const profile = tech.profile;
+                const techDispatches = dispatchesByTech.get(tech.id) ?? [];
+                const activeJobs = techDispatches.filter((d) => d.status !== "cancelled");
+                const uniqueDates = Array.from(new Set(activeJobs.map((j) => j.date))).sort();
+                const isBusy = activeJobs.length > 0;
+                const empCode = profile?.employeeCode ? `#${profile.employeeCode}` : `TECH-${tech.id.slice(0, 4).toUpperCase()}`;
+                const roleTitle =
+                  profile?.roleTitle?.[lang] ?? (lang === "th" ? "ช่างเทคนิคซ่อมเรือ" : "Marine Technician");
+                const hasSpecialization = Boolean(profile?.specialization?.[lang]);
+                const hasSkills = Boolean(profile?.skills && profile.skills.length > 0);
+                const hasCerts = Boolean(profile?.certifications && profile.certifications.length > 0);
 
-            return (
-              <div
-                key={tech.id}
-                className="flex flex-col justify-between rounded-(--radius-lg) border border-line bg-surface p-5 shadow-2xs transition hover:border-accent/40 hover:shadow-xs"
-              >
-                <div>
-                  {/* Top Bar: Official ID Badge, Name, Status (No photo avatar) */}
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <div className="flex h-11 px-3 shrink-0 items-center justify-center rounded-lg border border-line bg-chrome text-ink font-mono text-[12px] font-bold shadow-2xs">
-                        <Wrench className="h-3.5 w-3.5 mr-1.5 text-accent" />
-                        <span>{profile?.employeeCode ? `#${profile.employeeCode}` : `TECH-${tech.id.slice(0, 4).toUpperCase()}`}</span>
-                      </div>
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <h3 className="font-display text-[16px] font-bold text-ink">{tech.name}</h3>
-                        </div>
-                        <p className="text-[12px] font-medium text-accent">
-                          {profile?.roleTitle?.[lang] ?? (lang === "th" ? "ช่างเทคนิคซ่อมเรือ" : "Marine Technician")}
-                        </p>
-                      </div>
-                    </div>
-
-                    <span
+                return (
+                  <motion.div
+                    key={tech.id}
+                    initial={{ opacity: 0, y: 14, scale: 0.98 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    transition={{
+                      type: "spring",
+                      stiffness: 380,
+                      damping: 30,
+                      delay: Math.min(idx * 0.045, 0.3),
+                    }}
+                    whileHover={{ y: -3 }}
+                    className="flex h-full flex-col rounded-(--radius-lg) border border-line bg-surface p-4 shadow-2xs transition-colors duration-150 hover:border-line-strong hover:shadow-[0_8px_20px_-8px_rgba(11,31,58,0.14)]"
+                  >
+                {/* Compact Header */}
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <div
                       className={cn(
-                        "inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold border",
-                        tech.isActive
-                          ? "bg-emerald-500/10 text-emerald-700 border-emerald-300/40"
-                          : "bg-slate-500/10 text-slate-700 dark:text-slate-300 border-slate-300/40",
+                        "flex h-10 w-10 shrink-0 items-center justify-center rounded-lg font-mono text-[13px] font-bold tracking-tight",
+                        tech.isActive ? "bg-navbar text-white" : "border border-line bg-chrome text-ink-muted",
                       )}
                     >
-                      {tech.isActive
-                        ? (lang === "th" ? "พร้อมรับงาน" : "Active")
-                        : (lang === "th" ? "พักงาน / ลา" : "Inactive")}
-                    </span>
-                  </div>
-
-                  {/* Specialization */}
-                  <div className="mt-4 rounded-(--radius-md) border border-line bg-chrome/50 p-3">
-                    <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
-                      {lang === "th" ? "ความเชี่ยวชาญเฉพาะทาง" : "Specialization"}
-                    </p>
-                    <p className="mt-1 text-[13px] font-medium text-ink leading-snug">
-                      {profile?.specialization?.[lang] ?? (lang === "th" ? "ไม่ระบุความเชี่ยวชาญ" : "Specialization not provided")}
-                    </p>
-                    {(profile?.workingHours || profile?.yearsOfExperience !== undefined) && (
-                      <div className="mt-2 flex items-center gap-1.5 text-[11px] text-ink-faint">
-                        <Clock className="h-3 w-3 text-accent" />
-                        {profile.workingHours && (
-                          <span>{lang === "th" ? "รอบเวลาทำงาน:" : "Working Shift:"} {profile.workingHours}</span>
-                        )}
-                        {profile.yearsOfExperience !== undefined && (
-                          <span className="text-ink-muted">
-                            {profile.workingHours ? "· " : ""}{profile.yearsOfExperience} {lang === "th" ? "ปีประสบการณ์" : "yrs exp"}
-                          </span>
-                        )}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Skills tags */}
-                  {profile?.skills && profile.skills.length > 0 && (
-                    <div className="mt-3.5 space-y-1.5">
-                      <p className="text-[11px] font-medium text-ink-muted">
-                        {lang === "th" ? "ทักษะและความเชี่ยวชาญ:" : "Skills:"}
+                      {getTechInitials(tech.name)}
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="truncate font-display text-[15px] font-bold leading-snug text-ink">{tech.name}</h3>
+                      <p className="mt-0.5 truncate text-[12px] text-ink-muted">
+                        <span>{roleTitle}</span>
+                        <span className="mx-1.5 text-line-strong">·</span>
+                        <span className="font-mono text-[11px] font-medium text-ink-faint">{empCode}</span>
                       </p>
+                    </div>
+                  </div>
+
+                  <span
+                    className={cn(
+                      "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold",
+                      !tech.isActive
+                        ? "border-slate-200 bg-slate-100 text-slate-600"
+                        : isBusy
+                          ? "border-amber-200 bg-amber-50 text-amber-800"
+                          : "border-emerald-300 bg-emerald-50 text-emerald-800",
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        "h-1.5 w-1.5 rounded-full",
+                        !tech.isActive ? "bg-slate-400" : isBusy ? "bg-amber-500" : "bg-emerald-500",
+                      )}
+                    />
+                    {!tech.isActive
+                      ? lang === "th" ? "พักงาน / ลา" : "Inactive"
+                      : isBusy
+                        ? lang === "th" ? "มีคิวงาน" : "On Task"
+                        : lang === "th" ? "พร้อมรับงาน" : "Available"}
+                  </span>
+                </div>
+
+                {/* Conditional Specialization / Skills / Certs (only when data exists) */}
+                {(hasSpecialization || hasSkills || hasCerts) && (
+                  <div className="mt-3 space-y-2 border-t border-line/70 pt-3">
+                    {hasSpecialization && (
+                      <p className="text-[12.5px] font-medium leading-snug text-ink">
+                        {profile!.specialization![lang]}
+                      </p>
+                    )}
+                    {hasSkills && (
                       <div className="flex flex-wrap gap-1">
-                        {profile.skills.map((skill) => (
+                        {profile!.skills!.slice(0, 4).map((skill) => (
                           <span
                             key={skill}
-                            className="rounded bg-accent-tint/60 px-2 py-0.5 text-[10px] font-medium text-accent"
+                            className="rounded border border-accent/20 bg-accent-tint/70 px-2 py-0.5 text-[10.5px] font-medium text-accent"
                           >
                             {skill}
                           </span>
                         ))}
                       </div>
-                    </div>
-                  )}
-
-                  {/* Certifications */}
-                  {profile?.certifications && profile.certifications.length > 0 && (
-                    <div className="mt-3 flex items-center gap-1.5 text-[11px] text-ink-muted">
-                      <Award className="h-3.5 w-3.5 text-amber-500 shrink-0" />
-                      <span className="truncate">{profile.certifications.join(", ")}</span>
-                    </div>
-                  )}
-
-                  {/* Active Dispatches & Work Dates Preview */}
-                  {activeJobs.length > 0 ? (
-                    <div
-                      onClick={() => setSelectedTechForSchedule(tech)}
-                      className="mt-4 rounded-(--radius-md) border border-accent/25 bg-accent-tint/25 p-3 cursor-pointer hover:border-accent hover:shadow-xs hover:bg-accent-tint/40 transition group"
-                      title={lang === "th" ? "คลิกเพื่อดูรายละเอียดตารางงานตามวันที่" : "Click to view full work schedule by dates"}
-                    >
-                      <div className="flex items-center justify-between text-[11px] font-bold text-accent">
-                        <span className="flex items-center gap-1.5">
-                          <Calendar className="h-3.5 w-3.5" />
-                          <span>{lang === "th" ? "ตารางวันปฏิบัติงาน" : "Assigned Work Dates"}</span>
-                        </span>
-                        <span className="rounded bg-accent/15 px-1.5 py-0.2 text-[10px] font-mono">
-                          {Array.from(new Set(activeJobs.map((j) => j.date))).length} {lang === "th" ? "วัน" : "days"} · {activeJobs.length} {lang === "th" ? "กะ" : "shifts"}
-                        </span>
+                    )}
+                    {hasCerts && (
+                      <div className="flex items-center gap-1.5 text-[11px] text-ink-muted">
+                        <Award className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+                        <span className="truncate">{profile!.certifications!.join(", ")}</span>
                       </div>
+                    )}
+                  </div>
+                )}
 
-                      {/* Unique Dates Chips Strip */}
-                      <div className="mt-2 flex items-center gap-1 flex-wrap">
-                        {Array.from(new Set(activeJobs.map((j) => j.date)))
-                          .sort()
-                          .slice(0, 4)
-                          .map((dateStr) => {
+                {/* Compact Schedule Block */}
+                <div className="mt-3 flex-1 border-t border-line/70 pt-3">
+                  {activeJobs.length > 0 ? (
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1">
+                          {uniqueDates.slice(0, 3).map((dateStr) => {
                             const dateMeta = parseAndFormatWorkDate(dateStr, lang);
                             return (
                               <span
                                 key={dateStr}
                                 className={cn(
-                                  "rounded px-1.5 py-0.5 text-[10px] font-mono font-medium border",
+                                  "rounded border px-1.5 py-0.5 font-mono text-[10.5px] font-medium",
                                   dateMeta.isToday
-                                    ? "bg-accent text-white border-accent font-bold"
-                                    : "bg-surface text-ink border-line",
+                                    ? "border-accent bg-accent text-white font-semibold"
+                                    : "border-line bg-canvas text-ink-muted",
                                 )}
                               >
-                                {dateMeta.monthDay} {dateMeta.isToday ? `(${lang === "th" ? "วันนี้" : "Today"})` : ""}
+                                {dateMeta.monthDay}
+                                {dateMeta.isToday ? (lang === "th" ? " (วันนี้)" : " (Today)") : ""}
                               </span>
                             );
                           })}
-                        {Array.from(new Set(activeJobs.map((j) => j.date))).length > 4 && (
-                          <span className="text-[10px] text-ink-muted font-mono">
-                            +{Array.from(new Set(activeJobs.map((j) => j.date))).length - 4} {lang === "th" ? "วัน" : "more"}
-                          </span>
-                        )}
+                          {uniqueDates.length > 3 && (
+                            <span className="font-mono text-[10.5px] text-ink-faint">
+                              +{uniqueDates.length - 3}
+                            </span>
+                          )}
+                        </div>
+                        <span className="shrink-0 font-mono text-[10.5px] font-medium text-ink-muted">
+                          {uniqueDates.length} {lang === "th" ? "วัน" : "d"} · {activeJobs.length}{" "}
+                          {lang === "th" ? "กะ" : "shifts"}
+                        </span>
                       </div>
 
-                      {/* Shifts Preview with Specific Date */}
-                      <div className="mt-2.5 space-y-1.5 border-t border-accent/20 pt-2">
+                      <div className="space-y-1">
                         {activeJobs.slice(0, 2).map((j) => {
                           const dateMeta = parseAndFormatWorkDate(j.date, lang);
                           return (
-                            <div key={j.id} className="text-[11.5px] text-ink flex items-baseline justify-between gap-1.5">
-                              <span className="truncate max-w-[175px] text-ink">
-                                <span className="font-mono text-accent font-semibold mr-1">{dateMeta.monthDay}:</span>
+                            <div
+                              key={j.id}
+                              className="flex items-baseline justify-between gap-2 text-[12px]"
+                            >
+                              <span className="min-w-0 truncate text-ink">
+                                <span className="mr-1.5 font-mono text-[11px] font-semibold text-accent">
+                                  {dateMeta.monthDay}
+                                </span>
                                 {j.taskDescription}
                               </span>
-                              <span className="font-mono text-ink-muted text-[10.5px] shrink-0 font-medium">
-                                {j.startTime}-{j.endTime}
+                              <span className="shrink-0 font-mono text-[11px] text-ink-faint">
+                                {j.startTime}–{j.endTime}
                               </span>
                             </div>
                           );
                         })}
                       </div>
-
-                      {/* Action Prompt */}
-                      <div className="mt-2 text-right">
-                        <span className="text-[11px] font-semibold text-accent group-hover:underline inline-flex items-center gap-0.5">
-                          <span>{lang === "th" ? `ดูรายละเอียดทุกวัน (${activeJobs.length} รายการ)` : `View all dates (${activeJobs.length})`}</span>
-                          <span>→</span>
-                        </span>
+                    </div>
+                  ) : tech.isActive ? (
+                    <div className="flex items-center justify-between gap-3 rounded-(--radius-md) border border-emerald-200 bg-emerald-50/80 px-3 py-2.5">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 text-[12.5px] font-semibold text-emerald-900">
+                          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" />
+                          <span>{lang === "th" ? "พร้อมรับงานทันที" : "Ready for assignment"}</span>
+                        </div>
+                        <p className="mt-0.5 pl-5.5 text-[11px] text-emerald-800/80">
+                          {lang === "th" ? "ยังไม่มีคิวงาน · มอบหมายได้ทันที" : "Open schedule · Ready to dispatch"}
+                        </p>
                       </div>
+                      <span className="shrink-0 rounded border border-emerald-200 bg-white px-2 py-0.5 font-mono text-[11px] font-semibold text-emerald-800">
+                        08:00–17:00
+                      </span>
                     </div>
                   ) : (
-                    <div className="mt-4 rounded-(--radius-md) border border-dashed border-line bg-surface/50 p-2.5 text-[11px] text-ink-muted flex items-center justify-between">
-                      <span className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-medium">
-                        <CheckCircle2 className="h-3.5 w-3.5" />
-                        <span>{lang === "th" ? "ว่างพร้อมรับงาน" : "Available for assignment"}</span>
-                      </span>
-                      <span className="font-mono text-ink-faint">08:00 - 17:00</span>
+                    <div className="flex items-center justify-between gap-3 rounded-(--radius-md) border border-slate-200 bg-slate-50 px-3 py-2.5">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 text-[12.5px] font-semibold text-slate-700">
+                          <AlertCircle className="h-4 w-4 shrink-0 text-slate-500" />
+                          <span>{lang === "th" ? "พักงาน / ไม่พร้อมรับงาน" : "Inactive · Unavailable"}</span>
+                        </div>
+                        <p className="mt-0.5 pl-5.5 text-[11px] text-slate-500">
+                          {lang === "th" ? "งดจ่ายงานชั่วคราว" : "Not available for dispatch"}
+                        </p>
+                      </div>
                     </div>
                   )}
                 </div>
 
-                {/* Bottom Contact Bar */}
-                <div className="mt-5 border-t border-line pt-3 flex items-center justify-between text-[11px] text-ink-muted">
-                  <div className="flex items-center gap-3">
+                {/* Unified Action Footer */}
+                <div className="mt-3 flex items-center justify-between gap-2 border-t border-line/70 pt-2.5 text-[11.5px] text-ink-muted">
+                  <div className="flex min-w-0 items-center gap-3">
                     {profile?.phone && (
                       <a
                         href={`tel:${profile.phone}`}
-                        className="flex items-center gap-1 hover:text-accent transition"
+                        className="inline-flex items-center gap-1 font-mono hover:text-accent transition-colors"
                         title={profile.phone}
                       >
                         <Phone className="h-3 w-3 text-ink-faint" />
-                        <span>{profile.phone}</span>
+                        <span className="truncate">{profile.phone}</span>
+                      </a>
+                    )}
+                    {profile?.email && (
+                      <a
+                        href={`mailto:${profile.email}`}
+                        className="inline-flex items-center text-ink-faint hover:text-accent transition-colors"
+                        title={profile.email}
+                        aria-label={profile.email}
+                      >
+                        <Mail className="h-3.5 w-3.5" />
                       </a>
                     )}
                   </div>
 
-                  {profile?.email && (
-                    <a
-                      href={`mailto:${profile.email}`}
-                      className="hover:text-accent transition"
-                      title={profile.email}
-                    >
-                      <Mail className="h-3.5 w-3.5 text-ink-faint" />
-                    </a>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => setSelectedTechForSchedule(tech)}
+                    className="inline-flex shrink-0 items-center gap-1 font-semibold text-accent hover:underline cursor-pointer"
+                  >
+                    <Calendar className="h-3.5 w-3.5" />
+                    <span>
+                      {activeJobs.length > 0
+                        ? lang === "th"
+                          ? `ตารางงาน (${activeJobs.length})`
+                          : `Schedule (${activeJobs.length})`
+                        : lang === "th"
+                          ? "ดูตารางงาน"
+                          : "View schedule"}
+                    </span>
+                    <span aria-hidden="true">→</span>
+                  </button>
                 </div>
-              </div>
+              </motion.div>
             );
           })}
-        </div>
+        </motion.div>
+          )}
+        </AnimatePresence>
       )}
 
       <AddTechnicianDrawer open={addDrawerOpen} onOpenChange={setAddDrawerOpen} />

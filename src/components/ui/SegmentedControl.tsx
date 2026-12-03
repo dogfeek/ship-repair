@@ -1,4 +1,5 @@
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useId, useRef } from "react";
+import { motion } from "motion/react";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils.ts";
 
@@ -10,7 +11,7 @@ export interface SegmentedOption<T extends string> {
 }
 
 /**
- * Accessible pill-shaped segmented control with a sliding Deep Navy liquid pill indicator
+ * Accessible pill-shaped segmented control with Framer Motion `layoutId` spring pill
  * and roving arrow-key navigation.
  */
 export function SegmentedControl<T extends string>({
@@ -26,37 +27,8 @@ export function SegmentedControl<T extends string>({
   ariaLabel: string;
   className?: string;
 }) {
-  const containerRef = useRef<HTMLDivElement>(null);
+  const pillId = useId();
   const btnRefs = useRef<(HTMLButtonElement | null)[]>([]);
-  const [pill, setPill] = useState<{ left: number; width: number; top: number; height: number; ready: boolean }>({
-    left: 0,
-    width: 0,
-    top: 0,
-    height: 0,
-    ready: false,
-  });
-
-  const measurePill = useCallback(() => {
-    const activeIdx = options.findIndex((o) => o.value === value);
-    const activeEl = btnRefs.current[activeIdx];
-    if (!activeEl) return;
-    setPill({
-      left: activeEl.offsetLeft,
-      top: activeEl.offsetTop,
-      width: activeEl.offsetWidth,
-      height: activeEl.offsetHeight,
-      ready: true,
-    });
-  }, [options, value]);
-
-  useLayoutEffect(() => {
-    measurePill();
-    const container = containerRef.current;
-    if (!container || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(() => measurePill());
-    ro.observe(container);
-    return () => ro.disconnect();
-  }, [measurePill]);
 
   const handleKeyDown = (idx: number, e: React.KeyboardEvent<HTMLButtonElement>) => {
     if (options.length === 0) return;
@@ -76,7 +48,6 @@ export function SegmentedControl<T extends string>({
 
   return (
     <div
-      ref={containerRef}
       role="radiogroup"
       aria-label={ariaLabel}
       className={cn(
@@ -84,18 +55,6 @@ export function SegmentedControl<T extends string>({
         className,
       )}
     >
-      {pill.ready && (
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute left-0 top-0 rounded-(--radius-md) bg-navbar shadow-xs transition-[transform,width,height] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
-          style={{
-            width: pill.width,
-            height: pill.height,
-            transform: `translate3d(${pill.left}px, ${pill.top}px, 0)`,
-          }}
-        />
-      )}
-
       {options.map((opt, idx) => {
         const Icon = opt.icon;
         const isActive = opt.value === value;
@@ -112,32 +71,37 @@ export function SegmentedControl<T extends string>({
             onClick={() => onChange(opt.value)}
             onKeyDown={(e) => handleKeyDown(idx, e)}
             className={cn(
-              "relative z-10 inline-flex items-center gap-1.5 rounded-(--radius-md) px-3.5 py-1.5 text-[12.5px] font-semibold transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring",
-              isActive
-                ? "text-white"
-                : "text-ink-muted hover:text-ink",
+              "relative inline-flex items-center gap-1.5 rounded-(--radius-md) px-3.5 py-1.5 text-[12.5px] font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring",
+              isActive ? "text-white" : "text-ink-muted hover:text-ink",
             )}
           >
-            {Icon && (
-              <Icon
-                className={cn(
-                  "h-3.5 w-3.5 shrink-0 transition-transform duration-200",
-                  isActive ? "scale-110 text-[#2DD4BF]" : "text-ink-faint",
-                )}
+            {isActive && (
+              <motion.span
+                layoutId={pillId}
                 aria-hidden="true"
+                transition={{ type: "spring", stiffness: 460, damping: 34 }}
+                className="absolute inset-0 rounded-(--radius-md) bg-navbar shadow-xs"
               />
             )}
-            <span>{opt.label}</span>
-            {typeof opt.count === "number" && (
-              <span
-                className={cn(
-                  "rounded-full px-1.5 py-0.2 font-mono text-[10.5px] font-semibold tabular-nums transition-colors duration-200",
-                  isActive ? "bg-white/15 text-white" : "bg-chrome text-ink-muted",
-                )}
-              >
-                {opt.count}
-              </span>
-            )}
+            <span className="relative z-10 inline-flex items-center gap-1.5">
+              {Icon && (
+                <Icon
+                  className={cn("h-3.5 w-3.5 shrink-0", isActive ? "text-[#2DD4BF]" : "text-ink-faint")}
+                  aria-hidden="true"
+                />
+              )}
+              <span>{opt.label}</span>
+              {typeof opt.count === "number" && (
+                <span
+                  className={cn(
+                    "rounded-full px-1.5 py-0.2 font-mono text-[10.5px] font-semibold tabular-nums transition-colors duration-150",
+                    isActive ? "bg-white/15 text-white" : "bg-chrome text-ink-muted",
+                  )}
+                >
+                  {opt.count}
+                </span>
+              )}
+            </span>
           </button>
         );
       })}

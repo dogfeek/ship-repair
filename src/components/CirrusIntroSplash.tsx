@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { motion } from "motion/react";
 import { cn } from "@/lib/utils.ts";
 
 const LETTERS = ["c", "i", "r", "r", "u", "s"] as const;
 
 /**
- * Razor-sharp vector-style "cirrus GROUP" intro splash screen on initial load/refresh,
+ * Framer Motion-powered "cirrus GROUP" intro splash screen on initial load/refresh,
  * fading slowly into the login screen.
  */
 export function CirrusIntroSplash({
@@ -65,27 +66,35 @@ export function CirrusIntroSplash({
   }, [skipEarly]);
 
   return (
-    <div
+    <motion.div
       role="status"
       aria-label="Cirrus Group"
       onClick={skipEarly}
+      animate={{ opacity: exiting ? 0 : 1 }}
+      transition={{ duration: 0.85, ease: "easeOut" }}
       className={cn(
-        "fixed inset-0 z-50 flex cursor-pointer select-none items-center justify-center bg-white transition-opacity duration-[850ms] ease-out",
-        exiting ? "pointer-events-none opacity-0" : "opacity-100",
+        "fixed inset-0 z-50 flex cursor-pointer select-none items-center justify-center bg-white",
+        exiting && "pointer-events-none",
       )}
     >
-      <div
-        className={cn(
-          "flex flex-col items-center transition-transform duration-[850ms] ease-out",
-          exiting ? "scale-[1.03]" : "scale-100",
-        )}
+      <motion.div
+        animate={{ scale: exiting ? 1.03 : 1 }}
+        transition={{ duration: 0.85, ease: "easeOut" }}
+        className="flex flex-col items-center"
       >
         <div className="flex items-center gap-1.5 sm:gap-2">
           {LETTERS.map((char, idx) => (
-            <div
+            <motion.div
               key={`${char}-${idx}`}
-              style={{ "--tile-idx": idx } as CSSProperties}
-              className="animate-cirrus-tile flex h-14 w-12 items-center justify-center rounded-[2px] bg-[#48A5B9] shadow-[0_2px_8px_rgba(72,165,185,0.18)] sm:h-16 sm:w-14"
+              initial={{ opacity: 0, y: 20, scale: 0.86 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              transition={{
+                type: "spring",
+                stiffness: 360,
+                damping: 24,
+                delay: idx * 0.085,
+              }}
+              className="flex h-14 w-12 items-center justify-center rounded-[2px] bg-[#48A5B9] shadow-[0_2px_8px_rgba(72,165,185,0.18)] sm:h-16 sm:w-14"
             >
               <span
                 className="font-display text-[36px] font-bold leading-none text-white sm:text-[42px]"
@@ -93,17 +102,19 @@ export function CirrusIntroSplash({
               >
                 {char}
               </span>
-            </div>
+            </motion.div>
           ))}
         </div>
 
-        <span
-          className="animate-cirrus-group mt-3.5 pl-[0.58em] font-sans text-[12px] font-medium uppercase text-[#1e293b] sm:text-[13px]"
-          style={{ letterSpacing: "0.58em" }}
+        <motion.span
+          initial={{ opacity: 0, letterSpacing: "0.9em", y: 6 }}
+          animate={{ opacity: 1, letterSpacing: "0.58em", y: 0 }}
+          transition={{ duration: 0.65, ease: [0.16, 1, 0.3, 1], delay: 0.62 }}
+          className="mt-3.5 pl-[0.58em] font-sans text-[12px] font-medium uppercase text-[#1e293b] sm:text-[13px]"
         >
           GROUP
-        </span>
-      </div>
-    </div>
+        </motion.span>
+      </motion.div>
+    </motion.div>
   );
 }

@@ -1,7 +1,10 @@
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import * as AlertDialogPrimitive from "@radix-ui/react-alert-dialog";
 import {
   ChevronDown,
   FileText,
+  Loader2,
   LogOut,
   Mail,
   Building2,
@@ -10,6 +13,7 @@ import {
 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar.tsx";
 import { Badge } from "@/components/ui/badge.tsx";
+import { Button } from "@/components/ui/Button.tsx";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -44,6 +48,18 @@ export function UserDropdown({
   const navigate = useNavigate();
   const { user, roles } = useCurrentUser();
   const { lang, t } = useLanguage();
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  const handleConfirmLogout = async () => {
+    setLoggingOut(true);
+    try {
+      await onLogout();
+    } finally {
+      setLoggingOut(false);
+      setConfirmOpen(false);
+    }
+  };
 
   const displayName = user?.name || user?.username || "Operator";
   const usernameHandle = user?.username ? `@${user.username}` : undefined;
@@ -53,7 +69,8 @@ export function UserDropdown({
   const primaryRole = roles.length > 0 ? roles.join(", ") : undefined;
 
   return (
-    <DropdownMenu>
+    <>
+      <DropdownMenu>
       <DropdownMenuTrigger asChild>
         {variant === "sidebar" ? (
           <button
@@ -173,7 +190,7 @@ export function UserDropdown({
         <section className="mt-1 p-0.5">
           <DropdownMenuGroup>
             <DropdownMenuItem
-              onClick={() => void onLogout()}
+              onSelect={() => setConfirmOpen(true)}
               className="gap-2 rounded-xl px-3 py-2 font-semibold text-rose-700 focus:bg-rose-50 focus:text-rose-800"
             >
               <LogOut className="h-4 w-4" />
@@ -182,6 +199,86 @@ export function UserDropdown({
           </DropdownMenuGroup>
         </section>
       </DropdownMenuContent>
-    </DropdownMenu>
+      </DropdownMenu>
+
+      {/* Accidental-click Guard: Logout Confirmation Dialog */}
+      <AlertDialogPrimitive.Root
+        open={confirmOpen}
+        onOpenChange={(next) => {
+          if (!loggingOut) setConfirmOpen(next);
+        }}
+      >
+        <AlertDialogPrimitive.Portal>
+          <AlertDialogPrimitive.Overlay className="fixed inset-0 z-50 bg-[#0B1F3A]/35 backdrop-blur-[2px] data-[state=open]:animate-in data-[state=open]:fade-in data-[state=closed]:animate-out data-[state=closed]:fade-out" />
+          <AlertDialogPrimitive.Content className="fixed left-1/2 top-1/2 z-50 w-[92vw] max-w-[400px] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-xl border border-line bg-surface shadow-[0_20px_50px_-12px_rgba(11,31,58,0.28)] focus:outline-none data-[state=open]:animate-in data-[state=open]:fade-in data-[state=open]:zoom-in-95">
+            {/* Deep Navy Header */}
+            <div className="flex items-center gap-3 border-b border-white/10 bg-navbar px-5 py-4 text-white">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/15 bg-white/10 text-[#2DD4BF]">
+                <LogOut className="h-4 w-4" aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <AlertDialogPrimitive.Title className="font-display text-[16px] font-bold tracking-tight text-white">
+                  {lang === "th" ? "ยืนยันการออกจากระบบ" : "Sign out?"}
+                </AlertDialogPrimitive.Title>
+                <AlertDialogPrimitive.Description className="mt-0.5 text-[12px] text-white/70">
+                  {lang === "th" ? "ตรวจสอบให้แน่ใจก่อนออกจากเซสชัน" : "Confirm before ending your session"}
+                </AlertDialogPrimitive.Description>
+              </div>
+            </div>
+
+            {/* Body */}
+            <div className="space-y-3.5 px-5 py-4">
+              <div className="flex items-center gap-3 rounded-lg border border-line bg-canvas px-3 py-2.5">
+                <Avatar className="h-9 w-9 border border-line">
+                  <AvatarImage src={avatarSrc} alt={displayName} />
+                  <AvatarFallback className="text-[11px]">{initials}</AvatarFallback>
+                </Avatar>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[13px] font-semibold text-ink">{displayName}</p>
+                  <p className="truncate font-mono text-[11px] text-ink-muted">
+                    {primaryRole ?? usernameHandle ?? "Cirrus Marine"}
+                  </p>
+                </div>
+              </div>
+              <p className="text-[13px] leading-relaxed text-ink-muted">
+                {lang === "th"
+                  ? "คุณจะต้องลงชื่อเข้าใช้ใหม่อีกครั้งเพื่อจัดการเรือ ใบสั่งงาน และตารางช่าง"
+                  : "You will need to sign in again to continue managing vessels, work orders, and crew."}
+              </p>
+            </div>
+
+            {/* Footer */}
+            <div className="flex items-center justify-end gap-2.5 border-t border-line bg-canvas px-5 py-3.5">
+              <AlertDialogPrimitive.Cancel asChild>
+                <Button variant="secondary" size="sm" disabled={loggingOut} autoFocus>
+                  {lang === "th" ? "อยู่ในระบบต่อ" : "Stay signed in"}
+                </Button>
+              </AlertDialogPrimitive.Cancel>
+              <Button
+                size="sm"
+                onClick={() => void handleConfirmLogout()}
+                disabled={loggingOut}
+                className="gap-1.5 border-0 bg-rose-600 text-white hover:bg-rose-700 focus-visible:ring-2 focus-visible:ring-rose-500"
+              >
+                {loggingOut ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                ) : (
+                  <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+                <span>
+                  {loggingOut
+                    ? lang === "th"
+                      ? "กำลังออก…"
+                      : "Signing out…"
+                    : lang === "th"
+                      ? "ยืนยันออกจากระบบ"
+                      : "Yes, sign out"}
+                </span>
+              </Button>
+            </div>
+          </AlertDialogPrimitive.Content>
+        </AlertDialogPrimitive.Portal>
+      </AlertDialogPrimitive.Root>
+    </>
   );
 }

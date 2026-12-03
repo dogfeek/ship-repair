@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import { motion } from "motion/react";
 import type { LucideIcon } from "lucide-react";
 import { AnimatedNumber } from "@/components/ui/AnimatedNumber.tsx";
 import { cn } from "@/lib/utils.ts";
@@ -67,7 +67,7 @@ const TONE_STYLES: Record<
 };
 
 /**
- * Clean high-contrast KPI Stat Card with subtle hover lift and optional count-up number.
+ * Clean high-contrast KPI Stat Card powered by Framer Motion spring physics.
  */
 export function StatCard({
   label,
@@ -98,16 +98,26 @@ export function StatCard({
   const clampedProgress =
     typeof progress === "number" ? Math.max(0, Math.min(100, Math.round(progress))) : undefined;
 
-  const staggerStyle: CSSProperties | undefined =
-    typeof index === "number" ? ({ "--stagger-idx": index } as CSSProperties) : undefined;
-
   const baseClassName = cn(
-    "group relative w-full overflow-hidden rounded-(--radius-lg) border border-line bg-surface p-4 text-left shadow-2xs card-hover-lift animate-stagger-up",
+    "group relative w-full overflow-hidden rounded-(--radius-lg) border border-line bg-surface p-4 text-left shadow-2xs transition-colors duration-150 hover:shadow-[0_8px_20px_-8px_rgba(11,31,58,0.14)]",
     styles.hoverBorder,
     active && "border-accent ring-2 ring-focus-ring/25",
-    onClick && "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring active:scale-[0.99]",
+    onClick && "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring",
     className,
   );
+
+  const motionProps = {
+    initial: { opacity: 0, y: 14 },
+    animate: { opacity: 1, y: 0 },
+    transition: {
+      type: "spring" as const,
+      stiffness: 380,
+      damping: 30,
+      delay: (index ?? 0) * 0.055,
+    },
+    whileHover: { y: -3 },
+    whileTap: onClick ? { scale: 0.98 } : undefined,
+  };
 
   const content = (
     <>
@@ -135,9 +145,11 @@ export function StatCard({
 
       {clampedProgress !== undefined && (
         <div className="mt-3 h-[3px] w-full overflow-hidden rounded-full bg-chrome" aria-hidden="true">
-          <div
-            className={cn("h-full rounded-full transition-all duration-300", styles.bar)}
-            style={{ width: `${clampedProgress}%` }}
+          <motion.div
+            initial={{ width: 0 }}
+            animate={{ width: `${clampedProgress}%` }}
+            transition={{ type: "spring", stiffness: 220, damping: 28, delay: 0.15 }}
+            className={cn("h-full rounded-full", styles.bar)}
           />
         </div>
       )}
@@ -146,21 +158,21 @@ export function StatCard({
 
   if (onClick) {
     return (
-      <button
+      <motion.button
         type="button"
         onClick={onClick}
         aria-pressed={active || undefined}
-        style={staggerStyle}
         className={baseClassName}
+        {...motionProps}
       >
         {content}
-      </button>
+      </motion.button>
     );
   }
 
   return (
-    <div style={staggerStyle} className={baseClassName}>
+    <motion.div className={baseClassName} {...motionProps}>
       {content}
-    </div>
+    </motion.div>
   );
 }

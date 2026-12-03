@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Outlet, Link, NavLink, useLocation, useNavigate } from "react-router-dom";
+import { motion } from "motion/react";
 import {
   LayoutDashboard,
   Ship,
@@ -232,26 +233,32 @@ export function AppShell() {
                     "group relative flex items-center gap-3 rounded-[6px] px-3 py-2.5 text-[13.5px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring",
                     collapsed && "justify-center px-0",
                     isActive
-                      ? "bg-[#132D52] text-white font-semibold"
+                      ? "text-white font-semibold"
                       : "text-white/75 hover:bg-[#132D52]/70 hover:text-white",
                   )
                 }
               >
                 {({ isActive }) => (
                   <>
-                    {isActive && !collapsed && (
-                      <span
+                    {isActive && (
+                      <motion.span
+                        layoutId="sidebar-active-pill"
                         aria-hidden="true"
-                        className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r bg-[#2DD4BF]"
-                      />
+                        transition={{ type: "spring", stiffness: 420, damping: 34 }}
+                        className="absolute inset-0 rounded-[6px] bg-[#132D52]"
+                      >
+                        {!collapsed && (
+                          <span className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r bg-[#2DD4BF]" />
+                        )}
+                      </motion.span>
                     )}
                     <Icon
                       className={cn(
-                        "h-4 w-4 shrink-0 transition-colors duration-150",
+                        "relative z-10 h-4 w-4 shrink-0 transition-colors duration-150",
                         isActive ? "text-[#2DD4BF]" : "text-white/70 group-hover:text-white",
                       )}
                     />
-                    {!collapsed && <span className="truncate">{item.label}</span>}
+                    {!collapsed && <span className="relative z-10 truncate">{item.label}</span>}
                   </>
                 )}
               </NavLink>
@@ -344,9 +351,14 @@ export function AppShell() {
 
         {/* Main Content Area: pb-20 on mobile ensures bottom navigation never covers buttons/content */}
         <main className="app-canvas flex-1 pb-20 md:pb-8">
-          <div key={location.pathname} className="animate-page-enter">
+          <motion.div
+            key={location.pathname}
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ type: "spring", stiffness: 360, damping: 32 }}
+          >
             <Outlet />
-          </div>
+          </motion.div>
         </main>
 
         {/* Desktop Footer */}

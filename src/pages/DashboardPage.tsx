@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { AnimatePresence, motion } from "motion/react";
 import {
   Ship,
   FolderKanban,
@@ -405,9 +406,17 @@ export default function DashboardPage() {
         </div>
       </div>
 
+      <AnimatePresence mode="wait">
       {/* VIEW 1: DAILY OPERATIONS (Style A Table + Style B Status & Timeline Feed) */}
       {viewMode === "overview" && (
-        <div key="overview" className="animate-page-enter grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <motion.div
+          key="overview"
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6 }}
+          transition={{ duration: 0.2 }}
+          className="grid grid-cols-1 gap-6 lg:grid-cols-12"
+        >
           {/* Left 8 cols: Filterable Work Orders Operations Table + Active Projects Berth Schedule */}
           <div className="lg:col-span-8 space-y-6">
             <div className="rounded-(--radius-lg) border border-line bg-surface p-5 shadow-2xs">
@@ -808,12 +817,19 @@ export default function DashboardPage() {
               )}
             </div>
           </div>
-        </div>
+        </motion.div>
       )}
 
       {/* VIEW 2: KANBAN STATUS BOARD (Style C) */}
       {viewMode === "board" && (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+        <motion.div
+          key="board"
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6 }}
+          transition={{ duration: 0.2 }}
+          className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4"
+        >
           {statusBreakdown.map((col) => {
             const colOrders = visibleWorkOrders.filter((w) => w.status === col.key);
             return (
@@ -871,12 +887,19 @@ export default function DashboardPage() {
               </div>
             );
           })}
-        </div>
+        </motion.div>
       )}
 
       {/* VIEW 3: CREW & DISPATCH LOAD (Style C + A) */}
       {viewMode === "crew" && (
-        <div className="rounded-(--radius-lg) border border-line bg-surface p-5 shadow-2xs">
+        <motion.div
+          key="crew"
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6 }}
+          transition={{ duration: 0.2 }}
+          className="rounded-(--radius-lg) border border-line bg-surface p-5 shadow-2xs"
+        >
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between mb-4">
             <div>
               <h2 className="font-display text-[16px] font-bold text-ink">
@@ -955,8 +978,9 @@ export default function DashboardPage() {
               ))}
             </div>
           )}
-        </div>
+        </motion.div>
       )}
+      </AnimatePresence>
     </div>
   );
 }
