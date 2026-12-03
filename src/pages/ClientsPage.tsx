@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { Users, Building2, Plus, Pencil, Trash2, ShieldAlert, Calendar, User } from "lucide-react";
 import { Button } from "@/components/ui/Button.tsx";
+import { SegmentedControl } from "@/components/ui/SegmentedControl.tsx";
 import { PageHeader } from "@/components/ui/PageHeader.tsx";
 import { Panel } from "@/components/ui/Panel.tsx";
 import { FilterToolbar } from "@/components/ui/FilterToolbar.tsx";
@@ -32,7 +33,6 @@ import { useLanguage } from "@/contexts/language.tsx";
 import { useCurrentUser } from "@/contexts/current-user.tsx";
 import { PERMISSIONS } from "@/lib/permissions.ts";
 import { ApiError } from "@/api/client.ts";
-import { cn } from "@/lib/utils.ts";
 
 const PAGE_SIZE = 10;
 
@@ -308,9 +308,15 @@ export default function ClientsPage() {
           ) : undefined
         }
         filters={
-          <>
-            {(["all", ...CLIENT_STATUSES] as const).map((status) => {
-              const active = statusFilter === status;
+          <SegmentedControl
+            size="sm"
+            ariaLabel={lang === "th" ? "กรองสถานะลูกค้า" : "Filter clients by status"}
+            value={statusFilter}
+            onChange={(val) => {
+              setStatusFilter(val);
+              setPage(1);
+            }}
+            options={(["all", ...CLIENT_STATUSES] as const).map((status) => {
               const labelMap: Record<string, { th: string; en: string }> = {
                 all: { th: "ทั้งหมด", en: "All" },
                 active: { th: "ลูกค้าปัจจุบัน", en: "Active" },
@@ -319,35 +325,13 @@ export default function ClientsPage() {
                 inactive: { th: "ไม่เคลื่อนไหว", en: "Inactive" },
                 churned: { th: "ยกเลิกการใช้", en: "Churned" },
               };
-              const label = labelMap[status]?.[lang] ?? status;
-              return (
-                <button
-                  key={status}
-                  type="button"
-                  onClick={() => {
-                    setStatusFilter(status);
-                    setPage(1);
-                  }}
-                  className={cn(
-                    "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[12px] font-medium transition-colors cursor-pointer",
-                    active
-                      ? "border-navbar bg-navbar text-white"
-                      : "border-line bg-canvas text-ink-muted hover:border-line-strong hover:text-ink",
-                  )}
-                >
-                  <span>{label}</span>
-                  <span
-                    className={cn(
-                      "rounded-full px-1.5 py-0.2 font-mono text-[10.5px] tabular-nums",
-                      active ? "bg-white/15 text-white" : "bg-surface text-ink-faint",
-                    )}
-                  >
-                    {statusCounts[status] ?? 0}
-                  </span>
-                </button>
-              );
+              return {
+                value: status,
+                label: labelMap[status]?.[lang] ?? status,
+                count: statusCounts[status] ?? 0,
+              };
             })}
-          </>
+          />
         }
       />
 

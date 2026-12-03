@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/Button.tsx";
 import { ConfirmPopover } from "@/components/ui/ConfirmPopover.tsx";
 import { Drawer } from "@/components/ui/Drawer.tsx";
 import { Input } from "@/components/ui/Input.tsx";
+import { SegmentedControl } from "@/components/ui/SegmentedControl.tsx";
 import { useLanguage } from "@/contexts/language.tsx";
 import { useCurrentUser } from "@/contexts/current-user.tsx";
 import { PERMISSIONS } from "@/lib/permissions.ts";
@@ -503,65 +504,41 @@ export function WarehouseRequisitionPanel() {
       {/* Requisitions & Returns List Card */}
       <div className="rounded-xl border border-line bg-surface overflow-hidden shadow-2xs">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-canvas/50 px-4 py-3">
-          <div className="inline-flex items-center gap-1 rounded-lg border border-line bg-surface p-0.5">
-            <button
-              type="button"
-              onClick={() => setPanelView("requisitions")}
-              className={cn(
-                "cursor-pointer rounded-[6px] px-3 py-1 text-[12px] font-semibold transition",
-                panelView === "requisitions"
-                  ? "bg-[#0B1F3A] text-white"
-                  : "text-ink-muted hover:text-ink",
-              )}
-            >
-              {lang === "th"
-                ? `ใบขอเบิก (${requisitions.length})`
-                : `Requisitions (${requisitions.length})`}
-            </button>
-            <button
-              type="button"
-              onClick={() => setPanelView("returns")}
-              className={cn(
-                "cursor-pointer rounded-[6px] px-3 py-1 text-[12px] font-semibold transition",
-                panelView === "returns"
-                  ? "bg-[#0B1F3A] text-white"
-                  : "text-ink-muted hover:text-ink",
-              )}
-            >
-              {lang === "th"
-                ? `ใบแจ้งคืน (${returns.length})`
-                : `Returns (${returns.length})`}
-            </button>
-          </div>
+          <SegmentedControl
+            size="sm"
+            ariaLabel={lang === "th" ? "ประเภทเอกสารคลัง" : "Warehouse document type"}
+            value={panelView}
+            onChange={setPanelView}
+            options={[
+              {
+                value: "requisitions",
+                label: lang === "th" ? "ใบขอเบิก" : "Requisitions",
+                count: requisitions.length,
+              },
+              {
+                value: "returns",
+                label: lang === "th" ? "ใบแจ้งคืน" : "Returns",
+                count: returns.length,
+              },
+            ]}
+          />
 
           {panelView === "requisitions" && (
-            <div className="flex flex-wrap items-center gap-1">
-              {(
-                [
-                  { id: "all", labelTh: `ทั้งหมด (${requisitions.length})`, labelEn: `All (${requisitions.length})` },
-                  { id: "pending", labelTh: `รออนุมัติ (${pendingCount})`, labelEn: `Pending (${pendingCount})` },
-                  { id: "approved", labelTh: `อนุมัติแล้ว (${approvedCount})`, labelEn: `Approved (${approvedCount})` },
-                  { id: "closed", labelTh: "ปฏิเสธ/หมดอายุ", labelEn: "Closed" },
-                ] as const
-              ).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => {
-                    setStatusFilter(tab.id);
-                    setReqPage(1);
-                  }}
-                  className={cn(
-                    "cursor-pointer rounded-[6px] px-2.5 py-1 text-[11.5px] font-semibold transition",
-                    statusFilter === tab.id
-                      ? "bg-[#0B1F3A] text-white"
-                      : "bg-surface text-ink-muted hover:text-ink border border-line",
-                  )}
-                >
-                  {lang === "th" ? tab.labelTh : tab.labelEn}
-                </button>
-              ))}
-            </div>
+            <SegmentedControl
+              size="sm"
+              ariaLabel={lang === "th" ? "กรองสถานะใบขอเบิก" : "Filter requisition status"}
+              value={statusFilter}
+              onChange={(val) => {
+                setStatusFilter(val);
+                setReqPage(1);
+              }}
+              options={[
+                { value: "all", label: lang === "th" ? "ทั้งหมด" : "All", count: requisitions.length },
+                { value: "pending", label: lang === "th" ? "รออนุมัติ" : "Pending", count: pendingCount },
+                { value: "approved", label: lang === "th" ? "อนุมัติแล้ว" : "Approved", count: approvedCount },
+                { value: "closed", label: lang === "th" ? "ปฏิเสธ/หมดอายุ" : "Closed" },
+              ]}
+            />
           )}
         </div>
 

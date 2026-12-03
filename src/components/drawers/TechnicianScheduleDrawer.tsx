@@ -5,6 +5,7 @@ import { Drawer } from "@/components/ui/Drawer.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { Input } from "@/components/ui/Input.tsx";
 import { ConfirmPopover } from "@/components/ui/ConfirmPopover.tsx";
+import { SegmentedControl } from "@/components/ui/SegmentedControl.tsx";
 import {
   Calendar,
   Clock,
@@ -37,6 +38,7 @@ import {
   useClearTechnicianDispatches,
 } from "@/api/technician-dispatches.ts";
 import { type TeamMember } from "@/api/team-members.ts";
+import { useOperationsOverview } from "@/api/operations-overview.ts";
 import { useLanguage } from "@/contexts/language.tsx";
 import { useCurrentUser } from "@/contexts/current-user.tsx";
 import { PERMISSIONS } from "@/lib/permissions.ts";
@@ -61,6 +63,12 @@ export function TechnicianScheduleDrawer({
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const deleteDispatch = useDeleteDispatch();
   const clearDispatches = useClearTechnicianDispatches();
+  const { workOrders } = useOperationsOverview();
+
+  const workOrderById = useMemo(
+    () => new Map(workOrders.map((w) => [w.id, w])),
+    [workOrders],
+  );
 
   useEffect(() => {
     setSearch("");
@@ -307,29 +315,19 @@ export function TechnicianScheduleDrawer({
             )}
           </div>
 
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-            {[
-              { id: "all", labelTh: "ทั้งหมด", labelEn: "All", count: dispatches.length },
-              { id: "in_progress", labelTh: "กำลังทำ", labelEn: "Active", count: dispatches.filter((d) => d.status === "in_progress").length },
-              { id: "scheduled", labelTh: "ตามแผน", labelEn: "Scheduled", count: dispatches.filter((d) => d.status === "scheduled").length },
-              { id: "completed", labelTh: "เสร็จสิ้น", labelEn: "Done", count: dispatches.filter((d) => d.status === "completed").length },
-            ].map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setStatusFilter(tab.id)}
-                className={cn(
-                  "rounded-full px-2.5 py-1 text-[11px] font-medium transition cursor-pointer flex items-center gap-1 shrink-0",
-                  statusFilter === tab.id
-                    ? "bg-[#0b1b33] text-white"
-                    : "bg-surface text-ink-muted hover:bg-chrome border border-line",
-                )}
-              >
-                <span>{lang === "th" ? tab.labelTh : tab.labelEn}</span>
-                <span className="font-mono text-[10px] opacity-80">({tab.count})</span>
-              </button>
-            ))}
-          </div>
+          <SegmentedControl
+            size="sm"
+            ariaLabel={lang === "th" ? "กรองสถานะกะงาน" : "Filter shift status"}
+            value={statusFilter}
+            onChange={setStatusFilter}
+            className="max-w-full overflow-x-auto no-scrollbar"
+            options={[
+              { value: "all", label: lang === "th" ? "ทั้งหมด" : "All", count: dispatches.length },
+              { value: "in_progress", label: lang === "th" ? "กำลังทำ" : "Active", count: dispatches.filter((d) => d.status === "in_progress").length },
+              { value: "scheduled", label: lang === "th" ? "ตามแผน" : "Scheduled", count: dispatches.filter((d) => d.status === "scheduled").length },
+              { value: "completed", label: lang === "th" ? "เสร็จสิ้น" : "Done", count: dispatches.filter((d) => d.status === "completed").length },
+            ]}
+          />
         </div>
 
         {/* ============================================================== */}
@@ -492,19 +490,26 @@ export function TechnicianScheduleDrawer({
                               )}
                             </div>
 
-                            {shift.workOrderId && shift.projectId && (
-                              <Link
-                                to={
-                                  shift.vesselId
-                                    ? `/vessels/${shift.vesselId}/projects/${shift.projectId}/work-orders/${shift.workOrderId}`
-                                    : `/vessels`
-                                }
-                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-accent hover:underline ml-auto"
-                              >
-                                <span>{lang === "th" ? "ไปที่ใบสั่งงาน" : "View Work Order"}</span>
-                                <ExternalLink className="h-3 w-3" />
-                              </Link>
-                            )}
+                            {(() => {
+                              const matchedWo = shift.workOrderId
+                                ? workOrderById.get(shift.workOrderId)
+                                : undefined;
+                              const resolvedVesselId = shift.vesselId || matchedWo?.vesselId;
+                              const resolvedProjectId = shift.projectId || matchedWo?.projectId;
+                              if (!shift.workOrderId || !resolvedProjectId || !resolvedVesselId) {
+                                return null;
+                              }
+                              return (
+                                <Link
+                                  to={`/vessels/${resolvedVesselId}/projects/${resolvedProjectId}/work-orders/${shift.workOrderId}`}
+                                  onClick={() => onOpenChange(false)}
+                                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-accent hover:underline ml-auto"
+                                >
+                                  <span>{lang === "th" ? "ไปที่ใบสั่งงาน" : "View Work Order"}</span>
+                                  <ExternalLink className="h-3 w-3" />
+                                </Link>
+                              );
+                            })()}
                           </div>
                         </div>
                       );

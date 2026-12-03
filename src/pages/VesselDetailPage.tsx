@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { Breadcrumb } from "@/components/Breadcrumb.tsx";
 import { Button } from "@/components/ui/Button.tsx";
+import { SegmentedControl } from "@/components/ui/SegmentedControl.tsx";
 import { Input } from "@/components/ui/Input.tsx";
 import { PageHeader } from "@/components/ui/PageHeader.tsx";
 import { Panel } from "@/components/ui/Panel.tsx";
@@ -461,31 +462,26 @@ export default function VesselDetailPage() {
         </div>
 
         {canReadSales && (
-          <div className="mt-5 flex items-center gap-2 border-b border-line pb-2.5">
-            <button
-              type="button"
-              onClick={() => setActiveTab("projects")}
-              className={`cursor-pointer inline-flex items-center gap-1.5 rounded-[6px] px-3 py-1.5 text-[12.5px] font-semibold transition ${
-                activeTab === "projects"
-                  ? "bg-[#0B1F3A] text-white"
-                  : "bg-surface text-ink-muted hover:text-ink border border-line"
-              }`}
-            >
-              <FolderKanban className="h-3.5 w-3.5" />
-              <span>{lang === "th" ? "โครงการซ่อม" : "Projects"} ({projects?.length ?? 0})</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab("quotations")}
-              className={`cursor-pointer inline-flex items-center gap-1.5 rounded-[6px] px-3 py-1.5 text-[12.5px] font-semibold transition ${
-                activeTab === "quotations"
-                  ? "bg-[#0B1F3A] text-white"
-                  : "bg-surface text-ink-muted hover:text-ink border border-line"
-              }`}
-            >
-              <FileText className="h-3.5 w-3.5" />
-              <span>{lang === "th" ? "ใบเสนอราคา" : "Quotations"} ({quotations.length})</span>
-            </button>
+          <div className="mt-5 border-b border-line pb-3">
+            <SegmentedControl
+              ariaLabel={lang === "th" ? "หมวดหมู่ข้อมูลเรือ" : "Vessel sections"}
+              value={activeTab}
+              onChange={setActiveTab}
+              options={[
+                {
+                  value: "projects",
+                  label: lang === "th" ? "โครงการซ่อม" : "Projects",
+                  icon: FolderKanban,
+                  count: projects?.length ?? 0,
+                },
+                {
+                  value: "quotations",
+                  label: lang === "th" ? "ใบเสนอราคา" : "Quotations",
+                  icon: FileText,
+                  count: quotations.length,
+                },
+              ]}
+            />
           </div>
         )}
 

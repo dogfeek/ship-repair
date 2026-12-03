@@ -1,7 +1,17 @@
 import { useMemo, useState } from "react";
 import * as PopoverPrimitive from "@radix-ui/react-popover";
+import { motion } from "motion/react";
 import { useNavigate } from "react-router-dom";
-import { AlertTriangle, Bell, Clock, FileText, Package, Ship } from "lucide-react";
+import {
+  AlertTriangle,
+  Bell,
+  CheckCircle2,
+  ChevronRight,
+  FileText,
+  Package,
+  Ship,
+} from "lucide-react";
+import { SegmentedControl } from "@/components/ui/SegmentedControl.tsx";
 import { useOperationsOverview } from "@/api/operations-overview.ts";
 import { useInventoryRequisitions } from "@/api/inventory-requisitions.ts";
 import { useLanguage } from "@/contexts/language.tsx";
@@ -15,11 +25,43 @@ type OperationalAlert = {
   id: string;
   category: Exclude<AlertCategory, "all">;
   severity: "critical" | "warning" | "info";
+  tag: string;
   title: string;
-  subtitle: string;
+  actor?: string;
+  context?: string;
+  date?: string;
   preview?: string;
   to: string;
   icon: typeof Bell;
+};
+
+const SEVERITY_STYLES: Record<
+  OperationalAlert["severity"],
+  {
+    bar: string;
+    iconBox: string;
+    tag: string;
+    rowHover: string;
+  }
+> = {
+  critical: {
+    bar: "bg-rose-500",
+    iconBox: "bg-rose-50 text-rose-600 border-rose-200",
+    tag: "bg-rose-50 text-rose-700 border-rose-200",
+    rowHover: "hover:bg-rose-50/40",
+  },
+  warning: {
+    bar: "bg-amber-500",
+    iconBox: "bg-amber-50 text-amber-600 border-amber-200",
+    tag: "bg-amber-50 text-amber-700 border-amber-200",
+    rowHover: "hover:bg-amber-50/40",
+  },
+  info: {
+    bar: "bg-teal-500",
+    iconBox: "bg-teal-50 text-teal-700 border-teal-200",
+    tag: "bg-teal-50 text-teal-700 border-teal-200",
+    rowHover: "hover:bg-teal-50/35",
+  },
 };
 
 export function NotificationBell() {
@@ -52,22 +94,24 @@ export function NotificationBell() {
           (w) => w.projectId === p.id && w.status !== "completed" && w.status !== "cancelled",
         );
         if (pendingWos.length > 0) {
+          const isOverdue = daysLeft < 0;
           out.push({
             id: `berth-${p.id}`,
             category: "urgent",
-            severity: daysLeft < 0 ? "critical" : "warning",
-            title:
-              daysLeft < 0
-                ? lang === "th"
-                  ? `${p.vesselName} · เกินกำหนดออกท่า ${Math.abs(daysLeft)} วัน`
-                  : `${p.vesselName} · Overdue departure by ${Math.abs(daysLeft)}d`
-                : lang === "th"
-                  ? `${p.vesselName} · ใกล้ออกท่าใน ${daysLeft} วัน`
-                  : `${p.vesselName} · Departing in ${daysLeft}d`,
-            subtitle:
+            severity: isOverdue ? "critical" : "warning",
+            tag: isOverdue
+              ? lang === "th"
+                ? `เกินกำหนด ${Math.abs(daysLeft)} วัน`
+                : `Overdue ${Math.abs(daysLeft)}d`
+              : lang === "th"
+                ? `ออกท่าใน ${daysLeft} วัน`
+                : `Due in ${daysLeft}d`,
+            title: `${p.vesselName} · ${p.name}`,
+            context:
               lang === "th"
-                ? `โครงการ "${p.name}" ยังมีใบสั่งงานค้าง ${pendingWos.length} รายการ`
-                : `Project "${p.name}" still has ${pendingWos.length} open work order(s)`,
+                ? `ยังมีใบสั่งงานค้าง ${pendingWos.length} รายการ`
+                : `${pendingWos.length} open work order(s) remaining`,
+            date: p.berthDepartureDate.slice(0, 10),
             to: `/vessels/${p.vesselId}/projects/${p.id}`,
             icon: Ship,
           });
@@ -87,11 +131,9 @@ export function NotificationBell() {
           id: `urgent-wo-${wo.id}`,
           category: "urgent",
           severity: "critical",
-          title:
-            lang === "th"
-              ? `งานด่วน #${wo.number} ยังไม่มีช่าง`
-              : `Urgent #${wo.number} unassigned`,
-          subtitle: `${wo.vesselName} · ${wo.title}`,
+          tag: lang === "th" ? "ด่วน · ยังไม่มีช่าง" : "Urgent · Unassigned",
+          title: `#${wo.number} ${wo.title}`,
+          context: wo.vesselName,
           to: `/vessels/${wo.vesselId}/projects/${wo.projectId}/work-orders/${wo.id}`,
           icon: AlertTriangle,
         });
@@ -109,17 +151,11 @@ export function NotificationBell() {
           id: `req-${req.id}`,
           category: "parts",
           severity: "warning",
-          title:
-            lang === "th"
-              ? `ใบขอเบิกอะไหล่รออนุมัติ: ${code}`
-              : `Pending requisition: ${code}`,
-          subtitle: req.requestedByName
-            ? lang === "th"
-              ? `ผู้ขอเบิก: ${req.requestedByName}`
-              : `Requested by ${req.requestedByName}`
-            : lang === "th"
-              ? "รอฝ่ายคลังอนุมัติจ่ายของ"
-              : "Awaiting warehouse approval",
+          tag: lang === "th" ? "รออนุมัติเบิกอะไหล่" : "Parts Approval",
+          title: code,
+          actor: req.requestedByName || undefined,
+          context: lang === "th" ? "รอฝ่ายคลังอนุมัติจ่ายของ" : "Awaiting warehouse approval",
+          date: req.createdAt ? req.createdAt.slice(0, 10) : undefined,
           to: firstActiveWo
             ? `/vessels/${firstActiveWo.vesselId}/projects/${firstActiveWo.projectId}/work-orders/${firstActiveWo.id}?tab=parts`
             : "/dashboard",
@@ -132,20 +168,18 @@ export function NotificationBell() {
     for (const rep of reports) {
       if (rep.status === "submitted") {
         const wo = rep.matchedWorkOrder;
-        const contextParts = [
-          wo ? `#${wo.number} ${wo.title}` : rep.jobCode || null,
-          wo?.vesselName || null,
-          rep.date ? rep.date.slice(0, 10) : null,
-        ].filter(Boolean);
+        const woTitle = wo
+          ? `#${wo.number} ${wo.title}`
+          : rep.jobCode || (lang === "th" ? "รายงานภาคสนาม" : "Field Report");
         out.push({
           id: `rep-${rep.id}`,
           category: "reports",
           severity: "info",
-          title:
-            lang === "th"
-              ? `รายงานจาก ${rep.resolvedTechnicianName} รอตรวจอนุมัติ`
-              : `Report from ${rep.resolvedTechnicianName} awaiting approval`,
-          subtitle: contextParts.join(" · ") || (lang === "th" ? "คลิกเพื่อตรวจสอบรายงาน" : "Click to review report"),
+          tag: lang === "th" ? "รอตรวจรายงาน" : "Report Review",
+          title: woTitle,
+          actor: rep.resolvedTechnicianName,
+          context: wo?.vesselName || undefined,
+          date: rep.date ? rep.date.slice(0, 10) : undefined,
           preview: rep.parsed?.summary || undefined,
           to: wo
             ? `/vessels/${wo.vesselId}/projects/${wo.projectId}/work-orders/${wo.id}?tab=qc`
@@ -158,31 +192,53 @@ export function NotificationBell() {
     return out;
   }, [projects, workOrders, dispatches, requisitions, reports, lang]);
 
+  const urgentCount = useMemo(() => alerts.filter((a) => a.category === "urgent").length, [alerts]);
+  const partsCount = useMemo(() => alerts.filter((a) => a.category === "parts").length, [alerts]);
+  const reportsCount = useMemo(() => alerts.filter((a) => a.category === "reports").length, [alerts]);
+  const criticalCount = useMemo(() => alerts.filter((a) => a.severity === "critical").length, [alerts]);
+
   const visibleAlerts = useMemo(
     () => (filter === "all" ? alerts : alerts.filter((a) => a.category === filter)),
     [alerts, filter],
   );
 
-  const hasCritical = alerts.some((a) => a.severity === "critical");
+  const hasAlerts = alerts.length > 0;
 
   return (
     <PopoverPrimitive.Root open={open} onOpenChange={setOpen}>
       <PopoverPrimitive.Trigger asChild>
         <button
           type="button"
-          className="relative flex h-8.5 w-8.5 items-center justify-center rounded-[6px] border border-line-strong bg-canvas text-ink-muted transition-colors duration-150 hover:border-ink-faint hover:bg-surface hover:text-ink cursor-pointer"
+          className={cn(
+            "relative flex h-8.5 w-8.5 items-center justify-center rounded-[8px] border transition-all duration-150 cursor-pointer",
+            hasAlerts
+              ? open
+                ? "border-rose-300 bg-rose-100/80 text-rose-700 shadow-[0_0_0_2px_rgba(244,63,94,0.14)]"
+                : "border-rose-200 bg-rose-50/80 text-rose-600 shadow-[0_0_0_2px_rgba(244,63,94,0.10)] hover:border-rose-300 hover:bg-rose-100/80"
+              : "border-line-strong bg-canvas text-ink-muted hover:border-ink-faint hover:bg-surface hover:text-ink",
+          )}
           aria-label={lang === "th" ? "การแจ้งเตือนงานค้าง" : "Operational Notifications"}
           title={lang === "th" ? "ศูนย์แจ้งเตือนงานค้าง" : "Operational Alerts"}
         >
-          <Bell className="h-4 w-4" />
-          {alerts.length > 0 && (
-            <span
-              className={cn(
-                "absolute -right-1.5 -top-1.5 flex h-4.5 min-w-[18px] items-center justify-center rounded-full px-1 font-mono text-[10px] font-bold text-white shadow-xs",
-                hasCritical ? "bg-[#B91C1C]" : "bg-[#B45309]",
-              )}
-            >
-              {alerts.length > 99 ? "99+" : alerts.length}
+          <motion.span
+            className="inline-flex origin-top"
+            animate={
+              hasAlerts && !open
+                ? { rotate: [0, -14, 14, -10, 10, 0] }
+                : { rotate: 0 }
+            }
+            transition={
+              hasAlerts && !open
+                ? { duration: 0.7, repeat: Infinity, repeatDelay: 4.5, ease: "easeInOut" }
+                : { duration: 0.15 }
+            }
+          >
+            <Bell className="h-4 w-4" />
+          </motion.span>
+          {hasAlerts && (
+            <span className="absolute -right-1.5 -top-1.5 flex h-4.5 min-w-[18px] items-center justify-center rounded-full bg-gradient-to-tr from-rose-600 to-red-500 px-1 font-mono text-[10px] font-bold text-white ring-2 ring-surface shadow-sm">
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-rose-500/60" />
+              <span className="relative">{alerts.length > 99 ? "99+" : alerts.length}</span>
             </span>
           )}
         </button>
@@ -192,66 +248,77 @@ export function NotificationBell() {
         <PopoverPrimitive.Content
           align="end"
           sideOffset={8}
-          className="z-50 w-[370px] max-w-[92vw] overflow-hidden rounded-[10px] border border-line bg-surface shadow-[0_10px_25px_-5px_rgba(11,31,58,0.16),0_4px_10px_-2px_rgba(11,31,58,0.08)] outline-none"
+          className="z-50 w-[410px] max-w-[94vw] overflow-hidden rounded-[12px] border border-line bg-surface shadow-[0_14px_34px_-6px_rgba(11,31,58,0.22),0_4px_12px_-2px_rgba(11,31,58,0.1)] outline-none"
         >
-          <div className="border-b border-line bg-[#0B1F3A] px-4 py-3 text-white">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Bell className="h-4 w-4 text-[#2DD4BF]" />
-                <span className="font-display text-[14px] font-semibold">
-                  {lang === "th" ? "ศูนย์แจ้งเตือนงานค้าง" : "Operational Alerts"}
+          {/* Marine Header */}
+          <div className="bg-gradient-to-r from-[#0B1F3A] via-[#102A4C] to-[#133A5E] px-4 py-3 text-white">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/10 ring-1 ring-white/15">
+                  <Bell className="h-4 w-4 text-[#2DD4BF]" />
                 </span>
+                <div>
+                  <div className="font-display text-[14px] font-semibold leading-tight">
+                    {lang === "th" ? "ศูนย์แจ้งเตือนงานค้าง" : "Operational Alerts"}
+                  </div>
+                  <div className="text-[11px] text-white/70">
+                    {alerts.length === 0
+                      ? lang === "th"
+                        ? "ทุกระบบปกติ ไม่มีรายการค้าง"
+                        : "All clear · nothing pending"
+                      : criticalCount > 0
+                        ? lang === "th"
+                          ? `เร่งด่วน ${criticalCount} · รอตรวจสอบ ${alerts.length - criticalCount} รายการ`
+                          : `${criticalCount} critical · ${alerts.length - criticalCount} pending review`
+                        : lang === "th"
+                          ? `มี ${alerts.length} รายการรอตรวจสอบ`
+                          : `${alerts.length} item${alerts.length === 1 ? "" : "s"} awaiting review`}
+                  </div>
+                </div>
               </div>
-              <span className="rounded-full bg-white/15 px-2 py-0.5 font-mono text-[11px] font-semibold">
+
+              <span className="rounded-full bg-white/15 px-2.5 py-0.5 font-mono text-[11px] font-bold text-[#2DD4BF] ring-1 ring-white/10">
                 {alerts.length}
               </span>
             </div>
           </div>
 
-          {/* Filter Pills */}
-          <div className="flex items-center gap-1 border-b border-line bg-chrome/60 px-3 py-2">
-            {(
-              [
-                { id: "all", th: "ทั้งหมด", en: "All" },
-                { id: "urgent", th: "ด่วน", en: "Urgent" },
-                { id: "parts", th: "อะไหล่", en: "Parts" },
-                { id: "reports", th: "รายงาน", en: "Reports" },
-              ] as const
-            ).map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setFilter(tab.id)}
-                className={cn(
-                  "rounded-[6px] px-2.5 py-1 text-[11.5px] font-semibold transition-colors cursor-pointer",
-                  filter === tab.id ? "bg-[#0B1F3A] text-white" : "text-ink-muted hover:bg-surface hover:text-ink",
-                )}
-              >
-                {lang === "th" ? tab.th : tab.en}
-              </button>
-            ))}
+          {/* Segmented Filter Tabs */}
+          <div className="border-b border-line bg-chrome/50 px-3 py-2">
+            <SegmentedControl
+              size="sm"
+              ariaLabel={lang === "th" ? "กรองประเภทการแจ้งเตือน" : "Filter alert category"}
+              value={filter}
+              onChange={setFilter}
+              className="w-full justify-between"
+              options={[
+                { value: "all", label: lang === "th" ? "ทั้งหมด" : "All", count: alerts.length },
+                { value: "urgent", label: lang === "th" ? "ด่วน" : "Urgent", count: urgentCount },
+                { value: "parts", label: lang === "th" ? "อะไหล่" : "Parts", count: partsCount },
+                { value: "reports", label: lang === "th" ? "รายงาน" : "Reports", count: reportsCount },
+              ]}
+            />
           </div>
 
-          <div className="max-h-80 overflow-y-auto divide-y divide-line">
+          {/* Alerts Feed */}
+          <div className="max-h-[340px] overflow-y-auto divide-y divide-line/80">
             {visibleAlerts.length === 0 ? (
               <div className="flex flex-col items-center justify-center gap-1.5 px-4 py-10 text-center">
-                <Clock className="h-6 w-6 text-emerald-600" />
+                <span className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
+                  <CheckCircle2 className="h-5 w-5" />
+                </span>
                 <div className="text-[13px] font-semibold text-ink">
-                  {lang === "th" ? "ไม่มีรายการแจ้งเตือนค้าง" : "All clear"}
+                  {lang === "th" ? "ไม่มีรายการแจ้งเตือนในหมวดนี้" : "All clear"}
                 </div>
-                <div className="text-[12px] text-ink-faint">
+                <div className="text-[11.5px] text-ink-faint">
                   {lang === "th" ? "งานทั้งหมดอยู่ในกำหนดการปกติ" : "Everything is on schedule"}
                 </div>
               </div>
             ) : (
               visibleAlerts.map((item) => {
                 const Icon = item.icon;
-                const badgeCls =
-                  item.severity === "critical"
-                    ? "bg-[#FEF2F2] text-[#B91C1C] border-[#FECACA]"
-                    : item.severity === "warning"
-                      ? "bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]"
-                      : "bg-[#EFF6FF] text-[#1D4ED8] border-[#BFDBFE]";
+                const sev = SEVERITY_STYLES[item.severity];
+                const metaParts = [item.actor, item.context].filter(Boolean);
 
                 return (
                   <button
@@ -261,23 +328,84 @@ export function NotificationBell() {
                       setOpen(false);
                       navigate(item.to);
                     }}
-                    className="flex w-full items-start gap-3 px-4 py-3 text-left transition-colors duration-150 hover:bg-accent-tint/60 cursor-pointer"
+                    className={cn(
+                      "group relative flex w-full items-start gap-3 px-4 py-3 text-left transition-colors duration-150 cursor-pointer",
+                      sev.rowHover,
+                    )}
                   >
-                    <span className={cn("mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] border", badgeCls)}>
-                      <Icon className="h-3.5 w-3.5" />
+                    <span className={cn("absolute bottom-0 left-0 top-0 w-[3px]", sev.bar)} />
+
+                    <span
+                      className={cn(
+                        "mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border",
+                        sev.iconBox,
+                      )}
+                    >
+                      <Icon className="h-4 w-4" />
                     </span>
+
                     <div className="min-w-0 flex-1">
-                      <div className="text-[13px] font-semibold text-ink leading-snug">{item.title}</div>
-                      <div className="mt-0.5 truncate text-[11.5px] text-ink-muted">{item.subtitle}</div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className={cn(
+                            "inline-flex items-center rounded-full border px-2 py-0.2 text-[10px] font-semibold",
+                            sev.tag,
+                          )}
+                        >
+                          {item.tag}
+                        </span>
+                        {item.date && (
+                          <span className="shrink-0 font-mono text-[10.5px] text-ink-faint">
+                            {item.date}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="mt-1 truncate text-[13px] font-semibold text-ink leading-snug">
+                        {item.title}
+                      </div>
+
+                      {metaParts.length > 0 && (
+                        <div className="mt-0.5 truncate text-[11.5px] text-ink-muted">
+                          {metaParts.join(" · ")}
+                        </div>
+                      )}
+
                       {item.preview && (
-                        <div className="mt-0.5 truncate text-[11px] text-ink-faint italic">"{item.preview}"</div>
+                        <div className="mt-1.5 truncate rounded bg-chrome/70 px-2 py-1 text-[11px] text-ink-muted">
+                          "{item.preview}"
+                        </div>
                       )}
                     </div>
+
+                    <ChevronRight className="mt-2 h-4 w-4 shrink-0 text-ink-faint transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-ink" />
                   </button>
                 );
               })
             )}
           </div>
+
+          {/* Quick Footer */}
+          {reportsCount > 0 && (
+            <div className="flex items-center justify-between border-t border-line bg-chrome/40 px-4 py-2 text-[11.5px]">
+              <span className="text-ink-muted">
+                {lang === "th"
+                  ? `มีรายงานช่างรอตรวจ ${reportsCount} ฉบับ`
+                  : `${reportsCount} field report${reportsCount === 1 ? "" : "s"} awaiting review`}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  navigate("/reports");
+                }}
+                className="inline-flex items-center gap-0.5 font-semibold text-accent hover:underline cursor-pointer"
+              >
+                <span>{lang === "th" ? "ไปหน้ารายงาน" : "View Reports"}</span>
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
         </PopoverPrimitive.Content>
       </PopoverPrimitive.Portal>
     </PopoverPrimitive.Root>

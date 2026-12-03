@@ -6,11 +6,9 @@ import {
   Phone,
   Mail,
   Award,
-  Clock,
   Wrench,
   CheckCircle2,
   Calendar,
-  Briefcase,
   AlertCircle,
   ExternalLink,
   UserPlus,
@@ -21,7 +19,6 @@ import {
 import { toast } from "sonner";
 import { PageHeader } from "@/components/ui/PageHeader.tsx";
 import { Button } from "@/components/ui/Button.tsx";
-import { StatCard } from "@/components/ui/StatCard.tsx";
 import { SegmentedControl } from "@/components/ui/SegmentedControl.tsx";
 import { FilterToolbar } from "@/components/ui/FilterToolbar.tsx";
 import { EmptyState } from "@/components/ui/EmptyState.tsx";
@@ -193,64 +190,6 @@ export default function TechniciansPage() {
         }
       />
 
-      {/* KPI Cards (Hidden on Timeline Board per Hybrid Blueprint Rule #3 for full-screen scheduling) */}
-      {viewMode === "roster" && (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <StatCard
-            index={0}
-            label={lang === "th" ? "ช่างเทคนิคทั้งหมด" : "Total Technicians"}
-            value={technicians.length}
-            sublabel={
-              lang === "th"
-                ? `พร้อมปฏิบัติงาน ${activeCount} ท่าน (คลิกเพื่อดูทั้งหมด)`
-                : `${activeCount} available (click to view all)`
-            }
-            icon={Users}
-            tone="teal"
-            active={filterRole === "all"}
-            onClick={() => setFilterRole("all")}
-          />
-
-          <StatCard
-            index={1}
-            label={lang === "th" ? "กำลังปฏิบัติงานในใบสั่งงาน" : "Currently On Task"}
-            value={busyCount}
-            sublabel={
-              filterRole === "on_task"
-                ? lang === "th"
-                  ? "กำลังกรองช่างที่มีงาน (คลิกเพื่อยกเลิก)"
-                  : "Filtering busy crew (click to clear)"
-                : lang === "th"
-                  ? "คลิกเพื่อกรองดูช่างที่มีงาน"
-                  : "Click to filter busy crew"
-            }
-            icon={Briefcase}
-            tone="amber"
-            active={filterRole === "on_task"}
-            onClick={() => setFilterRole((prev) => (prev === "on_task" ? "all" : "on_task"))}
-          />
-
-          <StatCard
-            index={2}
-            label={lang === "th" ? "เวลาทำการมาตรฐาน" : "Standard Work Shift"}
-            value="08:00 - 17:00"
-            sublabel={lang === "th" ? "8 ชม./วัน (พัก 12:00-13:00)" : "8 hrs/day (Lunch 12:00-13:00)"}
-            icon={Clock}
-            tone="sky"
-          />
-
-          <StatCard
-            index={3}
-            label={lang === "th" ? "การกระจายงานทั้งหมด" : "Active Dispatches"}
-            value={activeDispatchesCount}
-            sublabel={lang === "th" ? "คลิกเพื่อดูตารางกะงานทั้งหมด" : "Click to view all shifts schedule"}
-            icon={Wrench}
-            tone="emerald"
-            onClick={() => setAllDispatchesDrawerOpen(true)}
-          />
-        </div>
-      )}
-
       {/* Search & Filter Toolbar */}
       <FilterToolbar
         searchValue={query}
@@ -273,6 +212,18 @@ export default function TechniciansPage() {
                 { value: "timeline", label: lang === "th" ? "กระดานคิวงาน" : "Timeline Board", icon: CalendarClock },
               ]}
             />
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setAllDispatchesDrawerOpen(true)}
+              title={lang === "th" ? "ดูตารางกะงานทั้งหมด" : "View all dispatches schedule"}
+            >
+              <Wrench className="h-3.5 w-3.5 text-accent" />
+              <span>{lang === "th" ? "คิวงานที่จ่ายแล้ว" : "Dispatches"}</span>
+              <span className="rounded-full bg-accent/15 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-accent">
+                {activeDispatchesCount}
+              </span>
+            </Button>
             {canSyncSchedule && (
               <Button
                 variant="secondary"
@@ -288,43 +239,24 @@ export default function TechniciansPage() {
           </div>
         }
         filters={
-          <>
-            {(
-              [
-                { id: "all", label: lang === "th" ? "ทั้งหมด" : "All", count: technicians.length },
-                { id: "on_task", label: lang === "th" ? "กำลังปฏิบัติงาน" : "On Task", count: busyCount },
-                { id: "active", label: lang === "th" ? "พร้อมรับงาน" : "Active", count: activeCount },
-                ...(inactiveCount > 0
-                  ? [{ id: "inactive" as const, label: lang === "th" ? "พักงาน / ลา" : "Inactive", count: inactiveCount }]
-                  : []),
-              ] as const
-            ).map((pill) => {
-              const active = filterRole === pill.id;
-              return (
-                <button
-                  key={pill.id}
-                  type="button"
-                  onClick={() => setFilterRole(pill.id)}
-                  className={cn(
-                    "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[12px] font-medium transition-colors cursor-pointer",
-                    active
-                      ? "border-navbar bg-navbar text-white"
-                      : "border-line bg-canvas text-ink-muted hover:border-line-strong hover:text-ink",
-                  )}
-                >
-                  <span>{pill.label}</span>
-                  <span
-                    className={cn(
-                      "rounded-full px-1.5 py-0.2 font-mono text-[10.5px] tabular-nums",
-                      active ? "bg-white/15 text-white" : "bg-surface text-ink-faint",
-                    )}
-                  >
-                    {pill.count}
-                  </span>
-                </button>
-              );
-            })}
-          </>
+          <SegmentedControl
+            size="sm"
+            ariaLabel={lang === "th" ? "กรองสถานะช่าง" : "Filter technicians by status"}
+            value={filterRole}
+            onChange={setFilterRole}
+            options={[
+              { id: "all" as const, label: lang === "th" ? "ทั้งหมด" : "All", count: technicians.length },
+              { id: "on_task" as const, label: lang === "th" ? "กำลังปฏิบัติงาน" : "On Task", count: busyCount },
+              { id: "active" as const, label: lang === "th" ? "พร้อมรับงาน" : "Active", count: activeCount },
+              ...(inactiveCount > 0
+                ? [{ id: "inactive" as const, label: lang === "th" ? "พักงาน / ลา" : "Inactive", count: inactiveCount }]
+                : []),
+            ].map((pill) => ({
+              value: pill.id,
+              label: pill.label,
+              count: pill.count,
+            }))}
+          />
         }
       />
 

@@ -42,6 +42,7 @@ import {
 } from "lucide-react";
 import { Breadcrumb } from "@/components/Breadcrumb.tsx";
 import { Button } from "@/components/ui/Button.tsx";
+import { SegmentedControl } from "@/components/ui/SegmentedControl.tsx";
 import { ConfirmPopover } from "@/components/ui/ConfirmPopover.tsx";
 import { InlineEnumCell } from "@/components/InlineEnumCell.tsx";
 import { AuthenticatedImage } from "@/components/AuthenticatedImage.tsx";
@@ -926,71 +927,36 @@ export default function WorkOrderDetailPage() {
         </div>
 
         {/* Tab Navigation (Ordered by Operational Lifecycle: Scope -> Dispatches -> Parts -> QC) */}
-        <div className="mb-6 flex border border-line bg-surface/90 backdrop-blur-xs rounded-(--radius-lg) p-1.5 shadow-2xs gap-1.5 overflow-x-auto no-scrollbar whitespace-nowrap">
-          <button
-            onClick={() => setActiveTab("scope")}
-            className={cn(
-              "flex shrink-0 items-center gap-2 rounded-(--radius-md) px-4 py-2 text-[13px] sm:text-[13.5px] font-semibold transition min-h-[40px] cursor-pointer",
-              activeTab === "scope"
-                ? "bg-[#0b1b33] text-white shadow-xs"
-                : "text-ink-muted hover:text-ink hover:bg-chrome/60",
-            )}
-          >
-            <Wrench className={cn("h-4 w-4", activeTab === "scope" ? "text-[#40E0D0]" : "text-ink-muted")} />
-            <span>{lang === "th" ? "ขอบเขตงาน & ระบบเรือ" : "Scope & Vessel Systems"}</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab("dispatches")}
-            className={cn(
-              "flex shrink-0 items-center gap-2 rounded-(--radius-md) px-4 py-2 text-[13px] sm:text-[13.5px] font-semibold transition min-h-[40px] cursor-pointer",
-              activeTab === "dispatches"
-                ? "bg-[#0b1b33] text-white shadow-xs"
-                : "text-ink-muted hover:text-ink hover:bg-chrome/60",
-            )}
-          >
-            <Clock className={cn("h-4 w-4", activeTab === "dispatches" ? "text-[#40E0D0]" : "text-ink-muted")} />
-            <span>{lang === "th" ? "การกระจายงานให้ช่าง" : "Technician Dispatches"}</span>
-            <span className={cn(
-              "rounded-full px-2 py-0.5 text-[11px] font-mono font-bold",
-              activeTab === "dispatches" ? "bg-[#40E0D0]/20 text-[#40E0D0]" : "bg-accent-tint text-accent"
-            )}>
-              {rosterCrew.length}
-            </span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab("parts")}
-            className={cn(
-              "flex shrink-0 items-center gap-2 rounded-(--radius-md) px-4 py-2 text-[13px] sm:text-[13.5px] font-semibold transition min-h-[40px] cursor-pointer",
-              activeTab === "parts"
-                ? "bg-[#0b1b33] text-white shadow-xs"
-                : "text-ink-muted hover:text-ink hover:bg-chrome/60",
-            )}
-          >
-            <Package className={cn("h-4 w-4", activeTab === "parts" ? "text-[#40E0D0]" : "text-ink-muted")} />
-            <span>{lang === "th" ? "อะไหล่และอุปกรณ์" : "Job Parts & Materials"}</span>
-            <span className={cn(
-              "rounded-full px-2 py-0.5 text-[11px] font-mono font-bold",
-              activeTab === "parts" ? "bg-[#40E0D0]/20 text-[#40E0D0]" : "bg-chrome text-ink-muted"
-            )}>
-              {warehouseRequisitions.length}
-            </span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab("qc")}
-            className={cn(
-              "flex shrink-0 items-center gap-2 rounded-(--radius-md) px-4 py-2 text-[13px] sm:text-[13.5px] font-semibold transition min-h-[40px] cursor-pointer",
-              activeTab === "qc"
-                ? "bg-[#0b1b33] text-white shadow-xs"
-                : "text-ink-muted hover:text-ink hover:bg-chrome/60",
-            )}
-          >
-            <ShieldCheck className={cn("h-4 w-4", activeTab === "qc" ? "text-[#40E0D0]" : "text-ink-muted")} />
-            <span>{lang === "th" ? "รายงานช่าง & ตรวจสอบคุณภาพ" : "Tech Reports & QC"}</span>
-          </button>
-        </div>
+        <SegmentedControl
+          ariaLabel={lang === "th" ? "แท็บใบสั่งงาน" : "Work order sections"}
+          value={activeTab}
+          onChange={setActiveTab}
+          className="mb-6 max-w-full overflow-x-auto no-scrollbar whitespace-nowrap"
+          options={[
+            {
+              value: "scope",
+              label: lang === "th" ? "ขอบเขตงาน & ระบบเรือ" : "Scope & Vessel Systems",
+              icon: Wrench,
+            },
+            {
+              value: "dispatches",
+              label: lang === "th" ? "การกระจายงานให้ช่าง" : "Technician Dispatches",
+              icon: Clock,
+              count: rosterCrew.length,
+            },
+            {
+              value: "parts",
+              label: lang === "th" ? "อะไหล่และอุปกรณ์" : "Job Parts & Materials",
+              icon: Package,
+              count: warehouseRequisitions.length,
+            },
+            {
+              value: "qc",
+              label: lang === "th" ? "รายงานช่าง & ตรวจสอบคุณภาพ" : "Tech Reports & QC",
+              icon: ShieldCheck,
+            },
+          ]}
+        />
 
         {/* TAB 1: TECHNICIAN DISPATCHES (08:00 - 17:00) */}
         {activeTab === "dispatches" && (
@@ -1891,13 +1857,12 @@ export default function WorkOrderDetailPage() {
                             </td>
                             <td className="px-3 py-2.5">
                               {linkedReport ? (
-                                <button
-                                  type="button"
-                                  onClick={() => setActiveTab("qc")}
-                                  className="cursor-pointer text-[12px] font-semibold text-teal-700 hover:underline"
+                                <Link
+                                  to={`/reports/${linkedReport.id}`}
+                                  className="inline-flex items-center gap-1 text-[12px] font-semibold text-teal-700 hover:underline"
                                 >
-                                  {lang === "th" ? "ดูรายงาน →" : "Created →"}
-                                </button>
+                                  {lang === "th" ? "ดูรายงาน →" : "View Report →"}
+                                </Link>
                               ) : (
                                 <span className="text-[12px] text-ink-faint">—</span>
                               )}

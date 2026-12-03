@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { Breadcrumb } from "@/components/Breadcrumb.tsx";
 import { Button } from "@/components/ui/Button.tsx";
+import { SegmentedControl } from "@/components/ui/SegmentedControl.tsx";
 import { Input } from "@/components/ui/Input.tsx";
 import { PageHeader } from "@/components/ui/PageHeader.tsx";
 import { Panel } from "@/components/ui/Panel.tsx";
@@ -692,67 +693,25 @@ export default function ProjectDetailPage() {
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-line pb-3">
             {/* Status Pills: Ranked from most operationally important down to completed */}
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
-              {[
-                { id: "all", labelTh: "ทั้งหมด", labelEn: "All", count: statusCounts.all },
-                { id: "in_progress", labelTh: "กำลังปฏิบัติงาน", labelEn: "In Progress", count: statusCounts.in_progress },
-                { id: "on_hold", labelTh: "รอตรวจ QC / พักงาน", labelEn: "Under QC / Hold", count: statusCounts.on_hold },
-                { id: "open", labelTh: "รอดำเนินการ", labelEn: "Open", count: statusCounts.open },
-                { id: "completed", labelTh: "เสร็จสิ้น", labelEn: "Completed", count: statusCounts.completed },
-              ].map((pill) => (
-                <button
-                  key={pill.id}
-                  type="button"
-                  onClick={() => {
-                    setStatusFilter(pill.id);
-                    setWoPage(1);
-                  }}
-                  className={cn(
-                    "flex items-center gap-1.5 rounded-(--radius-md) px-3 py-1.5 text-[12.5px] font-semibold transition cursor-pointer shrink-0",
-                    statusFilter === pill.id
-                      ? "bg-[#0b1b33] text-white shadow-xs"
-                      : "bg-surface text-ink-muted border border-line hover:border-line-strong hover:text-ink hover:bg-chrome/50",
-                  )}
-                >
-                  <span>{lang === "th" ? pill.labelTh : pill.labelEn}</span>
-                  <span
-                    className={cn(
-                      "font-mono text-[10.5px] px-1.5 py-0.2 rounded-full",
-                      statusFilter === pill.id
-                        ? "bg-[#40E0D0]/25 text-[#40E0D0] font-bold"
-                        : "bg-chrome text-ink-muted",
-                    )}
-                  >
-                    {pill.count}
-                  </span>
-                </button>
-              ))}
-              {(statusCounts.cancelled > 0 || statusFilter === "cancelled") && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setStatusFilter("cancelled");
-                    setWoPage(1);
-                  }}
-                  className={cn(
-                    "flex items-center gap-1.5 rounded-(--radius-md) px-3 py-1.5 text-[12.5px] font-semibold transition cursor-pointer shrink-0",
-                    statusFilter === "cancelled"
-                      ? "bg-rose-600 text-white shadow-xs"
-                      : "bg-surface text-rose-600/80 border border-rose-200 hover:border-rose-300 hover:bg-rose-50/50",
-                  )}
-                >
-                  <span>{lang === "th" ? "ยกเลิกแล้ว" : "Cancelled"}</span>
-                  <span
-                    className={cn(
-                      "font-mono text-[10.5px] px-1.5 py-0.2 rounded-full",
-                      statusFilter === "cancelled"
-                        ? "bg-white/25 text-white font-bold"
-                        : "bg-rose-500/10 text-rose-600",
-                    )}
-                  >
-                    {statusCounts.cancelled}
-                  </span>
-                </button>
-              )}
+              <SegmentedControl
+                size="sm"
+                ariaLabel={lang === "th" ? "กรองสถานะใบสั่งงาน" : "Filter work orders by status"}
+                value={statusFilter}
+                onChange={(val) => {
+                  setStatusFilter(val);
+                  setWoPage(1);
+                }}
+                options={[
+                  { value: "all", label: lang === "th" ? "ทั้งหมด" : "All", count: statusCounts.all },
+                  { value: "in_progress", label: lang === "th" ? "กำลังปฏิบัติงาน" : "In Progress", count: statusCounts.in_progress },
+                  { value: "on_hold", label: lang === "th" ? "รอตรวจ QC / พักงาน" : "Under QC / Hold", count: statusCounts.on_hold },
+                  { value: "open", label: lang === "th" ? "รอดำเนินการ" : "Open", count: statusCounts.open },
+                  { value: "completed", label: lang === "th" ? "เสร็จสิ้น" : "Completed", count: statusCounts.completed },
+                  ...(statusCounts.cancelled > 0 || statusFilter === "cancelled"
+                    ? [{ value: "cancelled", label: lang === "th" ? "ยกเลิกแล้ว" : "Cancelled", count: statusCounts.cancelled }]
+                    : []),
+                ]}
+              />
             </div>
 
             {/* Right side controls: Search + Priority Dropdown */}
