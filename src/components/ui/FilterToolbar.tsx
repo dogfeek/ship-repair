@@ -36,7 +36,7 @@ export function FilterToolbar({
   return (
     <div
       className={cn(
-        "rounded-(--radius-lg) border border-line bg-surface p-3 shadow-2xs sm:p-4 space-y-3",
+        "rounded-(--radius-lg) border border-line bg-surface p-3.5 shadow-2xs sm:p-4 space-y-3.5",
         className,
       )}
     >
@@ -91,7 +91,7 @@ export function FilterToolbar({
         )}
       </div>
 
-      {filters && <div className="flex flex-wrap items-center gap-1.5 border-t border-line/70 pt-3">{filters}</div>}
+      {filters && <div className="flex flex-wrap items-center gap-2 border-t border-line/70 pt-3.5">{filters}</div>}
     </div>
   );
 }

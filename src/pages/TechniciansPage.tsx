@@ -393,7 +393,7 @@ export default function TechniciansPage() {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -6 }}
               transition={{ duration: 0.2 }}
-              className="grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-3"
+              className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3"
             >
               {filtered.map((tech, idx) => {
                 const profile = tech.profile;
@@ -420,7 +420,7 @@ export default function TechniciansPage() {
                       delay: Math.min(idx * 0.045, 0.3),
                     }}
                     whileHover={{ y: -3 }}
-                    className="flex h-full flex-col rounded-(--radius-lg) border border-line bg-surface p-4 shadow-2xs transition-colors duration-150 hover:border-line-strong hover:shadow-[0_8px_20px_-8px_rgba(11,31,58,0.14)]"
+                    className="flex h-full flex-col rounded-(--radius-lg) border border-line bg-surface p-5 shadow-2xs transition-colors duration-150 hover:border-line-strong hover:shadow-[0_8px_20px_-8px_rgba(11,31,58,0.14)]"
                   >
                 {/* Compact Header */}
                 <div className="flex items-start justify-between gap-3">

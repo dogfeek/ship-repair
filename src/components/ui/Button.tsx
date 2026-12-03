@@ -25,7 +25,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLBut
       ref={ref}
       type={type}
       className={cn(
-        "inline-flex items-center justify-center rounded-[6px] font-semibold tracking-tight transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-150 active:scale-[0.98] disabled:cursor-not-allowed disabled:active:scale-100 shrink-0",
+        "inline-flex items-center justify-center rounded-[6px] font-semibold tracking-[0.01em] transition-[color,background-color,border-color,box-shadow,transform,opacity] duration-150 active:scale-[0.98] disabled:cursor-not-allowed disabled:active:scale-100 shrink-0",
         VARIANT[variant],
         SIZE[size],
         className,

@@ -255,7 +255,11 @@
   body {
     background-color: var(--canvas);
     color: var(--ink);
-    line-height: 1.55;
+    line-height: 1.6;
+    letter-spacing: 0.012em;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
   }
   /* Headings and page titles are display type; labels and subheadings
      opt into the label font where they are rendered. */
@@ -265,7 +269,13 @@
   h4 {
     font-family: var(--font-display);
     font-weight: 400;
-    letter-spacing: 0.01em;
+    letter-spacing: 0.005em;
+    line-height: 1.3;
+  }
+  .font-mono,
+  code,
+  kbd {
+    letter-spacing: 0.02em;
   }
   button:not(:disabled),
   [role="button"]:not([aria-disabled="true"]) {

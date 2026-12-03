@@ -99,7 +99,7 @@ export function StatCard({
     typeof progress === "number" ? Math.max(0, Math.min(100, Math.round(progress))) : undefined;
 
   const baseClassName = cn(
-    "group relative w-full overflow-hidden rounded-(--radius-lg) border border-line bg-surface p-4 text-left shadow-2xs transition-colors duration-150 hover:shadow-[0_8px_20px_-8px_rgba(11,31,58,0.14)]",
+    "group relative w-full overflow-hidden rounded-(--radius-lg) border border-line bg-surface p-5 text-left shadow-2xs transition-colors duration-150 hover:shadow-[0_8px_20px_-8px_rgba(11,31,58,0.14)]",
     styles.hoverBorder,
     active && "border-accent ring-2 ring-focus-ring/25",
     onClick && "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring",
@@ -134,12 +134,12 @@ export function StatCard({
         </span>
       </div>
 
-      <div className="mt-2.5 flex items-end justify-between gap-2">
+      <div className="mt-3 flex items-end justify-between gap-2">
         <div className="min-w-0">
           <span className={cn("block font-mono text-[28px] font-bold leading-none tabular-nums", styles.value)}>
             {typeof value === "number" ? <AnimatedNumber value={value} /> : value}
           </span>
-          {sublabel && <p className={cn("mt-1.5 truncate text-[11.5px] font-medium", styles.sublabel)}>{sublabel}</p>}
+          {sublabel && <p className={cn("mt-2 truncate text-[11.5px] font-medium", styles.sublabel)}>{sublabel}</p>}
         </div>
       </div>
 

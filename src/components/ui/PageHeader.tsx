@@ -45,12 +45,12 @@ export function PageHeader({
   return (
     <div
       className={cn(
-        "animate-stagger-up mb-6 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-line/90 border-l-4 border-l-accent bg-surface/95 px-5 py-4 shadow-[0_2px_10px_rgba(11,27,51,0.04)] backdrop-blur-xs",
+        "animate-stagger-up mb-6 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-line/90 border-l-4 border-l-accent bg-surface/95 px-6 py-5 shadow-[0_2px_10px_rgba(11,27,51,0.04)] backdrop-blur-xs",
         className,
       )}
     >
       <div className="min-w-0">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3.5">
           {hasBack && (
             <button
               type="button"
@@ -63,11 +63,11 @@ export function PageHeader({
             </button>
           )}
           <div className="min-w-0">
-            <h1 className="flex items-center gap-2.5 font-display text-[22px] sm:text-[26px] font-bold leading-tight tracking-tight text-ink">
+            <h1 className="flex items-center gap-2.5 font-display text-[22px] sm:text-[26px] font-bold leading-tight tracking-normal text-ink">
               {leading}
               {title}
             </h1>
-            {description && <p className="mt-1 text-[13px] text-ink-muted">{description}</p>}
+            {description && <p className="mt-1.5 text-[13px] leading-relaxed text-ink-muted">{description}</p>}
           </div>
         </div>
       </div>

@@ -12,6 +12,8 @@ import {
   CheckCircle2,
   RotateCcw,
   Trash2,
+  Ship,
+  Eye,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button.tsx";
@@ -19,7 +21,18 @@ import { PageHeader } from "@/components/ui/PageHeader.tsx";
 import { Panel } from "@/components/ui/Panel.tsx";
 import { FilterToolbar } from "@/components/ui/FilterToolbar.tsx";
 import { EmptyState } from "@/components/ui/EmptyState.tsx";
+import { ExpandableText } from "@/components/ui/ExpandableText.tsx";
 import { ConfirmPopover } from "@/components/ui/ConfirmPopover.tsx";
+import { Drawer } from "@/components/ui/Drawer.tsx";
+import { Pagination } from "@/components/ui/Pagination.tsx";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table.tsx";
 import { AuthenticatedImage } from "@/components/AuthenticatedImage.tsx";
 import { Input } from "@/components/ui/Input.tsx";
 import { Select, SelectOption } from "@/components/ui/Select.tsx";
@@ -33,12 +46,28 @@ import { cn } from "@/lib/utils.ts";
 
 type QuickFilter = "all" | "pending" | "approved" | "issues" | "late" | "photos";
 
+const PAGE_SIZE = 10;
+
 function formatSubmittedAt(iso: string | undefined): string {
   if (!iso) return "—";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso.slice(0, 10);
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+const WORK_TYPE_LABELS: Record<string, { th: string; en: string }> = {
+  service: { th: "บริการ", en: "Service" },
+  installation: { th: "ติดตั้ง", en: "Installation" },
+  repair: { th: "ซ่อมบำรุง", en: "Repair" },
+  maintenance: { th: "บำรุงรักษา", en: "Maintenance" },
+};
+
+function formatWorkTypeLabel(workType: string | null | undefined, lang: "th" | "en"): string {
+  const key = (workType || "service").trim().toLowerCase();
+  const matched = WORK_TYPE_LABELS[key];
+  if (matched) return matched[lang];
+  return key.charAt(0).toUpperCase() + key.slice(1);
 }
 
 export default function FieldReportsPage() {
@@ -78,7 +107,10 @@ export default function FieldReportsPage() {
 
   const [search, setSearch] = useState("");
   const [techFilter, setTechFilter] = useState("all");
+  const [workTypeFilter, setWorkTypeFilter] = useState("all");
   const [quickFilter, setQuickFilter] = useState<QuickFilter>("all");
+  const [page, setPage] = useState(1);
+  const [selectedReportId, setSelectedReportId] = useState<string | null>(null);
   const [previewPhotoUrl, setPreviewPhotoUrl] = useState<string | null>(null);
   const [revisionTarget, setRevisionTarget] = useState<{ id: string; desc: string } | null>(null);
   const [revisionNote, setRevisionNote] = useState("");
@@ -93,6 +125,14 @@ export default function FieldReportsPage() {
     }
     return Array.from(names).sort();
   }, [teamMembers, reports]);
+
+  const workTypeOptions = useMemo(() => {
+    const set = new Set<string>();
+    for (const r of reports) {
+      set.add((r.workType || "service").trim().toLowerCase());
+    }
+    return Array.from(set).sort();
+  }, [reports]);
 
   const counts = useMemo(() => {
     let pending = 0;
@@ -114,6 +154,9 @@ export default function FieldReportsPage() {
     const q = search.trim().toLowerCase();
     return reports.filter((r) => {
       if (techFilter !== "all" && r.resolvedTechnicianName !== techFilter) return false;
+      if (workTypeFilter !== "all" && (r.workType || "service").trim().toLowerCase() !== workTypeFilter) {
+        return false;
+      }
       if (quickFilter === "pending" && r.status !== "submitted") return false;
       if (quickFilter === "approved" && r.status !== "approved" && r.status !== "invoiced") return false;
       if (quickFilter === "issues" && !r.parsed.issues) return false;
@@ -132,13 +175,67 @@ export default function FieldReportsPage() {
         (r.matchedWorkOrder?.title || "").toLowerCase().includes(q)
       );
     });
-  }, [reports, search, techFilter, quickFilter]);
+  }, [reports, search, techFilter, workTypeFilter, quickFilter]);
 
-  const hasActiveFilters = Boolean(search.trim()) || techFilter !== "all" || quickFilter !== "all";
+  const totalPages = Math.ceil(filteredReports.length / PAGE_SIZE) || 1;
+  const currentPage = Math.min(page, totalPages);
+  const paginatedReports = useMemo(() => {
+    const start = (currentPage - 1) * PAGE_SIZE;
+    return filteredReports.slice(start, start + PAGE_SIZE);
+  }, [filteredReports, currentPage]);
+
+  const hasActiveFilters =
+    Boolean(search.trim()) || techFilter !== "all" || workTypeFilter !== "all" || quickFilter !== "all";
   const resetFilters = () => {
     setSearch("");
     setTechFilter("all");
+    setWorkTypeFilter("all");
     setQuickFilter("all");
+    setPage(1);
+  };
+
+  const selectedReport = useMemo(() => {
+    if (!selectedReportId) return null;
+    return reports.find((r) => r.id === selectedReportId) ?? null;
+  }, [reports, selectedReportId]);
+
+  const handleApprove = async (rep: (typeof reports)[number]) => {
+    const matchedDispatch = findMatchedDispatch(rep);
+    try {
+      await reviewReport.mutateAsync({
+        id: rep.id,
+        status: "approved",
+        currentDescription: rep.workDescription,
+        ...(!rep.rawWorkType
+          ? {
+              workType: deriveReportWorkType(
+                rep.matchedWorkOrder?.workNature,
+                rep.matchedWorkOrder?.type,
+              ),
+            }
+          : {}),
+        ...(!rep.projectId && rep.matchedWorkOrder?.projectId
+          ? { projectId: rep.matchedWorkOrder.projectId }
+          : {}),
+        ...(!rep.workOrderId && rep.matchedWorkOrder?.id
+          ? { workOrderId: rep.matchedWorkOrder.id }
+          : {}),
+        ...(!rep.location && matchedDispatch?.location
+          ? { location: matchedDispatch.location }
+          : {}),
+      });
+      if (canUpdateDispatch && matchedDispatch && matchedDispatch.status !== "completed") {
+        await updateDispatch
+          .mutateAsync({
+            id: matchedDispatch.id,
+            status: "completed",
+          })
+          .catch(() => undefined);
+      }
+      toast.success(lang === "th" ? "อนุมัติรายงานเรียบร้อย" : "Report approved");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to approve report");
+    }
   };
 
   return (
@@ -165,94 +262,12 @@ export default function FieldReportsPage() {
         }
       />
 
-      {/* KPI Summary Cards */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-        <button
-          type="button"
-          onClick={() => setQuickFilter("all")}
-          className={cn(
-            "cursor-pointer rounded-(--radius-lg) border p-4 text-left transition-colors",
-            quickFilter === "all" ? "border-teal-600 bg-teal-50/60" : "border-line bg-surface hover:bg-chrome/50",
-          )}
-        >
-          <div className="text-[12px] font-semibold text-ink-muted">{lang === "th" ? "รายงานทั้งหมด" : "All Reports"}</div>
-          <div className="mt-1 font-mono text-[24px] font-bold text-ink">{counts.all}</div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setQuickFilter("pending")}
-          className={cn(
-            "cursor-pointer rounded-(--radius-lg) border p-4 text-left transition-colors",
-            quickFilter === "pending" ? "border-amber-600 bg-amber-50/70" : "border-line bg-surface hover:bg-chrome/50",
-          )}
-        >
-          <div className="text-[12px] font-semibold text-amber-800">{lang === "th" ? "รออนุมัติ" : "Pending"}</div>
-          <div className="mt-1 font-mono text-[24px] font-bold text-amber-900">{counts.pending}</div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setQuickFilter("approved")}
-          className={cn(
-            "cursor-pointer rounded-(--radius-lg) border p-4 text-left transition-colors",
-            quickFilter === "approved" ? "border-emerald-600 bg-emerald-50/70" : "border-line bg-surface hover:bg-chrome/50",
-          )}
-        >
-          <div className="text-[12px] font-semibold text-emerald-800">{lang === "th" ? "อนุมัติแล้ว" : "Approved"}</div>
-          <div className="mt-1 font-mono text-[24px] font-bold text-emerald-900">{counts.approved}</div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setQuickFilter("issues")}
-          className={cn(
-            "cursor-pointer rounded-(--radius-lg) border p-4 text-left transition-colors",
-            quickFilter === "issues" ? "border-amber-600 bg-amber-50/70" : "border-line bg-surface hover:bg-chrome/50",
-          )}
-        >
-          <div className="text-[12px] font-semibold text-amber-800 flex items-center gap-1">
-            <AlertTriangle className="h-3.5 w-3.5" />
-            <span>{lang === "th" ? "พบปัญหาหน้างาน" : "With Issues"}</span>
-          </div>
-          <div className="mt-1 font-mono text-[24px] font-bold text-amber-900">{counts.issues}</div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setQuickFilter("late")}
-          className={cn(
-            "cursor-pointer rounded-(--radius-lg) border p-4 text-left transition-colors",
-            quickFilter === "late" ? "border-rose-600 bg-rose-50/70" : "border-line bg-surface hover:bg-chrome/50",
-          )}
-        >
-          <div className="text-[12px] font-semibold text-rose-800 flex items-center gap-1">
-            <Clock className="h-3.5 w-3.5" />
-            <span>{lang === "th" ? "ส่งงานช้ากว่ากำหนด" : "Late Submissions"}</span>
-          </div>
-          <div className="mt-1 font-mono text-[24px] font-bold text-rose-900">{counts.late}</div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setQuickFilter("photos")}
-          className={cn(
-            "cursor-pointer rounded-(--radius-lg) border p-4 text-left transition-colors",
-            quickFilter === "photos" ? "border-sky-600 bg-sky-50/70" : "border-line bg-surface hover:bg-chrome/50",
-          )}
-        >
-          <div className="text-[12px] font-semibold text-sky-800 flex items-center gap-1">
-            <Camera className="h-3.5 w-3.5" />
-            <span>{lang === "th" ? "มีรูปถ่ายประกอบ" : "With Photos"}</span>
-          </div>
-          <div className="mt-1 font-mono text-[24px] font-bold text-sky-900">{counts.photos}</div>
-        </button>
-      </div>
-
-      {/* Filters */}
       <FilterToolbar
         searchValue={search}
-        onSearchChange={setSearch}
+        onSearchChange={(val) => {
+          setSearch(val);
+          setPage(1);
+        }}
         searchPlaceholder={
           lang === "th"
             ? "ค้นหาชื่อช่าง, เลขใบสั่งงาน, ปัญหา, ข้อเสนอแนะ..."
@@ -270,33 +285,100 @@ export default function FieldReportsPage() {
           </>
         }
         actions={
-          <div className="w-full sm:w-56">
-            <Select value={techFilter} onValueChange={setTechFilter}>
-              <SelectOption value="all">{lang === "th" ? "ช่างทั้งหมด" : "All Technicians"}</SelectOption>
-              {technicianOptions.map((name) => (
-                <SelectOption key={name} value={name}>
-                  {name}
-                </SelectOption>
-              ))}
-            </Select>
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+            <div className="w-full sm:w-44">
+              <Select
+                value={workTypeFilter}
+                onValueChange={(val) => {
+                  setWorkTypeFilter(val);
+                  setPage(1);
+                }}
+              >
+                <SelectOption value="all">{lang === "th" ? "ประเภททั้งหมด" : "All Types"}</SelectOption>
+                {workTypeOptions.map((wt) => (
+                  <SelectOption key={wt} value={wt}>
+                    {formatWorkTypeLabel(wt, lang)}
+                  </SelectOption>
+                ))}
+              </Select>
+            </div>
+            <div className="w-full sm:w-48">
+              <Select
+                value={techFilter}
+                onValueChange={(val) => {
+                  setTechFilter(val);
+                  setPage(1);
+                }}
+              >
+                <SelectOption value="all">{lang === "th" ? "ช่างทั้งหมด" : "All Technicians"}</SelectOption>
+                {technicianOptions.map((name) => (
+                  <SelectOption key={name} value={name}>
+                    {name}
+                  </SelectOption>
+                ))}
+              </Select>
+            </div>
           </div>
+        }
+        filters={
+          <>
+            {(
+              [
+                { id: "all", label: lang === "th" ? "ทั้งหมด" : "All", count: counts.all },
+                { id: "pending", label: lang === "th" ? "รออนุมัติ" : "Pending", count: counts.pending },
+                { id: "approved", label: lang === "th" ? "อนุมัติแล้ว" : "Approved", count: counts.approved },
+                { id: "issues", label: lang === "th" ? "พบปัญหา" : "With Issues", count: counts.issues, icon: AlertTriangle },
+                { id: "late", label: lang === "th" ? "ส่งช้า" : "Late", count: counts.late, icon: Clock },
+                { id: "photos", label: lang === "th" ? "มีรูปถ่าย" : "With Photos", count: counts.photos, icon: Camera },
+              ] as const
+            ).map((pill) => {
+              const active = quickFilter === pill.id;
+              const PillIcon = "icon" in pill ? pill.icon : undefined;
+              return (
+                <button
+                  key={pill.id}
+                  type="button"
+                  onClick={() => {
+                    setQuickFilter(pill.id);
+                    setPage(1);
+                  }}
+                  className={cn(
+                    "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[12px] font-medium transition-colors cursor-pointer",
+                    active
+                      ? "border-navbar bg-navbar text-white"
+                      : "border-line bg-canvas text-ink-muted hover:border-line-strong hover:text-ink",
+                  )}
+                >
+                  {PillIcon && <PillIcon className="h-3 w-3" aria-hidden="true" />}
+                  <span>{pill.label}</span>
+                  <span
+                    className={cn(
+                      "rounded-full px-1.5 py-0.2 font-mono text-[10.5px] tabular-nums",
+                      active ? "bg-white/15 text-white" : "bg-surface text-ink-faint",
+                    )}
+                  >
+                    {pill.count}
+                  </span>
+                </button>
+              );
+            })}
+          </>
         }
       />
 
-      {/* Reports List */}
       {isLoading ? (
-        <div className="space-y-3">
-          {Array.from({ length: 3 }).map((_, i) => (
-            <Panel key={i} className="p-5 animate-pulse space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="h-4 w-44 rounded bg-line/60" />
-                <div className="h-5 w-24 rounded-full bg-line/60" />
+        <Panel className="overflow-hidden">
+          <div className="h-11 bg-navbar" />
+          <div className="divide-y divide-line">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <div key={i} className="flex h-14 items-center gap-4 px-5 animate-pulse">
+                <div className="h-4 w-28 rounded bg-line/60" />
+                <div className="h-4 w-48 rounded bg-line/50" />
+                <div className="ml-auto h-4 w-24 rounded bg-line/60" />
               </div>
-              <div className="h-3.5 w-3/4 rounded bg-line/50" />
-              <div className="h-3.5 w-1/2 rounded bg-line/40" />
-            </Panel>
-          ))}
-        </div>
+            ))}
+          </div>
+        </Panel>
       ) : isError && reports.length === 0 ? (
         <Panel>
           <EmptyState
@@ -332,374 +414,473 @@ export default function FieldReportsPage() {
           />
         </Panel>
       ) : (
-        <div className="space-y-4">
-          {filteredReports.map((rep) => {
-            const matchedDispatch = findMatchedDispatch(rep);
-            const displayJobCode = rep.jobCode || matchedDispatch?.jobCode || null;
-            const createdMs = rep.createdAt ? new Date(rep.createdAt).getTime() : NaN;
-            const updatedMs = rep.updatedAt ? new Date(rep.updatedAt).getTime() : NaN;
-            const isRevised =
-              Number.isFinite(createdMs) &&
-              Number.isFinite(updatedMs) &&
-              updatedMs - createdMs > 60_000;
+        <div className="overflow-hidden rounded-(--radius-lg) border border-line bg-surface shadow-sm">
+          <Table>
+            <TableHeader className="bg-navbar [&_th]:text-white">
+              <TableRow className="hover:bg-transparent">
+                <TableHead className="px-4 pl-5">{lang === "th" ? "ช่าง / รหัสงาน" : "Technician"}</TableHead>
+                <TableHead className="hidden px-4 md:table-cell">{lang === "th" ? "เรือ / ประเภท" : "Vessel / WO"}</TableHead>
+                <TableHead className="px-4">{lang === "th" ? "สรุปรายงาน" : "Summary"}</TableHead>
+                <TableHead className="px-4">{lang === "th" ? "สถานะ / เวลา" : "Status / Time"}</TableHead>
+                <TableHead className="px-4 pr-5 text-right">{lang === "th" ? "จัดการ" : "Actions"}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {paginatedReports.map((rep) => {
+                const matchedDispatch = findMatchedDispatch(rep);
+                const displayJobCode = rep.jobCode || matchedDispatch?.jobCode || null;
+                const createdMs = rep.createdAt ? new Date(rep.createdAt).getTime() : NaN;
+                const updatedMs = rep.updatedAt ? new Date(rep.updatedAt).getTime() : NaN;
+                const isRevised =
+                  Number.isFinite(createdMs) &&
+                  Number.isFinite(updatedMs) &&
+                  updatedMs - createdMs > 60_000;
+                const summaryText = rep.parsed.summary || rep.workDescription || "—";
 
-            return (
-              <div key={rep.id} className="rounded-(--radius-lg) border border-line bg-surface p-5 shadow-2xs space-y-3">
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-bold text-[15px] text-ink">{rep.resolvedTechnicianName}</span>
-                    <span
-                      className={cn(
-                        "rounded-full border px-2 py-0.5 text-[10.5px] font-semibold",
-                        rep.status === "approved" || rep.status === "invoiced"
-                          ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                          : rep.status === "draft"
-                            ? "border-amber-200 bg-amber-50 text-amber-800"
-                            : isRevised
-                              ? "border-indigo-200 bg-indigo-50 text-indigo-800"
-                              : "border-sky-200 bg-sky-50 text-sky-800",
-                      )}
-                    >
-                      {rep.status === "approved" || rep.status === "invoiced"
-                        ? lang === "th"
-                          ? "อนุมัติแล้ว"
-                          : "Approved"
-                        : rep.status === "draft"
-                          ? lang === "th"
-                            ? "รอแก้ไข (Draft)"
-                            : "Revision Required"
-                          : isRevised
-                            ? lang === "th"
-                              ? "ส่งแก้ใหม่ · รอตรวจ"
-                              : "Resubmitted · Pending Review"
-                            : lang === "th"
-                              ? "รอตรวจอนุมัติ"
-                              : "Pending Review"}
-                    </span>
-                    <span
-                      className={cn(
-                        "rounded-full border px-2 py-0.5 text-[10.5px] font-semibold",
-                        rep.jobStatusAtCheckout === "completed"
-                          ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                          : rep.jobStatusAtCheckout === "in_progress"
-                            ? "border-sky-200 bg-sky-50 text-sky-800"
-                            : "border-slate-200 bg-slate-50 text-slate-600",
-                      )}
-                      title={lang === "th" ? "สถานะความคืบหน้าของงานที่ช่างเลือกตอนจบกะ" : "Job progress selected at checkout"}
-                    >
-                      {rep.jobStatusAtCheckout === "completed"
-                        ? lang === "th"
-                          ? "ความคืบหน้า: เสร็จแล้ว"
-                          : "Work: Completed"
-                        : rep.jobStatusAtCheckout === "in_progress"
-                          ? lang === "th"
-                            ? "ความคืบหน้า: ยังทำต่อ"
-                            : "Work: In progress"
-                          : lang === "th"
-                            ? "ความคืบหน้า: ไม่ระบุ"
-                            : "Work: Unspecified"}
-                    </span>
-                    {rep.currentJobStatus && rep.currentJobStatus !== rep.jobStatusAtCheckout && (
-                      <span className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[10.5px] font-medium text-ink-muted">
-                        {lang === "th" ? "สถานะกะล่าสุด: " : "Latest shift: "}
-                        {rep.currentJobStatus}
-                      </span>
-                    )}
-                    <span className="rounded bg-slate-100 border border-slate-200 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-800">
-                      {rep.workType || "service"}
-                    </span>
-                    {displayJobCode && (
-                      <span className="rounded bg-teal-50 border border-teal-200 px-2 py-0.5 font-mono text-[11px] font-semibold text-teal-800">
-                        {displayJobCode}
-                      </span>
-                    )}
-                    {rep.lateMinutes && rep.lateMinutes > 0 && (
-                      <span className="rounded bg-rose-50 border border-rose-200 px-2 py-0.5 text-[11px] font-bold text-rose-800">
-                        {lang === "th" ? `ส่งช้า ${rep.lateMinutes} นาที` : `Late ${rep.lateMinutes} mins`}
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="flex items-center gap-3 text-[12px] text-ink-muted font-mono">
-                    <span
-                      title={
-                        isRevised && rep.createdAt
-                          ? `${lang === "th" ? "ส่งครั้งแรก:" : "Created:"} ${formatSubmittedAt(rep.createdAt)}`
-                          : undefined
-                      }
-                    >
-                      {isRevised && rep.updatedAt
-                        ? `${lang === "th" ? "อัปเดต:" : "Updated:"} ${formatSubmittedAt(rep.updatedAt)}`
-                        : formatSubmittedAt(rep.createdAt)}
-                    </span>
-                    {rep.matchedWorkOrder && (
-                      <Link
-                        to={`/vessels/${rep.matchedWorkOrder.vesselId}/projects/${rep.matchedWorkOrder.projectId}/work-orders/${rep.matchedWorkOrder.id}?tab=qc`}
-                        className="inline-flex items-center gap-1 font-sans font-semibold text-ink-muted hover:text-ink hover:underline"
-                      >
-                        <span>#{rep.matchedWorkOrder.number}</span>
-                      </Link>
-                    )}
-                    <Link
-                      to={`/reports/${rep.id}`}
-                      className="inline-flex items-center gap-1 rounded-[5px] border border-teal-200 bg-teal-50 px-2 py-0.5 font-sans font-semibold text-teal-800 hover:bg-teal-100 transition"
-                    >
-                      <span>{lang === "th" ? "เปิดดู" : "Open"}</span>
-                      <ArrowRight className="h-3 w-3" />
-                    </Link>
-                  </div>
-                </div>
-
-                {rep.matchedWorkOrder && (
-                  <div className="text-[12.5px] text-ink-muted">
-                    🚢 <strong className="text-ink">{rep.matchedWorkOrder.vesselName}</strong> · {rep.matchedWorkOrder.projectName} ·{" "}
-                    {rep.matchedWorkOrder.title}
-                    {matchedDispatch?.date && (
-                      <span className="ml-1.5 font-mono text-[11.5px] text-ink-faint">
-                        · {matchedDispatch.date} {matchedDispatch.startTime}-{matchedDispatch.endTime}
-                      </span>
-                    )}
-                  </div>
-                )}
-
-              <div className="rounded-(--radius-md) border border-line bg-chrome/40 px-3.5 py-2.5 text-[13.5px] text-ink leading-relaxed whitespace-pre-wrap">
-                {rep.parsed.summary || rep.workDescription}
-              </div>
-
-              {(rep.parsed.issues || rep.parsed.recommendations) && (
-                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                  {rep.parsed.issues && (
-                    <div className="rounded-(--radius-md) border border-amber-200 bg-amber-50 p-3 text-[12.5px] text-amber-950">
-                      <div className="font-bold text-amber-900 flex items-center gap-1.5 mb-1">
-                        <AlertTriangle className="h-3.5 w-3.5 text-amber-700" />
-                        <span>{lang === "th" ? "ปัญหา / อุปสรรคที่พบ" : "Issues Encountered"}</span>
+                return (
+                  <TableRow
+                    key={rep.id}
+                    onClick={() => setSelectedReportId(rep.id)}
+                    className="cursor-pointer"
+                  >
+                    <TableCell className="px-4 py-3.5 pl-5">
+                      <div className="min-w-0">
+                        <span className="block truncate font-semibold text-[13.5px] text-ink">
+                          {rep.resolvedTechnicianName}
+                        </span>
+                        {displayJobCode && (
+                          <div className="mt-1">
+                            <span className="inline-block whitespace-nowrap rounded border border-teal-200 bg-teal-50 px-1.5 py-0.2 font-mono text-[10.5px] font-semibold text-teal-800">
+                              {displayJobCode}
+                            </span>
+                          </div>
+                        )}
                       </div>
-                      <p className="whitespace-pre-wrap">{rep.parsed.issues}</p>
-                    </div>
-                  )}
-                  {rep.parsed.recommendations && (
-                    <div className="rounded-(--radius-md) border border-sky-200 bg-sky-50 p-3 text-[12.5px] text-sky-950">
-                      <div className="font-bold text-sky-900 flex items-center gap-1.5 mb-1">
-                        <Lightbulb className="h-3.5 w-3.5 text-sky-700" />
-                        <span>{lang === "th" ? "ข้อเสนอแนะจากช่าง" : "Recommendations"}</span>
+                    </TableCell>
+
+                    <TableCell className="hidden px-4 py-3.5 md:table-cell">
+                      <div className="min-w-0">
+                        <span className="block truncate text-[13px] font-medium text-ink max-w-[190px]">
+                          {rep.matchedWorkOrder ? rep.matchedWorkOrder.vesselName : "—"}
+                        </span>
+                        <div className="mt-1 flex items-center gap-1.5 text-[11px] text-ink-muted whitespace-nowrap">
+                          {rep.matchedWorkOrder && (
+                            <>
+                              <span className="font-mono">#{rep.matchedWorkOrder.number}</span>
+                              <span className="text-line-strong">·</span>
+                            </>
+                          )}
+                          <span>{formatWorkTypeLabel(rep.workType, lang)}</span>
+                        </div>
                       </div>
-                      <p className="whitespace-pre-wrap">{rep.parsed.recommendations}</p>
-                    </div>
-                  )}
-                </div>
-              )}
+                    </TableCell>
 
-              {rep.photoUrls && rep.photoUrls.length > 0 && (
-                <div className="flex flex-wrap gap-2 pt-1">
-                  {rep.photoUrls.map((url, idx) => (
-                    <button
-                      key={`${rep.id}-photo-${idx}`}
-                      type="button"
-                      onClick={() => setPreviewPhotoUrl(url)}
-                      className="cursor-pointer group relative h-20 w-24 overflow-hidden rounded-(--radius-md) border border-line bg-chrome"
-                    >
-                      <AuthenticatedImage
-                        src={url}
-                        alt={`Report photo ${idx + 1}`}
-                        className="h-full w-full object-cover transition-transform group-hover:scale-105"
-                      />
-                    </button>
-                  ))}
-                </div>
-              )}
-
-              {(canReviewReport || canDeleteReport) && (
-                <div className="pt-2 border-t border-line/60 flex flex-col gap-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      {canDeleteReport && (
-                        <ConfirmPopover
-                          trigger={
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              disabled={deleteReport.isPending}
-                              className="gap-1.5 text-ink-faint hover:bg-danger-tint hover:text-danger"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                              <span>{lang === "th" ? "ลบรายงาน" : "Delete"}</span>
-                            </Button>
-                          }
-                          title={lang === "th" ? "ยืนยันการลบรายงาน?" : "Delete this report?"}
-                          description={
-                            lang === "th"
-                              ? `ต้องการลบรายงานของ ${rep.resolvedTechnicianName} ออกจากฐานข้อมูลใช่หรือไม่?`
-                              : `Permanently delete this report by ${rep.resolvedTechnicianName}?`
-                          }
-                          loading={deleteReport.isPending}
-                          onConfirm={async () => {
-                            try {
-                              await deleteReport.mutateAsync(rep.id);
-                              toast.success(lang === "th" ? "ลบรายงานเรียบร้อยแล้ว" : "Report deleted");
-                            } catch (err) {
-                              toast.error(err instanceof Error ? err.message : "Failed to delete report");
-                            }
-                          }}
+                    <TableCell className="px-4 py-3.5">
+                      <div className="min-w-[160px] max-w-[380px] space-y-1.5">
+                        <ExpandableText
+                          text={summaryText}
+                          maxChars={68}
+                          singleLinePreview
+                          stopPropagation
+                          className="text-[13px] text-ink"
                         />
-                      )}
-                    </div>
+                        {(rep.parsed.issues || (rep.lateMinutes ?? 0) > 0 || (rep.photoUrls?.length ?? 0) > 0) && (
+                          <div className="flex items-center gap-3 text-[11px]">
+                            {rep.parsed.issues && (
+                              <span className="inline-flex items-center gap-0.5 font-medium text-amber-800">
+                                <AlertTriangle className="h-3 w-3" />
+                                {lang === "th" ? "พบปัญหา" : "Issue"}
+                              </span>
+                            )}
+                            {(rep.lateMinutes ?? 0) > 0 && (
+                              <span className="inline-flex items-center gap-0.5 font-mono font-semibold text-rose-700">
+                                <Clock className="h-3 w-3" />
+                                +{rep.lateMinutes}m
+                              </span>
+                            )}
+                            {rep.photoUrls && rep.photoUrls.length > 0 && (
+                              <span className="inline-flex items-center gap-0.5 font-mono text-sky-700">
+                                <Camera className="h-3 w-3" />
+                                {rep.photoUrls.length}
+                              </span>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </TableCell>
 
-                    {canReviewReport && (
-                      <div className="flex flex-wrap items-center justify-end gap-2">
-                        {rep.status !== "approved" && rep.status !== "invoiced" && (
+                    <TableCell className="px-4 py-3.5 whitespace-nowrap">
+                      <div>
+                        <span
+                          className={cn(
+                            "inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap",
+                            rep.status === "approved" || rep.status === "invoiced"
+                              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                              : rep.status === "draft"
+                                ? "border-amber-200 bg-amber-50 text-amber-800"
+                                : isRevised
+                                  ? "border-indigo-200 bg-indigo-50 text-indigo-800"
+                                  : "border-sky-200 bg-sky-50 text-sky-800",
+                          )}
+                        >
+                          {rep.status === "approved" || rep.status === "invoiced"
+                            ? lang === "th"
+                              ? "อนุมัติแล้ว"
+                              : "Approved"
+                            : rep.status === "draft"
+                              ? lang === "th"
+                                ? "รอแก้ไข"
+                                : "Revision"
+                              : isRevised
+                                ? lang === "th"
+                                  ? "ส่งแก้ใหม่"
+                                  : "Resubmitted"
+                                : lang === "th"
+                                  ? "รออนุมัติ"
+                                  : "Pending"}
+                        </span>
+                        <span className="mt-1 block font-mono text-[11px] text-ink-faint">
+                          {formatSubmittedAt(isRevised && rep.updatedAt ? rep.updatedAt : rep.createdAt)}
+                        </span>
+                      </div>
+                    </TableCell>
+
+                    <TableCell className="px-4 py-3.5 pr-5 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                      <div className="flex items-center justify-end gap-1.5">
+                        {canReviewReport && rep.status !== "approved" && rep.status !== "invoiced" && (
                           <Button
                             size="sm"
                             variant="primary"
                             disabled={reviewReport.isPending}
-                            onClick={async () => {
-                              try {
-                                await reviewReport.mutateAsync({
-                                  id: rep.id,
-                                  status: "approved",
-                                  currentDescription: rep.workDescription,
-                                  ...(!rep.rawWorkType
-                                    ? {
-                                        workType: deriveReportWorkType(
-                                          rep.matchedWorkOrder?.workNature,
-                                          rep.matchedWorkOrder?.type,
-                                        ),
-                                      }
-                                    : {}),
-                                  ...(!rep.projectId && rep.matchedWorkOrder?.projectId
-                                    ? { projectId: rep.matchedWorkOrder.projectId }
-                                    : {}),
-                                  ...(!rep.workOrderId && rep.matchedWorkOrder?.id
-                                    ? { workOrderId: rep.matchedWorkOrder.id }
-                                    : {}),
-                                  ...(!rep.location && matchedDispatch?.location
-                                    ? { location: matchedDispatch.location }
-                                    : {}),
-                                });
-                                if (canUpdateDispatch) {
-                                  const targetDispatch = findMatchedDispatch(rep);
-                                  if (targetDispatch && targetDispatch.status !== "completed") {
-                                    await updateDispatch
-                                      .mutateAsync({
-                                        id: targetDispatch.id,
-                                        status: "completed",
-                                      })
-                                      .catch(() => undefined);
-                                  }
-                                }
-                                toast.success(lang === "th" ? "อนุมัติรายงานเรียบร้อย" : "Report approved");
-                              } catch (err) {
-                                toast.error(err instanceof Error ? err.message : "Failed to approve report");
-                              }
-                            }}
-                            className="gap-1.5"
+                            onClick={() => void handleApprove(rep)}
+                            className="h-7.5 px-2.5 text-[11.5px]"
                           >
                             <CheckCircle2 className="h-3.5 w-3.5" />
-                            <span>{lang === "th" ? "อนุมัติรายงาน" : "Approve"}</span>
+                            <span className="hidden sm:inline">{lang === "th" ? "อนุมัติ" : "Approve"}</span>
                           </Button>
                         )}
-                        {rep.status !== "draft" && rep.status !== "invoiced" && (
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            disabled={reviewReport.isPending}
-                            onClick={() => {
-                              setRevisionTarget({ id: rep.id, desc: rep.workDescription || "" });
-                              setRevisionNote("");
-                            }}
-                            className="gap-1.5"
-                          >
-                            <RotateCcw className="h-3.5 w-3.5" />
-                            <span>{lang === "th" ? "ส่งกลับแก้ไข" : "Request Revision"}</span>
-                          </Button>
-                        )}
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => setSelectedReportId(rep.id)}
+                          className="h-7.5 px-2.5 text-[11.5px]"
+                          title={lang === "th" ? "ดูรายละเอียด" : "View report"}
+                        >
+                          <Eye className="h-3.5 w-3.5" />
+                          <span>{lang === "th" ? "ตรวจดู" : "View"}</span>
+                        </Button>
                       </div>
-                    )}
-                  </div>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
 
-                  {revisionTarget?.id === rep.id && (
-                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 rounded-(--radius-md) border border-amber-200 bg-amber-50/70 p-2.5">
-                      <Input
-                        value={revisionNote}
-                        onChange={(e) => setRevisionNote(e.target.value)}
-                        placeholder={
-                          lang === "th"
-                            ? "ระบุสิ่งที่ต้องการให้ช่างแก้ไขเพิ่มเติม..."
-                            : "Explain what needs to be revised..."
-                        }
-                        className="h-9 bg-surface text-[13px]"
-                      />
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => {
-                            setRevisionTarget(null);
-                            setRevisionNote("");
-                          }}
-                        >
-                          {lang === "th" ? "ยกเลิก" : "Cancel"}
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="primary"
-                          disabled={reviewReport.isPending}
-                          onClick={async () => {
-                            try {
-                              await reviewReport.mutateAsync({
-                                id: revisionTarget.id,
-                                status: "draft",
-                                revisionNote,
-                                currentDescription: revisionTarget.desc,
-                                ...(!rep.rawWorkType
-                                  ? {
-                                      workType: deriveReportWorkType(
-                                        rep.matchedWorkOrder?.workNature,
-                                        rep.matchedWorkOrder?.type,
-                                      ),
-                                    }
-                                  : {}),
-                                ...(!rep.projectId && rep.matchedWorkOrder?.projectId
-                                  ? { projectId: rep.matchedWorkOrder.projectId }
-                                  : {}),
-                                ...(!rep.workOrderId && rep.matchedWorkOrder?.id
-                                  ? { workOrderId: rep.matchedWorkOrder.id }
-                                  : {}),
-                                ...(!rep.location && matchedDispatch?.location
-                                  ? { location: matchedDispatch.location }
-                                  : {}),
-                              });
-                              if (canUpdateDispatch) {
-                                const targetDispatch = findMatchedDispatch(rep);
-                                if (targetDispatch && targetDispatch.status !== "in_progress") {
-                                  await updateDispatch
-                                    .mutateAsync({
-                                      id: targetDispatch.id,
-                                      status: "in_progress",
-                                    })
-                                    .catch(() => undefined);
-                                }
-                              }
-                              toast.success(lang === "th" ? "ส่งรายงานกลับให้ช่างแก้ไขแล้ว" : "Returned report for revision");
-                              setRevisionTarget(null);
-                              setRevisionNote("");
-                            } catch (err) {
-                              toast.error(err instanceof Error ? err.message : "Failed to return report");
-                            }
-                          }}
-                          className="bg-[#B45309] hover:bg-[#92400E]"
-                        >
-                          {lang === "th" ? "ยืนยันส่งกลับ" : "Send Back"}
-                        </Button>
-                      </div>
-                    </div>
+          <Pagination
+            currentPage={currentPage}
+            totalPages={totalPages}
+            totalItems={filteredReports.length}
+            pageSize={PAGE_SIZE}
+            onPageChange={setPage}
+          />
+        </div>
+      )}
+
+      {/* Slide-Over Report Inspector Drawer */}
+      <Drawer
+        open={Boolean(selectedReport)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setSelectedReportId(null);
+            setRevisionTarget(null);
+            setRevisionNote("");
+          }
+        }}
+        title={selectedReport?.resolvedTechnicianName ?? ""}
+        subtitle={
+          selectedReport
+            ? [
+                selectedReport.matchedWorkOrder ? `#${selectedReport.matchedWorkOrder.number}` : null,
+                selectedReport.jobCode || findMatchedDispatch(selectedReport)?.jobCode || null,
+                formatSubmittedAt(selectedReport.updatedAt || selectedReport.createdAt),
+              ]
+                .filter(Boolean)
+                .join(" · ")
+            : undefined
+        }
+        width="600px"
+        footer={
+          selectedReport ? (
+            <div className="flex w-full flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                {canDeleteReport && (
+                  <ConfirmPopover
+                    trigger={
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={deleteReport.isPending}
+                        className="gap-1.5 text-ink-faint hover:bg-danger-tint hover:text-danger"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        <span>{lang === "th" ? "ลบรายงาน" : "Delete"}</span>
+                      </Button>
+                    }
+                    title={lang === "th" ? "ยืนยันการลบรายงาน?" : "Delete this report?"}
+                    description={
+                      lang === "th"
+                        ? `ต้องการลบรายงานของ ${selectedReport.resolvedTechnicianName} ออกจากฐานข้อมูลใช่หรือไม่?`
+                        : `Permanently delete this report by ${selectedReport.resolvedTechnicianName}?`
+                    }
+                    loading={deleteReport.isPending}
+                    onConfirm={async () => {
+                      try {
+                        await deleteReport.mutateAsync(selectedReport.id);
+                        setSelectedReportId(null);
+                        toast.success(lang === "th" ? "ลบรายงานเรียบร้อยแล้ว" : "Report deleted");
+                      } catch (err) {
+                        toast.error(err instanceof Error ? err.message : "Failed to delete report");
+                      }
+                    }}
+                  />
+                )}
+                <Link
+                  to={`/reports/${selectedReport.id}`}
+                  className="inline-flex h-8 items-center gap-1 rounded-[6px] border border-line bg-surface px-3 text-[12.5px] font-medium text-ink-muted hover:text-ink"
+                >
+                  <span>{lang === "th" ? "เปิดเต็มหน้า" : "Full page"}</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
+
+              {canReviewReport && (
+                <div className="flex items-center gap-2">
+                  {selectedReport.status !== "draft" && selectedReport.status !== "invoiced" && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      disabled={reviewReport.isPending}
+                      onClick={() => {
+                        setRevisionTarget({
+                          id: selectedReport.id,
+                          desc: selectedReport.workDescription || "",
+                        });
+                        setRevisionNote("");
+                      }}
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      <span>{lang === "th" ? "ส่งกลับแก้ไข" : "Request Revision"}</span>
+                    </Button>
+                  )}
+                  {selectedReport.status !== "approved" && selectedReport.status !== "invoiced" && (
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      disabled={reviewReport.isPending}
+                      onClick={() => void handleApprove(selectedReport)}
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      <span>{lang === "th" ? "อนุมัติรายงาน" : "Approve"}</span>
+                    </Button>
                   )}
                 </div>
               )}
             </div>
-            );
-          })}
-        </div>
-      )}
+          ) : undefined
+        }
+      >
+        {selectedReport && (() => {
+          const rep = selectedReport;
+          const matchedDispatch = findMatchedDispatch(rep);
+          return (
+            <div className="space-y-4">
+              {/* Status & Metadata Badges */}
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className={cn(
+                    "rounded-full border px-2.5 py-0.5 text-[11px] font-semibold",
+                    rep.status === "approved" || rep.status === "invoiced"
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                      : rep.status === "draft"
+                        ? "border-amber-200 bg-amber-50 text-amber-800"
+                        : "border-sky-200 bg-sky-50 text-sky-800",
+                  )}
+                >
+                  {rep.status === "approved" || rep.status === "invoiced"
+                    ? lang === "th"
+                      ? "อนุมัติแล้ว"
+                      : "Approved"
+                    : rep.status === "draft"
+                      ? lang === "th"
+                        ? "รอแก้ไข (Draft)"
+                        : "Revision Required"
+                      : lang === "th"
+                        ? "รอตรวจอนุมัติ"
+                        : "Pending Review"}
+                </span>
+                <span className="rounded border border-slate-200 bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-800">
+                  {rep.workType || "service"}
+                </span>
+                {rep.lateMinutes && rep.lateMinutes > 0 && (
+                  <span className="rounded border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-bold text-rose-800">
+                    {lang === "th" ? `ส่งช้า ${rep.lateMinutes} นาที` : `Late ${rep.lateMinutes} mins`}
+                  </span>
+                )}
+              </div>
+
+              {rep.matchedWorkOrder && (
+                <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-line bg-canvas px-3 py-2.5 text-[12.5px] text-ink-muted">
+                  <Ship className="h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" />
+                  <strong className="text-ink">{rep.matchedWorkOrder.vesselName}</strong>
+                  <span>· {rep.matchedWorkOrder.projectName} ·</span>
+                  <span>{rep.matchedWorkOrder.title}</span>
+                  {matchedDispatch?.date && (
+                    <span className="font-mono text-[11.5px] text-ink-faint">
+                      · {matchedDispatch.date} {matchedDispatch.startTime}-{matchedDispatch.endTime}
+                    </span>
+                  )}
+                </div>
+              )}
+
+              <div>
+                <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-ink-faint">
+                  {lang === "th" ? "รายละเอียดผลการปฏิบัติงาน" : "Work Summary"}
+                </p>
+                <div className="rounded-(--radius-md) border border-line bg-chrome/40 px-3.5 py-3 text-[13.5px] leading-relaxed text-ink">
+                  <ExpandableText
+                    text={rep.parsed.summary || rep.workDescription || "—"}
+                    maxChars={220}
+                    maxLines={4}
+                  />
+                </div>
+              </div>
+
+              {rep.parsed.issues && (
+                <div className="rounded-(--radius-md) border border-amber-200 bg-amber-50 p-3 text-[12.5px] text-amber-950">
+                  <div className="mb-1 flex items-center gap-1.5 font-bold text-amber-900">
+                    <AlertTriangle className="h-3.5 w-3.5 text-amber-700" />
+                    <span>{lang === "th" ? "ปัญหา / อุปสรรคที่พบ" : "Issues Encountered"}</span>
+                  </div>
+                  <ExpandableText text={rep.parsed.issues} maxChars={180} maxLines={3} />
+                </div>
+              )}
+
+              {rep.parsed.recommendations && (
+                <div className="rounded-(--radius-md) border border-sky-200 bg-sky-50 p-3 text-[12.5px] text-sky-950">
+                  <div className="mb-1 flex items-center gap-1.5 font-bold text-sky-900">
+                    <Lightbulb className="h-3.5 w-3.5 text-sky-700" />
+                    <span>{lang === "th" ? "ข้อเสนอแนะจากช่าง" : "Recommendations"}</span>
+                  </div>
+                  <ExpandableText text={rep.parsed.recommendations} maxChars={180} maxLines={3} />
+                </div>
+              )}
+
+              {rep.photoUrls && rep.photoUrls.length > 0 && (
+                <div className="space-y-1.5">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-faint">
+                    {lang === "th" ? `รูปถ่ายหน้างาน (${rep.photoUrls.length})` : `Site Photos (${rep.photoUrls.length})`}
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {rep.photoUrls.map((url, idx) => (
+                      <button
+                        key={`${rep.id}-photo-${idx}`}
+                        type="button"
+                        onClick={() => setPreviewPhotoUrl(url)}
+                        className="group relative h-20 w-24 cursor-pointer overflow-hidden rounded-(--radius-md) border border-line bg-chrome"
+                      >
+                        <AuthenticatedImage
+                          src={url}
+                          alt={`Report photo ${idx + 1}`}
+                          className="h-full w-full object-cover transition-transform group-hover:scale-105"
+                        />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {revisionTarget?.id === rep.id && (
+                <div className="space-y-2 rounded-(--radius-md) border border-amber-200 bg-amber-50/70 p-3">
+                  <p className="text-[12px] font-semibold text-amber-900">
+                    {lang === "th" ? "ระบุหมายเหตุส่งกลับแก้ไข" : "Revision Note"}
+                  </p>
+                  <Input
+                    value={revisionNote}
+                    onChange={(e) => setRevisionNote(e.target.value)}
+                    placeholder={
+                      lang === "th"
+                        ? "ระบุสิ่งที่ต้องการให้ช่างแก้ไขเพิ่มเติม..."
+                        : "Explain what needs to be revised..."
+                    }
+                    className="h-9 bg-surface text-[13px]"
+                  />
+                  <div className="flex justify-end gap-1.5">
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        setRevisionTarget(null);
+                        setRevisionNote("");
+                      }}
+                    >
+                      {lang === "th" ? "ยกเลิก" : "Cancel"}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      disabled={reviewReport.isPending}
+                      onClick={async () => {
+                        try {
+                          await reviewReport.mutateAsync({
+                            id: revisionTarget.id,
+                            status: "draft",
+                            revisionNote,
+                            currentDescription: revisionTarget.desc,
+                            ...(!rep.rawWorkType
+                              ? {
+                                  workType: deriveReportWorkType(
+                                    rep.matchedWorkOrder?.workNature,
+                                    rep.matchedWorkOrder?.type,
+                                  ),
+                                }
+                              : {}),
+                            ...(!rep.projectId && rep.matchedWorkOrder?.projectId
+                              ? { projectId: rep.matchedWorkOrder.projectId }
+                              : {}),
+                            ...(!rep.workOrderId && rep.matchedWorkOrder?.id
+                              ? { workOrderId: rep.matchedWorkOrder.id }
+                              : {}),
+                            ...(!rep.location && matchedDispatch?.location
+                              ? { location: matchedDispatch.location }
+                              : {}),
+                          });
+                          if (canUpdateDispatch && matchedDispatch && matchedDispatch.status !== "in_progress") {
+                            await updateDispatch
+                              .mutateAsync({
+                                id: matchedDispatch.id,
+                                status: "in_progress",
+                              })
+                              .catch(() => undefined);
+                          }
+                          toast.success(lang === "th" ? "ส่งรายงานกลับให้ช่างแก้ไขแล้ว" : "Returned report for revision");
+                          setRevisionTarget(null);
+                          setRevisionNote("");
+                        } catch (err) {
+                          toast.error(err instanceof Error ? err.message : "Failed to return report");
+                        }
+                      }}
+                      className="bg-[#B45309] hover:bg-[#92400E]"
+                    >
+                      {lang === "th" ? "ยืนยันส่งกลับ" : "Send Back"}
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })()}
+      </Drawer>
 
       {/* Photo Lightbox Modal */}
       {previewPhotoUrl && (
