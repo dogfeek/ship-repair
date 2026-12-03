@@ -107,13 +107,14 @@ export default function VesselsPage() {
         <div className="relative flex-1 max-w-md">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-faint" />
           <Input
+            data-page-search="true"
             className="pl-9 pr-8"
             aria-label={t.vessels.searchVessels}
             placeholder={t.vessels.searchVessels}
             value={search}
             onChange={(e) => handleSearchChange(e.target.value)}
           />
-          {search && (
+          {search ? (
             <button
               type="button"
               onClick={() => handleSearchChange("")}
@@ -122,6 +123,10 @@ export default function VesselsPage() {
             >
               <X className="h-3.5 w-3.5" />
             </button>
+          ) : (
+            <kbd className="pointer-events-none hidden sm:inline-flex absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-line bg-canvas px-1.5 py-0.2 font-mono text-[10px] text-ink-faint">
+              /
+            </kbd>
           )}
         </div>
         {vessels && (

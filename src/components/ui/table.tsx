@@ -60,7 +60,7 @@ export const TableRow = forwardRef<HTMLTableRowElement, HTMLAttributes<HTMLTable
     <tr
       ref={ref}
       className={cn(
-        "min-h-[52px] border-b border-line transition-[background-color,box-shadow] duration-150 hover:bg-accent-tint hover:shadow-[inset_2px_0_0_0_#0D9488] active:bg-accent-tint data-[state=selected]:bg-accent-tint",
+        "min-h-[52px] border-b border-line transition-[background-color,box-shadow,transform] duration-150 hover:bg-accent-tint/80 hover:shadow-[inset_3px_0_0_0_#0D9488] active:bg-accent-tint data-[state=selected]:bg-accent-tint",
         className,
       )}
       {...props}

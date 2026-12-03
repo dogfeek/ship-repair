@@ -736,6 +736,7 @@ export default function ProjectDetailPage() {
               <div className="relative w-48 sm:w-60">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-faint" />
                 <Input
+                  data-page-search="true"
                   className="h-8.5 pl-8 pr-7 text-xs bg-surface"
                   placeholder={lang === "th" ? "ค้นหาชื่องาน, รหัส, ช่าง..." : t.projectDetail.orders.searchOrders}
                   value={woSearch}
@@ -744,7 +745,7 @@ export default function ProjectDetailPage() {
                     setWoPage(1);
                   }}
                 />
-                {woSearch && (
+                {woSearch ? (
                   <button
                     type="button"
                     onClick={() => {
@@ -756,6 +757,10 @@ export default function ProjectDetailPage() {
                   >
                     <X className="h-3 w-3" />
                   </button>
+                ) : (
+                  <kbd className="pointer-events-none hidden sm:inline-flex absolute right-2 top-1/2 -translate-y-1/2 rounded border border-line bg-canvas px-1 py-0.2 font-mono text-[10px] text-ink-faint">
+                    /
+                  </kbd>
                 )}
               </div>
 

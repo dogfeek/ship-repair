@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Outlet, Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard,
@@ -13,12 +13,16 @@ import {
   MoreHorizontal,
   Check,
   Languages,
+  Keyboard,
 } from "lucide-react";
 import { useCurrentUser } from "@/contexts/current-user.tsx";
 import { useLanguage } from "@/contexts/language.tsx";
 import { LanguageToggleLight } from "@/components/ui/LanguageToggle.tsx";
 import { UserDropdown } from "@/components/ui/user-dropdown.tsx";
 import { CommandPalette } from "@/components/CommandPalette.tsx";
+import { KeyboardShortcutsModal } from "@/components/KeyboardShortcutsModal.tsx";
+import { BackToTop } from "@/components/ui/BackToTop.tsx";
+import { RouteProgressBar } from "@/components/ui/RouteProgressBar.tsx";
 import { NotificationBell } from "@/components/NotificationBell.tsx";
 import { hasAnyPermission, PERMISSIONS } from "@/lib/permissions.ts";
 import { cn } from "@/lib/utils.ts";
@@ -37,8 +41,29 @@ export function AppShell() {
   const location = useLocation();
   const { logout, permissions } = useCurrentUser();
   const { lang, setLang, t } = useLanguage();
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem("sr_sidebar_collapsed") === "true";
+    } catch {
+      return false;
+    }
+  });
   const [cmdOpen, setCmdOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [gChordActive, setGChordActive] = useState(false);
+  const gChordTimerRef = useRef<number | null>(null);
+
+  const toggleCollapsed = () => {
+    setCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem("sr_sidebar_collapsed", String(next));
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  };
 
   const navItems = [
     { label: t.nav.dashboard, shortLabel: t.nav.shortDashboard, to: "/dashboard", icon: LayoutDashboard, anyOf: [] as readonly string[] },
@@ -66,8 +91,96 @@ export function AppShell() {
     navigate("/login", { replace: true });
   };
 
+  useEffect(() => {
+    const clearChord = () => {
+      if (gChordTimerRef.current !== null) {
+        window.clearTimeout(gChordTimerRef.current);
+        gChordTimerRef.current = null;
+      }
+      setGChordActive(false);
+    };
+
+    const isEditableTarget = (target: EventTarget | null): boolean => {
+      if (!(target instanceof HTMLElement)) return false;
+      const tag = target.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
+      if (target.isContentEditable) return true;
+      return Boolean(target.closest("[role='dialog']"));
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (cmdOpen || shortcutsOpen) return;
+      if (isEditableTarget(e.target)) return;
+
+      const key = e.key.toLowerCase();
+
+      if (gChordActive) {
+        const chordRoutes: Record<string, string> = {
+          d: "/dashboard",
+          v: "/vessels",
+          c: "/clients",
+          t: "/technicians",
+          r: "/reports",
+          s: "/settings",
+        };
+        const targetRoute = chordRoutes[key];
+        clearChord();
+        if (targetRoute && navItems.some((item) => item.to === targetRoute)) {
+          e.preventDefault();
+          navigate(targetRoute);
+        }
+        return;
+      }
+
+      if (e.key === "/") {
+        e.preventDefault();
+        const pageSearch = document.querySelector<HTMLInputElement>('[data-page-search="true"]');
+        if (pageSearch) {
+          pageSearch.focus();
+          pageSearch.select();
+        } else {
+          setCmdOpen(true);
+        }
+        return;
+      }
+
+      if (e.key === "[") {
+        e.preventDefault();
+        toggleCollapsed();
+        return;
+      }
+
+      if (e.key === "?") {
+        e.preventDefault();
+        setShortcutsOpen(true);
+        return;
+      }
+
+      if (key === "g") {
+        setGChordActive(true);
+        if (gChordTimerRef.current !== null) {
+          window.clearTimeout(gChordTimerRef.current);
+        }
+        gChordTimerRef.current = window.setTimeout(() => {
+          setGChordActive(false);
+          gChordTimerRef.current = null;
+        }, 1200);
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      if (gChordTimerRef.current !== null) {
+        window.clearTimeout(gChordTimerRef.current);
+      }
+    };
+  }, [cmdOpen, shortcutsOpen, gChordActive, navItems, navigate]);
+
   return (
     <div className="flex min-h-screen flex-col md:flex-row">
+      <RouteProgressBar />
       {/* Desktop Collapsible Deep Navy Sidebar (21st.dev Operations Shell) */}
       <aside
         className={cn(
@@ -89,7 +202,7 @@ export function AppShell() {
           )}
           <button
             type="button"
-            onClick={() => setCollapsed((v) => !v)}
+            onClick={toggleCollapsed}
             aria-expanded={!collapsed}
             className="flex h-8 w-8 shrink-0 items-center justify-center rounded-(--radius-md) text-white/70 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring transition-colors"
             title={collapsed ? (lang === "th" ? "ขยายเมนู" : "Expand sidebar") : lang === "th" ? "ย่อเมนู" : "Collapse sidebar"}
@@ -132,7 +245,12 @@ export function AppShell() {
                         className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r bg-[#2DD4BF]"
                       />
                     )}
-                    <Icon className={cn("h-4 w-4 shrink-0", isActive ? "text-[#2DD4BF]" : "text-white/70 group-hover:text-white")} />
+                    <Icon
+                      className={cn(
+                        "h-4 w-4 shrink-0 transition-colors duration-150",
+                        isActive ? "text-[#2DD4BF]" : "text-white/70 group-hover:text-white",
+                      )}
+                    />
                     {!collapsed && <span className="truncate">{item.label}</span>}
                   </>
                 )}
@@ -190,17 +308,45 @@ export function AppShell() {
                 Ctrl+K
               </kbd>
             </button>
+            <button
+              type="button"
+              onClick={() => setShortcutsOpen(true)}
+              className="inline-flex h-8.5 w-8.5 items-center justify-center rounded-[6px] border border-line-strong bg-canvas text-ink-muted transition-colors duration-150 hover:border-ink-faint hover:bg-surface hover:text-ink cursor-pointer"
+              title={lang === "th" ? "คีย์ลัด (?)" : "Keyboard Shortcuts (?)"}
+              aria-label={lang === "th" ? "คีย์ลัด" : "Keyboard Shortcuts"}
+            >
+              <Keyboard className="h-3.5 w-3.5" />
+            </button>
             <NotificationBell />
             <LanguageToggleLight />
             <UserDropdown variant="pill" align="end" onLogout={handleLogout} />
           </div>
         </header>
 
-        <CommandPalette open={cmdOpen} onOpenChange={setCmdOpen} />
+        <CommandPalette open={cmdOpen} onOpenChange={setCmdOpen} onOpenShortcuts={() => setShortcutsOpen(true)} />
+        <KeyboardShortcutsModal open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
+        <BackToTop />
+
+        {gChordActive && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="fixed bottom-20 left-5 z-40 flex items-center gap-2 rounded-lg border border-white/15 bg-navbar px-3 py-2 text-[12px] font-medium text-white shadow-lg md:bottom-6 print:hidden"
+          >
+            <kbd className="rounded border border-white/20 bg-white/10 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[#2DD4BF]">
+              G
+            </kbd>
+            <span className="text-white/80">
+              {lang === "th" ? "→ กด D / V / C / T / R / S" : "→ Press D / V / C / T / R / S"}
+            </span>
+          </div>
+        )}
 
         {/* Main Content Area: pb-20 on mobile ensures bottom navigation never covers buttons/content */}
         <main className="app-canvas flex-1 pb-20 md:pb-8">
-          <Outlet />
+          <div key={location.pathname} className="animate-page-enter">
+            <Outlet />
+          </div>
         </main>
 
         {/* Desktop Footer */}

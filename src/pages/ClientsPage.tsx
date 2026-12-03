@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
-import { Users, Building2, Plus, Search, Pencil, Trash2, ShieldAlert, X, DollarSign, Calendar, User } from "lucide-react";
+import { Users, Building2, Plus, Pencil, Trash2, ShieldAlert, Calendar, User } from "lucide-react";
 import { Button } from "@/components/ui/Button.tsx";
 import { PageHeader } from "@/components/ui/PageHeader.tsx";
 import { Panel } from "@/components/ui/Panel.tsx";
-import { Input } from "@/components/ui/Input.tsx";
+import { FilterToolbar } from "@/components/ui/FilterToolbar.tsx";
 import { EmptyState } from "@/components/ui/EmptyState.tsx";
 import { ConfirmPopover } from "@/components/ui/ConfirmPopover.tsx";
 import {
@@ -32,6 +32,7 @@ import { useLanguage } from "@/contexts/language.tsx";
 import { useCurrentUser } from "@/contexts/current-user.tsx";
 import { PERMISSIONS } from "@/lib/permissions.ts";
 import { ApiError } from "@/api/client.ts";
+import { cn } from "@/lib/utils.ts";
 
 const PAGE_SIZE = 10;
 
@@ -184,6 +185,7 @@ export default function ClientsPage() {
   const deleteClient = useDeleteClient();
 
   const [search, setSearch] = useState(() => searchParams.get("search") ?? "");
+  const [statusFilter, setStatusFilter] = useState<string>("all");
   const [page, setPage] = useState(1);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<Client | null>(null);
@@ -193,12 +195,37 @@ export default function ClientsPage() {
     setPage(1);
   }, [searchParams]);
 
+  const statusCounts = useMemo(() => {
+    const counts: Record<string, number> = { all: clients?.length ?? 0 };
+    for (const s of CLIENT_STATUSES) counts[s] = 0;
+    for (const c of clients ?? []) {
+      counts[c.status] = (counts[c.status] ?? 0) + 1;
+    }
+    return counts;
+  }, [clients]);
+
   const filtered = useMemo(() => {
     if (!clients) return [];
     const q = search.trim().toLowerCase();
-    if (!q) return clients;
-    return clients.filter((c) => c.name.toLowerCase().includes(q) || c.companyName?.toLowerCase().includes(q));
-  }, [clients, search]);
+    return clients.filter((c) => {
+      if (statusFilter !== "all" && c.status !== statusFilter) return false;
+      if (!q) return true;
+      return (
+        c.name.toLowerCase().includes(q) ||
+        (c.companyName ?? "").toLowerCase().includes(q) ||
+        (c.email ?? "").toLowerCase().includes(q) ||
+        (c.phone ?? "").toLowerCase().includes(q)
+      );
+    });
+  }, [clients, search, statusFilter]);
+
+  const hasActiveFilters = Boolean(search.trim()) || statusFilter !== "all";
+
+  const resetFilters = () => {
+    setSearch("");
+    setStatusFilter("all");
+    setPage(1);
+  };
 
   const totalPages = Math.ceil(filtered.length / PAGE_SIZE) || 1;
 
@@ -243,10 +270,12 @@ export default function ClientsPage() {
   }
 
   return (
-    <div className="mx-auto max-w-[980px] px-4 sm:px-5 py-4 sm:py-8">
+    <div className="mx-auto max-w-[1440px] space-y-5 px-4 py-6 sm:px-6">
       <PageHeader
         title={t.clients.title}
         description={t.clients.subtitle}
+        leading={<Users className="h-5 w-5 text-accent" />}
+        className="mb-0"
         actions={
           canCreateClient ? (
             <Button variant="primary" size="sm" onClick={() => setDrawerOpen(true)}>
@@ -257,33 +286,63 @@ export default function ClientsPage() {
         }
       />
 
-      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="relative flex-1 max-w-md">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-faint" />
-          <Input
-            className="pl-9 pr-8"
-            placeholder={t.clients.searchClients}
-            value={search}
-            onChange={(e) => handleSearchChange(e.target.value)}
-          />
-          {search && (
-            <button
-              type="button"
-              onClick={() => handleSearchChange("")}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-ink-faint hover:text-ink"
-              aria-label={t.common.clearSearch}
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          )}
-        </div>
-        {clients && (
-          <div className="font-mono text-[12px] text-ink-muted">
-            {t.common.showing} <span className="font-semibold text-ink">{filtered.length}</span> {t.common.of}{" "}
-            <span className="font-semibold text-ink">{clients.length}</span> {t.common.items}
-          </div>
-        )}
-      </div>
+      <FilterToolbar
+        searchValue={search}
+        onSearchChange={handleSearchChange}
+        searchPlaceholder={t.clients.searchClients}
+        hasActiveFilters={hasActiveFilters}
+        onReset={resetFilters}
+        summary={
+          clients ? (
+            <>
+              {t.common.showing} <span className="font-semibold text-ink">{filtered.length}</span> {t.common.of}{" "}
+              <span className="font-semibold text-ink">{clients.length}</span> {t.common.items}
+            </>
+          ) : undefined
+        }
+        filters={
+          <>
+            {(["all", ...CLIENT_STATUSES] as const).map((status) => {
+              const active = statusFilter === status;
+              const labelMap: Record<string, { th: string; en: string }> = {
+                all: { th: "ทั้งหมด", en: "All" },
+                active: { th: "ลูกค้าปัจจุบัน", en: "Active" },
+                lead: { th: "ผู้สนใจ", en: "Lead" },
+                prospect: { th: "มีแนวโน้ม", en: "Prospect" },
+                inactive: { th: "ไม่เคลื่อนไหว", en: "Inactive" },
+                churned: { th: "ยกเลิกการใช้", en: "Churned" },
+              };
+              const label = labelMap[status]?.[lang] ?? status;
+              return (
+                <button
+                  key={status}
+                  type="button"
+                  onClick={() => {
+                    setStatusFilter(status);
+                    setPage(1);
+                  }}
+                  className={cn(
+                    "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[12px] font-medium transition-colors cursor-pointer",
+                    active
+                      ? "border-navbar bg-navbar text-white"
+                      : "border-line bg-canvas text-ink-muted hover:border-line-strong hover:text-ink",
+                  )}
+                >
+                  <span>{label}</span>
+                  <span
+                    className={cn(
+                      "rounded-full px-1.5 py-0.2 font-mono text-[10.5px] tabular-nums",
+                      active ? "bg-white/15 text-white" : "bg-surface text-ink-faint",
+                    )}
+                  >
+                    {statusCounts[status] ?? 0}
+                  </span>
+                </button>
+              );
+            })}
+          </>
+        }
+      />
 
       {isLoading ? (
         <Panel className="overflow-hidden">
@@ -311,9 +370,26 @@ export default function ClientsPage() {
         <Panel>
           <EmptyState
             icon={Users}
-            title={search ? (lang === "th" ? "ไม่พบลูกค้าที่ค้นหา" : "No matching clients") : t.clients.noClients}
-            description={search ? (lang === "th" ? "ลองค้นหาด้วยคำอื่น" : "Try searching with a different keyword.") : t.clients.noClientsDesc}
-            action={!search && canCreateClient ? <Button size="sm" variant="primary" onClick={() => setDrawerOpen(true)}><Plus className="h-4 w-4" />{t.clients.newClient}</Button> : undefined}
+            title={hasActiveFilters ? (lang === "th" ? "ไม่พบลูกค้าที่ค้นหา" : "No matching clients") : t.clients.noClients}
+            description={
+              hasActiveFilters
+                ? lang === "th"
+                  ? "ลองเปลี่ยนคำค้นหาหรือล้างตัวกรองสถานะ"
+                  : "Try a different keyword or reset the status filter."
+                : t.clients.noClientsDesc
+            }
+            action={
+              hasActiveFilters ? (
+                <Button size="sm" variant="secondary" onClick={resetFilters}>
+                  {lang === "th" ? "ล้างตัวกรอง" : "Reset filters"}
+                </Button>
+              ) : canCreateClient ? (
+                <Button size="sm" variant="primary" onClick={() => setDrawerOpen(true)}>
+                  <Plus className="h-4 w-4" />
+                  {t.clients.newClient}
+                </Button>
+              ) : undefined
+            }
           />
         </Panel>
       ) : (

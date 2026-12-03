@@ -2,7 +2,6 @@ import { useState, useMemo, useEffect } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   Users,
-  Search,
   Phone,
   Mail,
   Award,
@@ -21,7 +20,11 @@ import {
 import { toast } from "sonner";
 import { PageHeader } from "@/components/ui/PageHeader.tsx";
 import { Button } from "@/components/ui/Button.tsx";
-import { Input } from "@/components/ui/Input.tsx";
+import { StatCard } from "@/components/ui/StatCard.tsx";
+import { SegmentedControl } from "@/components/ui/SegmentedControl.tsx";
+import { FilterToolbar } from "@/components/ui/FilterToolbar.tsx";
+import { EmptyState } from "@/components/ui/EmptyState.tsx";
+import { Panel } from "@/components/ui/Panel.tsx";
 import { AddTechnicianDrawer } from "@/components/drawers/AddTechnicianDrawer.tsx";
 import { AllDispatchesDrawer } from "@/components/drawers/AllDispatchesDrawer.tsx";
 import { TechnicianScheduleDrawer } from "@/components/drawers/TechnicianScheduleDrawer.tsx";
@@ -144,9 +147,17 @@ export default function TechniciansPage() {
     const list = dispatchesByTech.get(m.id) ?? [];
     return list.some((d) => d.status === "in_progress" || d.status === "scheduled");
   }).length;
+  const activeDispatchesCount = allDispatches.filter(
+    (d) => d.status === "scheduled" || d.status === "in_progress",
+  ).length;
+  const hasActiveFilters = Boolean(query.trim()) || filterRole !== "all";
+  const resetFilters = () => {
+    setQuery("");
+    setFilterRole("all");
+  };
 
   return (
-    <div className="mx-auto max-w-[1400px] px-4 sm:px-5 py-4 sm:py-6">
+    <div className="mx-auto max-w-[1440px] space-y-5 px-4 py-6 sm:px-6">
       <PageHeader
         title={lang === "th" ? "ทีมช่างเทคนิคและบุคลากรงานซ่อม" : "Technicians & Repair Crew"}
         description={
@@ -154,9 +165,11 @@ export default function TechniciansPage() {
             ? "ข้อมูลช่างผู้เชี่ยวชาญด้านงานซ่อมบำรุงเรือ, ความชำนาญเฉพาะทาง และตารางเวลาปฏิบัติงาน (08:00 - 17:00 น.)"
             : "Marine repair technician roster, specializations, contact details, and operating schedules (08:00 - 17:00)"
         }
+        leading={<Wrench className="h-5 w-5 text-accent" />}
+        className="mb-0"
         actions={
           canCreateTech ? (
-            <Button onClick={() => setAddDrawerOpen(true)} className="gap-2 bg-accent text-white hover:bg-accent/90">
+            <Button variant="primary" size="sm" onClick={() => setAddDrawerOpen(true)}>
               <UserPlus className="h-4 w-4" />
               {lang === "th" ? "เพิ่มช่างใหม่" : "Add Technician"}
             </Button>
@@ -166,185 +179,135 @@ export default function TechniciansPage() {
 
       {/* KPI Cards (Hidden on Timeline Board per Hybrid Blueprint Rule #3 for full-screen scheduling) */}
       {viewMode === "roster" && (
-        <div className="mb-6 grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
-        {/* Card 1: Total Technicians (Click to reset/view all) */}
-        <button
-          type="button"
-          onClick={() => setFilterRole("all")}
-          className={cn(
-            "rounded-(--radius-lg) border bg-surface p-4 text-left transition cursor-pointer",
-            filterRole === "all"
-              ? "border-accent ring-2 ring-accent/30 shadow-xs"
-              : "border-line hover:border-accent/50 hover:shadow-2xs",
-          )}
-        >
-          <div className="flex items-center justify-between text-ink-muted">
-            <span className="text-[12px] font-medium uppercase tracking-wider">
-              {lang === "th" ? "ช่างเทคนิคทั้งหมด" : "Total Technicians"}
-            </span>
-            <Users className="h-4 w-4 text-accent" />
-          </div>
-          <div className="mt-2 font-mono text-[24px] font-bold text-ink">{technicians.length}</div>
-          <p className="mt-1 text-[11px] text-ink-faint">
-            {lang === "th" ? `พร้อมปฏิบัติงาน ${activeCount} ท่าน (คลิกเพื่อดูทั้งหมด)` : `${activeCount} available (Click to view all)`}
-          </p>
-        </button>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <StatCard
+            index={0}
+            label={lang === "th" ? "ช่างเทคนิคทั้งหมด" : "Total Technicians"}
+            value={technicians.length}
+            sublabel={
+              lang === "th"
+                ? `พร้อมปฏิบัติงาน ${activeCount} ท่าน (คลิกเพื่อดูทั้งหมด)`
+                : `${activeCount} available (click to view all)`
+            }
+            icon={Users}
+            tone="teal"
+            active={filterRole === "all"}
+            onClick={() => setFilterRole("all")}
+          />
 
-        {/* Card 2: Assigned on Task (Click to filter busy crew) */}
-        <button
-          type="button"
-          onClick={() => setFilterRole((prev) => (prev === "on_task" ? "all" : "on_task"))}
-          className={cn(
-            "rounded-(--radius-lg) border bg-surface p-4 text-left transition cursor-pointer group",
-            filterRole === "on_task"
-              ? "border-amber-500 ring-2 ring-amber-500/30 shadow-xs bg-amber-500/5"
-              : "border-line hover:border-amber-500/50 hover:shadow-2xs",
-          )}
-        >
-          <div className="flex items-center justify-between text-ink-muted">
-            <span className="text-[12px] font-medium uppercase tracking-wider group-hover:text-amber-600 transition">
-              {lang === "th" ? "กำลังปฏิบัติงานในใบสั่งงาน" : "Currently On Task"}
-            </span>
-            <Briefcase className="h-4 w-4 text-amber-500" />
-          </div>
-          <div className="mt-2 font-mono text-[24px] font-bold text-ink">{busyCount}</div>
-          <p className="mt-1 text-[11px] text-amber-600 dark:text-amber-400 font-medium">
-            {filterRole === "on_task"
-              ? (lang === "th" ? "✓ กำลังกรองช่างที่มีงาน (คลิกเพื่อยกเลิก)" : "✓ Filtering busy crew (Click to clear)")
-              : (lang === "th" ? "👆 คลิกเพื่อกรองดูช่างที่มีงาน" : "👆 Click to filter busy crew")}
-          </p>
-        </button>
+          <StatCard
+            index={1}
+            label={lang === "th" ? "กำลังปฏิบัติงานในใบสั่งงาน" : "Currently On Task"}
+            value={busyCount}
+            sublabel={
+              filterRole === "on_task"
+                ? lang === "th"
+                  ? "กำลังกรองช่างที่มีงาน (คลิกเพื่อยกเลิก)"
+                  : "Filtering busy crew (click to clear)"
+                : lang === "th"
+                  ? "คลิกเพื่อกรองดูช่างที่มีงาน"
+                  : "Click to filter busy crew"
+            }
+            icon={Briefcase}
+            tone="amber"
+            active={filterRole === "on_task"}
+            onClick={() => setFilterRole((prev) => (prev === "on_task" ? "all" : "on_task"))}
+          />
 
-        {/* Card 3: Operating Hours Standard */}
-        <div className="rounded-(--radius-lg) border border-line bg-surface p-4 shadow-2xs">
-          <div className="flex items-center justify-between text-ink-muted">
-            <span className="text-[12px] font-medium uppercase tracking-wider">
-              {lang === "th" ? "เวลาทำการมาตรฐาน" : "Standard Work Shift"}
-            </span>
-            <Clock className="h-4 w-4 text-accent" />
-          </div>
-          <div className="mt-2 font-mono text-[22px] font-bold text-accent">08:00 - 17:00</div>
-          <p className="mt-1 text-[11px] text-ink-faint">
-            {lang === "th" ? "8 ชม./วัน (พัก 12:00-13:00)" : "8 hrs/day (Lunch 12:00-13:00)"}
-          </p>
+          <StatCard
+            index={2}
+            label={lang === "th" ? "เวลาทำการมาตรฐาน" : "Standard Work Shift"}
+            value="08:00 - 17:00"
+            sublabel={lang === "th" ? "8 ชม./วัน (พัก 12:00-13:00)" : "8 hrs/day (Lunch 12:00-13:00)"}
+            icon={Clock}
+            tone="sky"
+          />
+
+          <StatCard
+            index={3}
+            label={lang === "th" ? "การกระจายงานทั้งหมด" : "Active Dispatches"}
+            value={activeDispatchesCount}
+            sublabel={lang === "th" ? "คลิกเพื่อดูตารางกะงานทั้งหมด" : "Click to view all shifts schedule"}
+            icon={Wrench}
+            tone="emerald"
+            onClick={() => setAllDispatchesDrawerOpen(true)}
+          />
         </div>
-
-        {/* Card 4: Total Dispatches (Click to open all dispatches schedule) */}
-        <button
-          type="button"
-          onClick={() => setAllDispatchesDrawerOpen(true)}
-          className="rounded-(--radius-lg) border border-line bg-surface p-4 text-left transition cursor-pointer hover:border-emerald-500 hover:shadow-xs group"
-        >
-          <div className="flex items-center justify-between text-ink-muted">
-            <span className="text-[12px] font-medium uppercase tracking-wider group-hover:text-emerald-600 transition">
-              {lang === "th" ? "การกระจายงานทั้งหมด" : "Active Dispatches"}
-            </span>
-            <Wrench className="h-4 w-4 text-emerald-500" />
-          </div>
-          <div className="mt-2 font-mono text-[24px] font-bold text-ink">
-            {allDispatches.filter((d) => d.status === "scheduled" || d.status === "in_progress").length}
-          </div>
-          <p className="mt-1 text-[11px] text-emerald-600 dark:text-emerald-400 font-medium">
-            {lang === "th" ? "👆 คลิกเพื่อดูตารางกะงานทั้งหมด" : "👆 Click to view all shifts schedule"}
-          </p>
-        </button>
-      </div>
       )}
 
       {/* Search & Filter Toolbar */}
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <div className="relative w-full max-w-sm">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-faint" />
-          <Input
-            placeholder={
-              lang === "th"
-                ? "ค้นหาชื่อช่าง, รหัสพนักงาน, หรือทักษะ…"
-                : "Search technician name, code, or skill…"
-            }
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            className="pl-9"
-          />
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setFilterRole("all")}
-            className={cn(
-              "rounded-full px-3 py-1 text-[12px] font-medium transition cursor-pointer",
-              filterRole === "all"
-                ? "bg-accent text-white"
-                : "bg-surface text-ink-muted hover:bg-chrome hover:text-ink border border-line",
+      <FilterToolbar
+        searchValue={query}
+        onSearchChange={setQuery}
+        searchPlaceholder={
+          lang === "th"
+            ? "ค้นหาชื่อช่าง, รหัสพนักงาน, หรือทักษะ…"
+            : "Search technician name, code, or skill…"
+        }
+        hasActiveFilters={hasActiveFilters}
+        onReset={resetFilters}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <SegmentedControl
+              ariaLabel={lang === "th" ? "มุมมองทีมช่าง" : "Technician View"}
+              value={viewMode}
+              onChange={setViewMode}
+              options={[
+                { value: "roster", label: lang === "th" ? "รายชื่อช่าง" : "Roster", icon: LayoutGrid },
+                { value: "timeline", label: lang === "th" ? "กระดานคิวงาน" : "Timeline Board", icon: CalendarClock },
+              ]}
+            />
+            {canSyncSchedule && (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={handleSync}
+                disabled={syncMutation.isPending}
+                title={lang === "th" ? "ตรวจสอบและล้างงานที่ใบสั่งงานถูกลบไปแล้ว" : "Sync and purge orphaned shifts"}
+              >
+                <RotateCw className={cn("h-3.5 w-3.5", syncMutation.isPending && "animate-spin text-accent")} />
+                <span>{lang === "th" ? "ซิงค์กับใบสั่งงาน" : "Sync Schedule"}</span>
+              </Button>
             )}
-          >
-            {lang === "th" ? "ทั้งหมด" : "All"} ({technicians.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setFilterRole("on_task")}
-            className={cn(
-              "rounded-full px-3 py-1 text-[12px] font-medium transition cursor-pointer",
-              filterRole === "on_task"
-                ? "bg-amber-500 text-white"
-                : "bg-surface text-ink-muted hover:bg-chrome hover:text-ink border border-line",
-            )}
-          >
-            {lang === "th" ? "กำลังปฏิบัติงาน" : "On Task"} ({busyCount})
-          </button>
-          <button
-            type="button"
-            onClick={() => setFilterRole("active")}
-            className={cn(
-              "rounded-full px-3 py-1 text-[12px] font-medium transition cursor-pointer",
-              filterRole === "active"
-                ? "bg-accent text-white"
-                : "bg-surface text-ink-muted hover:bg-chrome hover:text-ink border border-line",
-            )}
-          >
-            {lang === "th" ? "พร้อมรับงาน" : "Active"} ({activeCount})
-          </button>
-
-          <div className="inline-flex rounded-[6px] border border-line-strong bg-surface p-0.5 mr-1">
-            <button
-              type="button"
-              onClick={() => setViewMode("roster")}
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-[4px] px-2.5 py-1 text-[12px] font-semibold transition-colors cursor-pointer",
-                viewMode === "roster" ? "bg-[#0B1F3A] text-white" : "text-ink-muted hover:text-ink",
-              )}
-            >
-              <LayoutGrid className="h-3.5 w-3.5" />
-              <span>{lang === "th" ? "รายชื่อช่าง" : "Roster"}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode("timeline")}
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-[4px] px-2.5 py-1 text-[12px] font-semibold transition-colors cursor-pointer",
-                viewMode === "timeline" ? "bg-[#0B1F3A] text-white" : "text-ink-muted hover:text-ink",
-              )}
-            >
-              <CalendarClock className="h-3.5 w-3.5" />
-              <span>{lang === "th" ? "กระดานคิวงาน" : "Timeline Board"}</span>
-            </button>
           </div>
-
-          {canSyncSchedule && (
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={handleSync}
-              disabled={syncMutation.isPending}
-              className="ml-1 gap-1.5 h-7 px-2.5 text-[11.5px] text-ink-muted hover:text-ink border-line bg-surface"
-              title={lang === "th" ? "ตรวจสอบและล้างงานที่ใบสั่งงานถูกลบไปแล้ว" : "Sync and purge orphaned shifts"}
-            >
-              <RotateCw className={cn("h-3.5 w-3.5", syncMutation.isPending && "animate-spin text-accent")} />
-              <span>{lang === "th" ? "ซิงค์กับใบสั่งงาน" : "Sync Schedule"}</span>
-            </Button>
-          )}
-        </div>
-      </div>
+        }
+        filters={
+          <>
+            {(
+              [
+                { id: "all", label: lang === "th" ? "ทั้งหมด" : "All", count: technicians.length },
+                { id: "on_task", label: lang === "th" ? "กำลังปฏิบัติงาน" : "On Task", count: busyCount },
+                { id: "active", label: lang === "th" ? "พร้อมรับงาน" : "Active", count: activeCount },
+              ] as const
+            ).map((pill) => {
+              const active = filterRole === pill.id;
+              return (
+                <button
+                  key={pill.id}
+                  type="button"
+                  onClick={() => setFilterRole(pill.id)}
+                  className={cn(
+                    "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[12px] font-medium transition-colors cursor-pointer",
+                    active
+                      ? "border-navbar bg-navbar text-white"
+                      : "border-line bg-canvas text-ink-muted hover:border-line-strong hover:text-ink",
+                  )}
+                >
+                  <span>{pill.label}</span>
+                  <span
+                    className={cn(
+                      "rounded-full px-1.5 py-0.2 font-mono text-[10.5px] tabular-nums",
+                      active ? "bg-white/15 text-white" : "bg-surface text-ink-faint",
+                    )}
+                  >
+                    {pill.count}
+                  </span>
+                </button>
+              );
+            })}
+          </>
+        }
+      />
 
       {/* Technician Cards Grid */}
       {isLoading ? (
@@ -352,16 +315,38 @@ export default function TechniciansPage() {
           {lang === "th" ? "กำลังโหลดข้อมูลช่างเทคนิค…" : "Loading technicians…"}
         </div>
       ) : isError && teamMembers.length === 0 ? (
-        <div className="p-12 text-center text-danger">
-          <p>{lang === "th" ? "ไม่สามารถโหลดข้อมูลช่างได้" : "Couldn't load technicians."}</p>
-          <button onClick={() => refetch()} className="mt-2 font-semibold underline">
-            {t.common.tryAgain}
-          </button>
-        </div>
+        <Panel>
+          <EmptyState
+            icon={AlertCircle}
+            title={lang === "th" ? "ไม่สามารถโหลดข้อมูลช่างได้" : "Couldn't load technicians."}
+            action={
+              <Button size="sm" variant="secondary" onClick={() => refetch()}>
+                {t.common.tryAgain}
+              </Button>
+            }
+          />
+        </Panel>
       ) : filtered.length === 0 ? (
-        <div className="rounded-(--radius-lg) border border-dashed border-line bg-surface/50 p-12 text-center text-ink-muted">
-          {lang === "th" ? "ไม่พบช่างเทคนิคที่ตรงกับคำค้นหา" : "No matching technicians found."}
-        </div>
+        <Panel>
+          <EmptyState
+            icon={Users}
+            title={lang === "th" ? "ไม่พบช่างเทคนิคที่ตรงกับเงื่อนไข" : "No matching technicians found"}
+            description={
+              hasActiveFilters
+                ? lang === "th"
+                  ? "ลองเปลี่ยนคำค้นหาหรือล้างตัวกรองสถานะ"
+                  : "Try a different keyword or reset the status filter."
+                : undefined
+            }
+            action={
+              hasActiveFilters ? (
+                <Button size="sm" variant="secondary" onClick={resetFilters}>
+                  {lang === "th" ? "ล้างตัวกรอง" : "Reset filters"}
+                </Button>
+              ) : undefined
+            }
+          />
+        </Panel>
       ) : viewMode === "timeline" ? (
         <TechnicianTimelineBoard
           technicians={filtered}

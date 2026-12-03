@@ -1,10 +1,10 @@
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Settings, Plus, Pencil, Trash2, Tag, Search, X } from "lucide-react";
+import { Settings, Plus, Pencil, Trash2, Tag } from "lucide-react";
 import { Button } from "@/components/ui/Button.tsx";
 import { PageHeader } from "@/components/ui/PageHeader.tsx";
 import { Panel } from "@/components/ui/Panel.tsx";
-import { Input } from "@/components/ui/Input.tsx";
+import { FilterToolbar } from "@/components/ui/FilterToolbar.tsx";
 import { EmptyState } from "@/components/ui/EmptyState.tsx";
 import { ConfirmPopover } from "@/components/ui/ConfirmPopover.tsx";
 import {
@@ -83,10 +83,12 @@ export default function WorkTypesPage() {
   };
 
   return (
-    <div className="mx-auto max-w-[800px] px-4 sm:px-5 py-4 sm:py-8">
+    <div className="mx-auto max-w-[1120px] space-y-5 px-4 py-6 sm:px-6">
       <PageHeader
         title={lang === "th" ? "หมวดหมู่งานซ่อมบำรุง" : "Work Types"}
         description={lang === "th" ? "หมวดหมู่งานซ่อมบำรุงและประเภทงานบริการมาตรฐาน" : "Standardized trade classifications and service categories"}
+        leading={<Tag className="h-5 w-5 text-accent" />}
+        className="mb-0"
         actions={
           canManageWorkTypes ? (
             <Button variant="primary" size="sm" onClick={() => setDrawerOpen(true)}>
@@ -97,36 +99,24 @@ export default function WorkTypesPage() {
         }
       />
 
-      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="relative flex-1 max-w-xs">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-faint" />
-          <Input
-            className="pl-9 pr-8"
-            placeholder={lang === "th" ? "ค้นหาหมวดหมู่งาน…" : "Search work types…"}
-            value={search}
-            onChange={(e) => handleSearchChange(e.target.value)}
-          />
-          {search && (
-            <button
-              type="button"
-              onClick={() => handleSearchChange("")}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-ink-faint hover:text-ink"
-              aria-label={lang === "th" ? "ล้างคำค้นหา" : "Clear search"}
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          )}
-        </div>
-        {workTypes && (
-          <div className="font-mono text-[12px] text-ink-muted">
-            {lang === "th" ? "แสดง " : "Showing "}
-            <span className="font-semibold text-ink">{filtered.length}</span>
-            {lang === "th" ? " จาก " : " of "}
-            <span className="font-semibold text-ink">{workTypes.length}</span>
-            {lang === "th" ? " รายการ" : " types"}
-          </div>
-        )}
-      </div>
+      <FilterToolbar
+        searchValue={search}
+        onSearchChange={handleSearchChange}
+        searchPlaceholder={lang === "th" ? "ค้นหาหมวดหมู่งาน…" : "Search work types…"}
+        hasActiveFilters={Boolean(search.trim())}
+        onReset={() => handleSearchChange("")}
+        summary={
+          workTypes ? (
+            <>
+              {lang === "th" ? "แสดง " : "Showing "}
+              <span className="font-semibold text-ink">{filtered.length}</span>
+              {lang === "th" ? " จาก " : " of "}
+              <span className="font-semibold text-ink">{workTypes.length}</span>
+              {lang === "th" ? " รายการ" : " types"}
+            </>
+          ) : undefined
+        }
+      />
 
       {isLoading ? (
         <Panel className="overflow-hidden">
@@ -183,13 +173,16 @@ export default function WorkTypesPage() {
                   : "Add your first work type to classify work orders."
             }
             action={
-              !search &&
-              canManageWorkTypes && (
+              search ? (
+                <Button size="sm" variant="secondary" onClick={() => handleSearchChange("")}>
+                  {lang === "th" ? "ล้างคำค้นหา" : "Clear search"}
+                </Button>
+              ) : canManageWorkTypes ? (
                 <Button size="sm" variant="primary" onClick={() => setDrawerOpen(true)}>
                   <Plus className="h-4 w-4" />
                   {lang === "th" ? "เพิ่มหมวดหมู่งาน" : "New Work Type"}
                 </Button>
-              )
+              ) : undefined
             }
           />
         </Panel>

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { X } from "lucide-react";
+import { useLanguage } from "@/contexts/language.tsx";
 import { cn } from "@/lib/utils.ts";
 import { Button } from "./Button.tsx";
 
@@ -30,6 +31,7 @@ export function Drawer({
   /** When true, outside-click/Escape/X/Cancel ask before throwing edits away. */
   dirty?: boolean;
 }) {
+  const { lang } = useLanguage();
   const [confirmDiscard, setConfirmDiscard] = useState(false);
 
   useEffect(() => {
@@ -119,14 +121,16 @@ export function Drawer({
                 className="w-full max-w-xs rounded-xl border border-line bg-surface p-5 shadow-[0_16px_40px_rgba(11,27,51,0.22)]"
               >
                 <p id="drawer-discard-title" className="font-label text-[15px] font-medium tracking-[0.01em] text-ink">
-                  Discard changes?
+                  {lang === "th" ? "ละทิ้งการแก้ไขหรือไม่?" : "Discard changes?"}
                 </p>
                 <p id="drawer-discard-description" className="mt-1.5 text-[13px] leading-relaxed text-ink-muted">
-                  You have unsaved edits. Closing now will lose them.
+                  {lang === "th"
+                    ? "คุณมีการแก้ไขที่ยังไม่ได้บันทึก หากปิดตอนนี้ข้อมูลจะหายไป"
+                    : "You have unsaved edits. Closing now will lose them."}
                 </p>
                 <div className="mt-5 flex justify-end gap-2">
                   <Button size="sm" variant="ghost" onClick={() => setConfirmDiscard(false)} autoFocus>
-                    Keep editing
+                    {lang === "th" ? "แก้ไขต่อ" : "Keep editing"}
                   </Button>
                   <Button
                     size="sm"
@@ -136,7 +140,7 @@ export function Drawer({
                       onOpenChange(false);
                     }}
                   >
-                    Discard
+                    {lang === "th" ? "ละทิ้ง" : "Discard"}
                   </Button>
                 </div>
               </div>

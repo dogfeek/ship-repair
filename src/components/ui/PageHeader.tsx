@@ -45,7 +45,7 @@ export function PageHeader({
   return (
     <div
       className={cn(
-        "mb-6 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-line/90 border-l-4 border-l-accent bg-surface/95 px-5 py-4 shadow-[0_2px_10px_rgba(11,27,51,0.04)] backdrop-blur-xs",
+        "animate-stagger-up mb-6 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-line/90 border-l-4 border-l-accent bg-surface/95 px-5 py-4 shadow-[0_2px_10px_rgba(11,27,51,0.04)] backdrop-blur-xs",
         className,
       )}
     >

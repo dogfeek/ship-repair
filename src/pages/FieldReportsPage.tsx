@@ -3,7 +3,6 @@ import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import {
   FileText,
-  Search,
   RefreshCw,
   AlertTriangle,
   Clock,
@@ -16,6 +15,10 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button.tsx";
+import { PageHeader } from "@/components/ui/PageHeader.tsx";
+import { Panel } from "@/components/ui/Panel.tsx";
+import { FilterToolbar } from "@/components/ui/FilterToolbar.tsx";
+import { EmptyState } from "@/components/ui/EmptyState.tsx";
 import { ConfirmPopover } from "@/components/ui/ConfirmPopover.tsx";
 import { AuthenticatedImage } from "@/components/AuthenticatedImage.tsx";
 import { Input } from "@/components/ui/Input.tsx";
@@ -131,33 +134,36 @@ export default function FieldReportsPage() {
     });
   }, [reports, search, techFilter, quickFilter]);
 
-  return (
-    <div className="mx-auto max-w-[1400px] px-4 py-6 sm:px-6 space-y-6">
-      {/* Header */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="font-display text-[22px] font-bold text-ink flex items-center gap-2">
-            <FileText className="h-5 w-5 text-teal-700" />
-            <span>{lang === "th" ? "ศูนย์รวมรายงานผลจากแอปช่าง" : "Field Reports Center"}</span>
-          </h1>
-          <p className="mt-0.5 text-[13px] text-ink-muted">
-            {lang === "th"
-              ? "ดึงข้อมูลจริงจากตาราง operations.technician_reports · อัปเดตอัตโนมัติทุก 15 วินาที"
-              : "Live records from operations.technician_reports · Auto-refreshed every 15 seconds"}
-          </p>
-        </div>
+  const hasActiveFilters = Boolean(search.trim()) || techFilter !== "all" || quickFilter !== "all";
+  const resetFilters = () => {
+    setSearch("");
+    setTechFilter("all");
+    setQuickFilter("all");
+  };
 
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={() => refetchAll()}
-          disabled={isFetching}
-          className="gap-1.5 border border-line self-start sm:self-auto"
-        >
-          <RefreshCw className={cn("h-3.5 w-3.5 text-teal-700", isFetching && "animate-spin")} />
-          <span>{lang === "th" ? "รีเฟรชรายงาน" : "Refresh Reports"}</span>
-        </Button>
-      </div>
+  return (
+    <div className="mx-auto max-w-[1440px] space-y-5 px-4 py-6 sm:px-6">
+      <PageHeader
+        title={lang === "th" ? "ศูนย์รวมรายงานผลจากแอปช่าง" : "Field Reports Center"}
+        description={
+          lang === "th"
+            ? "ติดตามรายงานผลการปฏิบัติงานจริงจากหน้างาน พร้อมอัปเดตสถานะอัตโนมัติทุก 15 วินาที"
+            : "Live field technician reports and site updates · Auto-refreshed every 15 seconds"
+        }
+        leading={<FileText className="h-5 w-5 text-accent" />}
+        className="mb-0"
+        actions={
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => refetchAll()}
+            disabled={isFetching}
+          >
+            <RefreshCw className={cn("h-3.5 w-3.5 text-accent", isFetching && "animate-spin")} />
+            <span>{lang === "th" ? "รีเฟรชรายงาน" : "Refresh Reports"}</span>
+          </Button>
+        }
+      />
 
       {/* KPI Summary Cards */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
@@ -244,67 +250,87 @@ export default function FieldReportsPage() {
       </div>
 
       {/* Filters */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <div className="relative flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-faint" />
-          <Input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={
-              lang === "th"
-                ? "ค้นหาชื่อช่าง, เลขใบสั่งงาน, ปัญหา, ข้อเสนอแนะ..."
-                : "Search technician, work order #, issues, recommendations..."
-            }
-            className="pl-9 pr-8"
-          />
-          {search && (
-            <button
-              type="button"
-              onClick={() => setSearch("")}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-ink-faint hover:text-ink cursor-pointer"
-              aria-label={lang === "th" ? "ล้างคำค้นหา" : "Clear search"}
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          )}
-        </div>
-        <div className="w-full sm:w-64">
-          <Select value={techFilter} onValueChange={setTechFilter}>
-            <SelectOption value="all">{lang === "th" ? "ช่างทั้งหมด" : "All Technicians"}</SelectOption>
-            {technicianOptions.map((name) => (
-              <SelectOption key={name} value={name}>
-                {name}
-              </SelectOption>
-            ))}
-          </Select>
-        </div>
-      </div>
+      <FilterToolbar
+        searchValue={search}
+        onSearchChange={setSearch}
+        searchPlaceholder={
+          lang === "th"
+            ? "ค้นหาชื่อช่าง, เลขใบสั่งงาน, ปัญหา, ข้อเสนอแนะ..."
+            : "Search technician, work order #, issues, recommendations..."
+        }
+        hasActiveFilters={hasActiveFilters}
+        onReset={resetFilters}
+        summary={
+          <>
+            {lang === "th" ? "แสดง " : "Showing "}
+            <span className="font-semibold text-ink">{filteredReports.length}</span>
+            {lang === "th" ? " จาก " : " of "}
+            <span className="font-semibold text-ink">{reports.length}</span>
+            {lang === "th" ? " รายการ" : " reports"}
+          </>
+        }
+        actions={
+          <div className="w-full sm:w-56">
+            <Select value={techFilter} onValueChange={setTechFilter}>
+              <SelectOption value="all">{lang === "th" ? "ช่างทั้งหมด" : "All Technicians"}</SelectOption>
+              {technicianOptions.map((name) => (
+                <SelectOption key={name} value={name}>
+                  {name}
+                </SelectOption>
+              ))}
+            </Select>
+          </div>
+        }
+      />
 
       {/* Reports List */}
       {isLoading ? (
-        <div className="rounded-(--radius-lg) border border-line bg-surface p-12 text-center text-[13px] text-ink-muted">
-          {lang === "th" ? "กำลังโหลดรายงานจากฐานข้อมูล..." : "Loading technician reports..."}
+        <div className="space-y-3">
+          {Array.from({ length: 3 }).map((_, i) => (
+            <Panel key={i} className="p-5 animate-pulse space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="h-4 w-44 rounded bg-line/60" />
+                <div className="h-5 w-24 rounded-full bg-line/60" />
+              </div>
+              <div className="h-3.5 w-3/4 rounded bg-line/50" />
+              <div className="h-3.5 w-1/2 rounded bg-line/40" />
+            </Panel>
+          ))}
         </div>
       ) : isError && reports.length === 0 ? (
-        <div role="alert" className="rounded-(--radius-lg) border border-rose-200 bg-rose-50 p-10 text-center">
-          <AlertTriangle className="mx-auto h-8 w-8 text-rose-700" />
-          <p className="mt-2 text-[14px] font-semibold text-rose-900">
-            {lang === "th" ? "โหลดรายงานไม่สำเร็จ" : "Could not load reports"}
-          </p>
-          <p className="mt-1 text-[12.5px] text-rose-800">
-            {lang === "th" ? "ตรวจการเชื่อมต่อแล้วลองใหม่อีกครั้ง" : "Check the connection and try again."}
-          </p>
-          <Button className="mt-4" size="sm" variant="secondary" onClick={() => refetchAll()}>
-            {lang === "th" ? "ลองอีกครั้ง" : "Try again"}
-          </Button>
-        </div>
+        <Panel>
+          <EmptyState
+            icon={AlertTriangle}
+            title={lang === "th" ? "โหลดรายงานไม่สำเร็จ" : "Could not load reports"}
+            description={lang === "th" ? "ตรวจการเชื่อมต่อแล้วลองใหม่อีกครั้ง" : "Check the connection and try again."}
+            action={
+              <Button size="sm" variant="secondary" onClick={() => refetchAll()}>
+                {lang === "th" ? "ลองอีกครั้ง" : "Try again"}
+              </Button>
+            }
+          />
+        </Panel>
       ) : filteredReports.length === 0 ? (
-        <div className="rounded-(--radius-lg) border border-dashed border-line bg-surface/60 p-12 text-center">
-          <FileText className="mx-auto h-9 w-9 text-ink-faint" />
-          <p className="mt-2 text-[14px] font-semibold text-ink">
-            {lang === "th" ? "ไม่พบรายงานที่ตรงกับเงื่อนไข" : "No matching field reports"}
-          </p>
-        </div>
+        <Panel>
+          <EmptyState
+            icon={FileText}
+            title={lang === "th" ? "ไม่พบรายงานที่ตรงกับเงื่อนไข" : "No matching field reports"}
+            description={
+              hasActiveFilters
+                ? lang === "th"
+                  ? "ลองเปลี่ยนคำค้นหาหรือล้างตัวกรองเพื่อดูรายงานทั้งหมด"
+                  : "Try adjusting your search or resetting active filters."
+                : undefined
+            }
+            action={
+              hasActiveFilters ? (
+                <Button size="sm" variant="secondary" onClick={resetFilters}>
+                  {lang === "th" ? "ล้างตัวกรอง" : "Reset filters"}
+                </Button>
+              ) : undefined
+            }
+          />
+        </Panel>
       ) : (
         <div className="space-y-4">
           {filteredReports.map((rep) => {

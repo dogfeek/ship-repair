@@ -16,8 +16,11 @@ import {
   LayoutGrid,
   Columns3,
   UserCheck,
+  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button.tsx";
+import { StatCard } from "@/components/ui/StatCard.tsx";
+import { SegmentedControl } from "@/components/ui/SegmentedControl.tsx";
 import { StatusTag, PriorityTag } from "@/components/ui/Tag.tsx";
 import { useLanguage } from "@/contexts/language.tsx";
 import { useOperationsOverview } from "@/api/operations-overview.ts";
@@ -228,10 +231,8 @@ export default function DashboardPage() {
 
   return (
     <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 space-y-5">
-      {/* Maritime Command Header (Glass + Navy/Turquoise 60/30/10) */}
-      <div className="relative overflow-hidden rounded-(--radius-lg) bg-navbar px-6 py-5 text-white shadow-sm border border-white/10">
-        <div className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-accent/15 blur-3xl" />
-        <div className="pointer-events-none absolute right-40 -bottom-20 h-44 w-44 rounded-full bg-sky-400/10 blur-2xl" />
+      {/* Maritime Command Header (Deep Navy + Turquoise 60/30/10) */}
+      <div className="animate-stagger-up relative overflow-hidden rounded-(--radius-lg) bg-navbar px-6 py-5 text-white shadow-sm border border-white/10">
         <div className="relative flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <div
@@ -243,7 +244,7 @@ export default function DashboardPage() {
                   : "border-white/20 bg-white/10 text-white/90",
               )}
             >
-              <span className={cn("h-1.5 w-1.5 rounded-full", isError ? "bg-rose-300" : "bg-white/70")} />
+              <span className={cn("h-1.5 w-1.5 rounded-full", isError ? "bg-rose-300" : "bg-[#2DD4BF]")} />
               {isError
                 ? lang === "th" ? "โหลดข้อมูลบางส่วนไม่สำเร็จ" : "Some data could not be loaded"
                 : lang === "th" ? "ภาพรวมการปฏิบัติงาน" : "Operations overview"}
@@ -299,172 +300,103 @@ export default function DashboardPage() {
 
       {/* Summary metrics */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-(--radius-lg) border border-line bg-surface p-4 shadow-2xs transition-colors hover:border-line-strong">
-          <div className="flex items-center justify-between">
-            <span className="text-[12px] font-semibold text-ink-muted">
-              {lang === "th" ? "โครงการที่กำลังซ่อม" : "Active Projects"}
-            </span>
-            <span className="rounded-md bg-teal-50 border border-teal-200 p-1.5 text-teal-800">
-              <FolderKanban className="h-3.5 w-3.5" />
-            </span>
-          </div>
-          <div className="mt-2.5 flex items-end justify-between gap-2">
-            <div>
-              <span className="font-mono text-[28px] font-bold leading-none text-ink">
-                {metricsUnavailable ? "—" : activeProjects.length}
-              </span>
-              <p className="mt-1 text-[11.5px] text-ink-muted">
-                {metricsUnavailable
-                  ? lang === "th" ? "ข้อมูลยังไม่พร้อม" : "Data unavailable"
-                  : `/ ${projects.length} ${lang === "th" ? "โครงการทั้งหมด" : "total"}`}
-              </p>
-            </div>
-          </div>
-        </div>
+        <StatCard
+          index={0}
+          label={lang === "th" ? "โครงการที่กำลังซ่อม" : "Active Projects"}
+          value={metricsUnavailable ? "—" : activeProjects.length}
+          sublabel={
+            metricsUnavailable
+              ? lang === "th" ? "ข้อมูลยังไม่พร้อม" : "Data unavailable"
+              : `/ ${projects.length} ${lang === "th" ? "โครงการทั้งหมด" : "total"}`
+          }
+          icon={FolderKanban}
+          tone="teal"
+          progress={metricsUnavailable || projects.length === 0 ? undefined : (activeProjects.length / projects.length) * 100}
+        />
 
-        <button
-          type="button"
+        <StatCard
+          index={1}
+          label={lang === "th" ? "ใบสั่งงานที่เปิดอยู่" : "Active Work Orders"}
+          value={metricsUnavailable ? "—" : activeWorkOrders.length}
+          sublabel={
+            metricsUnavailable
+              ? lang === "th" ? "ข้อมูลยังไม่พร้อม" : "Data unavailable"
+              : `${urgentActiveWorkOrders.length} ${lang === "th" ? "งานเร่งด่วน/สูง" : "urgent/high"}`
+          }
+          icon={ClipboardList}
+          tone="sky"
+          active={viewMode === "overview" && woFilter === "all"}
           onClick={() => {
             setViewMode("overview");
             setWoFilter("all");
           }}
-          className="text-left rounded-(--radius-lg) border border-line bg-surface p-4 shadow-2xs transition-colors hover:border-teal-300"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-[12px] font-semibold text-ink-muted">
-              {lang === "th" ? "ใบสั่งงานที่เปิดอยู่" : "Active Work Orders"}
-            </span>
-            <span className="rounded-md bg-sky-50 border border-sky-200 p-1.5 text-sky-800">
-              <ClipboardList className="h-3.5 w-3.5" />
-            </span>
-          </div>
-          <div className="mt-2.5 flex items-end justify-between gap-2">
-            <div>
-              <span className="font-mono text-[28px] font-bold leading-none text-ink">
-                {metricsUnavailable ? "—" : activeWorkOrders.length}
-              </span>
-              <p className="mt-1 text-[11.5px] font-medium text-amber-800">
-                {metricsUnavailable
-                  ? lang === "th" ? "ข้อมูลยังไม่พร้อม" : "Data unavailable"
-                  : `${urgentActiveWorkOrders.length} ${lang === "th" ? "งานเร่งด่วน/สูง" : "urgent/high"}`}
-              </p>
-            </div>
-          </div>
-        </button>
+        />
 
-        <button
-          type="button"
+        <StatCard
+          index={2}
+          label={lang === "th" ? "งานที่ยังไม่จ่ายช่าง" : "Unassigned Work Orders"}
+          value={metricsUnavailable ? "—" : unassignedActiveWorkOrders.length}
+          sublabel={
+            metricsUnavailable
+              ? lang === "th" ? "ข้อมูลยังไม่พร้อม" : "Data unavailable"
+              : lang === "th" ? "คลิกเพื่อกรองงานรอมอบหมาย" : "click to filter unassigned"
+          }
+          icon={AlertTriangle}
+          tone={
+            metricsUnavailable
+              ? "neutral"
+              : unassignedActiveWorkOrders.length > 0
+                ? "rose"
+                : "emerald"
+          }
+          pulse={!metricsUnavailable && unassignedActiveWorkOrders.length > 0}
+          active={viewMode === "overview" && woFilter === "unassigned"}
           onClick={() => {
             setViewMode("overview");
             setWoFilter("unassigned");
           }}
-          className="text-left rounded-(--radius-lg) border border-line bg-surface p-4 shadow-2xs transition-colors hover:border-rose-300"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-[12px] font-semibold text-ink-muted">
-              {lang === "th" ? "งานที่ยังไม่จ่ายช่าง" : "Unassigned Work Orders"}
-            </span>
-            <span
-              className={cn(
-                "rounded-md border p-1.5",
-                  !metricsUnavailable && unassignedActiveWorkOrders.length > 0
-                  ? "bg-rose-50 border-rose-200 text-rose-800"
-                    : metricsUnavailable
-                      ? "bg-chrome border-line text-ink-muted"
-                      : "bg-emerald-50 border-emerald-200 text-emerald-800",
-              )}
-            >
-              <AlertTriangle className="h-3.5 w-3.5" />
-            </span>
-          </div>
-          <div className="mt-2.5 flex items-end justify-between gap-2">
-            <div>
-              <span
-                className={cn(
-                  "font-mono text-[28px] font-bold leading-none",
-                  metricsUnavailable
-                    ? "text-ink-muted"
-                    : unassignedActiveWorkOrders.length > 0 ? "text-rose-700" : "text-emerald-700",
-                )}
-              >
-                {metricsUnavailable ? "—" : unassignedActiveWorkOrders.length}
-              </span>
-              <p className="mt-1 text-[11.5px] text-ink-muted">
-                {metricsUnavailable
-                  ? lang === "th" ? "ข้อมูลยังไม่พร้อม" : "Data unavailable"
-                  : lang === "th" ? "คลิกเพื่อกรองงานรอมอบหมาย" : "click to filter unassigned"}
-              </p>
-            </div>
-          </div>
-        </button>
+        />
 
-        <div className="rounded-(--radius-lg) border border-line bg-surface p-4 shadow-2xs transition-colors hover:border-line-strong">
-          <div className="flex items-center justify-between">
-            <span className="text-[12px] font-semibold text-ink-muted">
-              {lang === "th" ? "รายงานจากแอปช่าง" : "Technician Reports"}
-            </span>
-            <span className="rounded-md bg-teal-50 border border-teal-200 p-1.5 text-teal-800">
-              <FileText className="h-3.5 w-3.5" />
-            </span>
-          </div>
-          <div className="mt-2.5 flex items-end justify-between gap-2">
-            <div>
-              <span className="font-mono text-[28px] font-bold leading-none text-ink">
-                {metricsUnavailable ? "—" : reports.length}
-              </span>
-              <p className="mt-1 text-[11.5px] text-amber-800">
-                {metricsUnavailable
-                  ? lang === "th" ? "ข้อมูลยังไม่พร้อม" : "Data unavailable"
-                  : `${reportsWithIssuesCount} ${lang === "th" ? "พบปัญหา" : "issues"} · ${lateReportsCount} ${lang === "th" ? "ส่งช้า" : "late"}`}
-              </p>
-            </div>
-          </div>
-        </div>
+        <StatCard
+          index={3}
+          label={lang === "th" ? "รายงานจากแอปช่าง" : "Technician Reports"}
+          value={metricsUnavailable ? "—" : reports.length}
+          sublabel={
+            metricsUnavailable
+              ? lang === "th" ? "ข้อมูลยังไม่พร้อม" : "Data unavailable"
+              : `${reportsWithIssuesCount} ${lang === "th" ? "พบปัญหา" : "issues"} · ${lateReportsCount} ${lang === "th" ? "ส่งช้า" : "late"}`
+          }
+          icon={FileText}
+          tone={reportsWithIssuesCount > 0 || lateReportsCount > 0 ? "amber" : "teal"}
+        />
       </div>
 
-      {/* Workspace Mode Switcher (Sliding Pill Tabs inspired by 21st.dev) */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="inline-flex items-center rounded-(--radius-lg) border border-line bg-surface p-1 shadow-2xs">
-          <button
-            type="button"
-            onClick={() => setViewMode("overview")}
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-(--radius-md) px-3.5 py-1.5 text-[12.5px] font-semibold transition-all",
-              viewMode === "overview"
-                ? "bg-navbar text-white shadow-xs"
-                : "text-ink-muted hover:text-ink hover:bg-chrome/60",
-            )}
-          >
-            <LayoutGrid className="h-3.5 w-3.5" />
-            <span>{lang === "th" ? "ภาพรวมงานประจำวัน" : "Daily Operations"}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setViewMode("board")}
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-(--radius-md) px-3.5 py-1.5 text-[12.5px] font-semibold transition-all",
-              viewMode === "board"
-                ? "bg-navbar text-white shadow-xs"
-                : "text-ink-muted hover:text-ink hover:bg-chrome/60",
-            )}
-          >
-            <Columns3 className="h-3.5 w-3.5" />
-            <span>{lang === "th" ? "บอร์ดสถานะงาน (Kanban)" : "Status Board"}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setViewMode("crew")}
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-(--radius-md) px-3.5 py-1.5 text-[12.5px] font-semibold transition-all",
-              viewMode === "crew"
-                ? "bg-navbar text-white shadow-xs"
-                : "text-ink-muted hover:text-ink hover:bg-chrome/60",
-            )}
-          >
-            <UserCheck className="h-3.5 w-3.5" />
-            <span>{lang === "th" ? "คิวช่าง & โหลดงาน" : "Crew & Dispatch Load"}</span>
-          </button>
-        </div>
+      {/* Workspace Mode Switcher */}
+      <div className="animate-stagger-up flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between" style={{ "--stagger-idx": 4 } as React.CSSProperties}>
+        <SegmentedControl
+          ariaLabel={lang === "th" ? "โหมดการแสดงผล" : "Workspace View Mode"}
+          value={viewMode}
+          onChange={setViewMode}
+          options={[
+            {
+              value: "overview",
+              label: lang === "th" ? "ภาพรวมงานประจำวัน" : "Daily Operations",
+              icon: LayoutGrid,
+            },
+            {
+              value: "board",
+              label: lang === "th" ? "บอร์ดสถานะงาน (Kanban)" : "Status Board",
+              icon: Columns3,
+              count: activeWorkOrders.length,
+            },
+            {
+              value: "crew",
+              label: lang === "th" ? "คิวช่าง & โหลดงาน" : "Crew & Dispatch Load",
+              icon: UserCheck,
+              count: activeTechs.length,
+            },
+          ]}
+        />
 
         <div className="text-[12px] text-ink-muted">
           {lang === "th"
@@ -475,7 +407,7 @@ export default function DashboardPage() {
 
       {/* VIEW 1: DAILY OPERATIONS (Style A Table + Style B Status & Timeline Feed) */}
       {viewMode === "overview" && (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <div key="overview" className="animate-page-enter grid grid-cols-1 gap-6 lg:grid-cols-12">
           {/* Left 8 cols: Filterable Work Orders Operations Table + Active Projects Berth Schedule */}
           <div className="lg:col-span-8 space-y-6">
             <div className="rounded-(--radius-lg) border border-line bg-surface p-5 shadow-2xs">
@@ -490,11 +422,26 @@ export default function DashboardPage() {
                   <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-faint" />
                   <input
                     type="text"
+                    data-page-search="true"
                     value={woSearch}
                     onChange={(e) => setWoSearch(e.target.value)}
                     placeholder={lang === "th" ? "ค้นหาเลข WO, ชื่อเรือ, งาน..." : "Search WO, vessel, title..."}
-                    className="h-8 w-full rounded-(--radius-md) border border-line bg-canvas pl-8 pr-3 text-[12.5px] text-ink placeholder:text-ink-faint focus:border-teal-500 focus:outline-none"
+                    className="h-8 w-full rounded-(--radius-md) border border-line bg-canvas pl-8 pr-8 text-[12.5px] text-ink placeholder:text-ink-faint focus:border-teal-500 focus:outline-none"
                   />
+                  {woSearch ? (
+                    <button
+                      type="button"
+                      onClick={() => setWoSearch("")}
+                      aria-label={lang === "th" ? "ล้างคำค้นหา" : "Clear search"}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-ink-faint hover:text-ink cursor-pointer"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  ) : (
+                    <kbd className="pointer-events-none hidden sm:inline-flex absolute right-2 top-1/2 -translate-y-1/2 rounded border border-line bg-surface px-1 py-0.2 font-mono text-[10px] text-ink-faint">
+                      /
+                    </kbd>
+                  )}
                 </div>
               </div>
 
