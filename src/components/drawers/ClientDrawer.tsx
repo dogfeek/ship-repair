@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useForm, Controller } from "react-hook-form";
+import { useForm, Controller, type FieldErrors } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
@@ -14,7 +14,9 @@ import { applyServerFieldErrors } from "@/lib/form-errors.ts";
 import { useCreateClient, useUpdateClient, CLIENT_STATUSES, PIPELINE_STAGES, type Client } from "@/api/clients.ts";
 import { useTeamMembers } from "@/api/team-members.ts";
 import { ApiError } from "@/api/client.ts";
+import { useCurrentUser } from "@/contexts/current-user.tsx";
 import { useLanguage } from "@/contexts/language.tsx";
+import { PERMISSIONS } from "@/lib/permissions.ts";
 import { Building2, Briefcase, FileText } from "lucide-react";
 
 const NO_ONE = "__none__";
@@ -33,7 +35,22 @@ const baseSchema = z.object({
   address: z.string().optional(),
   city: z.string().optional(),
   country: z.string().optional(),
-  website: z.string().optional(),
+  website: z
+    .string()
+    .trim()
+    .refine(
+      (val) => {
+        if (!val) return true;
+        try {
+          const u = new URL(val);
+          return u.protocol === "http:" || u.protocol === "https:";
+        } catch {
+          return false;
+        }
+      },
+      { message: "กรุณาระบุ URL ที่ถูกต้อง (ขึ้นต้นด้วย http:// หรือ https://)" },
+    )
+    .optional(),
   industry: z.string().optional(),
   status: z.enum(CLIENT_STATUSES),
   pipelineStage: z.enum(PIPELINE_STAGES),
@@ -41,7 +58,11 @@ const baseSchema = z.object({
   assignedTo: z.string(),
   dealValue: z.preprocess(
     (v) => (v === "" || v === undefined ? undefined : Number(v)),
-    z.number({ invalid_type_error: "Deal value must be a valid number" }).min(0, "Deal value cannot be negative").optional(),
+    z
+      .number({ invalid_type_error: "Deal value must be a valid number" })
+      .finite("Deal value must be a valid number")
+      .min(0, "Deal value cannot be negative")
+      .optional(),
   ),
   source: z.string().optional(),
   notes: z.string().optional(),
@@ -79,7 +100,9 @@ const DEFAULTS: FormValues = {
 
 export function ClientDrawer({ open, onOpenChange, client }: { open: boolean; onOpenChange: (open: boolean) => void; client?: Client | null }) {
   const { lang, t } = useLanguage();
-  const { data: teamMembers } = useTeamMembers();
+  const { hasPermission } = useCurrentUser();
+  const canReadTeamMembers = hasPermission(PERMISSIONS.TEAM_MEMBERS_READ);
+  const { data: teamMembers } = useTeamMembers({ enabled: canReadTeamMembers });
   const createClient = useCreateClient();
   const updateClient = useUpdateClient(client?.id ?? "");
   const isEditing = !!client;
@@ -133,13 +156,41 @@ export function ClientDrawer({ open, onOpenChange, client }: { open: boolean; on
 
   const isPending = createClient.isPending || updateClient.isPending;
 
+  const onInvalid = (errors: FieldErrors<FormValues>) => {
+    const errorList = Object.values(errors)
+      .map((err) => err?.message)
+      .filter(Boolean);
+    const firstMsg =
+      errorList[0] || (lang === "th" ? "กรุณากรอกข้อมูลที่จำเป็นให้ครบถ้วน" : "Please check required fields");
+    toast.error(String(firstMsg));
+    setFormError(errorList.map((m) => String(m)).join("; "));
+  };
+
   const onSubmit = async (values: FormValues) => {
     if (isPending) return;
     setFormError(null);
+    const optStr = (v?: string) => {
+      const trimmed = v?.trim();
+      return trimmed ? trimmed : undefined;
+    };
+    const editOptStr = (v?: string) => {
+      const trimmed = v?.trim();
+      return trimmed ? trimmed : null;
+    };
     try {
       if (isEditing) {
         await updateClient.mutateAsync({
           ...values,
+          companyName: editOptStr(values.companyName),
+          email: editOptStr(values.email),
+          phone: editOptStr(values.phone),
+          address: editOptStr(values.address),
+          city: editOptStr(values.city),
+          country: editOptStr(values.country),
+          website: editOptStr(values.website),
+          industry: editOptStr(values.industry),
+          source: editOptStr(values.source),
+          notes: editOptStr(values.notes),
           assignedTo: values.assignedTo === NO_ONE ? null : values.assignedTo,
           dealValue: values.dealValue ?? null,
         });
@@ -147,6 +198,16 @@ export function ClientDrawer({ open, onOpenChange, client }: { open: boolean; on
       } else {
         await createClient.mutateAsync({
           ...values,
+          companyName: optStr(values.companyName),
+          email: optStr(values.email),
+          phone: optStr(values.phone),
+          address: optStr(values.address),
+          city: optStr(values.city),
+          country: optStr(values.country),
+          website: optStr(values.website),
+          industry: optStr(values.industry),
+          source: optStr(values.source),
+          notes: optStr(values.notes),
           assignedTo: values.assignedTo === NO_ONE ? undefined : values.assignedTo,
         });
         toast.success(lang === "th" ? "เพิ่มข้อมูลลูกค้าใหม่เรียบร้อย" : "Client created");
@@ -181,7 +242,7 @@ export function ClientDrawer({ open, onOpenChange, client }: { open: boolean; on
           </Button>
           <Button
             variant="primary"
-            onClick={handleSubmit(onSubmit)}
+            onClick={handleSubmit(onSubmit, onInvalid)}
             disabled={isPending}
             className="gap-2 bg-accent hover:bg-accent/90 text-white text-[13px] font-semibold h-9.5 px-5 shadow-sm"
           >
@@ -190,7 +251,7 @@ export function ClientDrawer({ open, onOpenChange, client }: { open: boolean; on
         </div>
       )}
     >
-      <form className="space-y-5" onSubmit={handleSubmit(onSubmit)}>
+      <form noValidate className="space-y-5" onSubmit={handleSubmit(onSubmit, onInvalid)}>
         <FormAlert message={formError} />
 
         {/* Section 1: ข้อมูลบริษัท & ผู้ติดต่อ */}
@@ -239,7 +300,7 @@ export function ClientDrawer({ open, onOpenChange, client }: { open: boolean; on
               <Input placeholder={lang === "th" ? "ไทย" : "Thailand"} {...register("country")} />
             </Field>
 
-            <Field label={lang === "th" ? "เว็บไซต์" : "Website"}>
+            <Field label={lang === "th" ? "เว็บไซต์" : "Website"} error={formState.errors.website?.message}>
               <Input placeholder="https://..." {...register("website")} />
             </Field>
 

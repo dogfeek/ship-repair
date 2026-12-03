@@ -47,11 +47,12 @@ export default function WorkTypesPage() {
   }, [workTypes, search]);
 
   const totalPages = Math.ceil(filtered.length / PAGE_SIZE) || 1;
+  const safePage = Math.min(page, totalPages);
 
   const paginated = useMemo(() => {
-    const start = (page - 1) * PAGE_SIZE;
+    const start = (safePage - 1) * PAGE_SIZE;
     return filtered.slice(start, start + PAGE_SIZE);
-  }, [filtered, page]);
+  }, [filtered, safePage]);
 
   const handleSearchChange = (val: string) => {
     setSearch(val);
@@ -254,7 +255,7 @@ export default function WorkTypesPage() {
             </TableBody>
           </Table>
           <Pagination
-            currentPage={page}
+            currentPage={safePage}
             totalPages={totalPages}
             totalItems={filtered.length}
             pageSize={PAGE_SIZE}

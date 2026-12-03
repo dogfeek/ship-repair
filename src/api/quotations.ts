@@ -135,7 +135,7 @@ function normalizeQuotationDetail(res: unknown): QuotationDetail | null {
 
   const rawLines = Array.isArray(body.lines) ? body.lines : [];
   const rawExtParts = Array.isArray(body.externalParts) ? body.externalParts : [];
-  const sourceRows = rawLines.length > 0 ? rawLines : rawExtParts;
+  const sourceRows = [...rawLines, ...rawExtParts];
 
   const lines: QuotationLineItem[] = [];
   for (const row of sourceRows) {

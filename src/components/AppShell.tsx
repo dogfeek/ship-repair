@@ -92,12 +92,20 @@ export function AppShell() {
     navigate("/login", { replace: true });
   };
 
+  const gChordActiveRef = useRef(false);
+  const navItemsRef = useRef<Array<{ to: string }>>([]);
+
+  useEffect(() => {
+    navItemsRef.current = navItems;
+  });
+
   useEffect(() => {
     const clearChord = () => {
       if (gChordTimerRef.current !== null) {
         window.clearTimeout(gChordTimerRef.current);
         gChordTimerRef.current = null;
       }
+      gChordActiveRef.current = false;
       setGChordActive(false);
     };
 
@@ -106,7 +114,7 @@ export function AppShell() {
       const tag = target.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
       if (target.isContentEditable) return true;
-      return Boolean(target.closest("[role='dialog']"));
+      return Boolean(target.closest("[role='dialog'], [role='alertdialog'], [role='menu'], [role='listbox']"));
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
@@ -116,7 +124,7 @@ export function AppShell() {
 
       const key = e.key.toLowerCase();
 
-      if (gChordActive) {
+      if (gChordActiveRef.current) {
         const chordRoutes: Record<string, string> = {
           d: "/dashboard",
           v: "/vessels",
@@ -127,7 +135,7 @@ export function AppShell() {
         };
         const targetRoute = chordRoutes[key];
         clearChord();
-        if (targetRoute && navItems.some((item) => item.to === targetRoute)) {
+        if (targetRoute && navItemsRef.current.some((item) => item.to === targetRoute)) {
           e.preventDefault();
           navigate(targetRoute);
         }
@@ -159,11 +167,13 @@ export function AppShell() {
       }
 
       if (key === "g") {
+        gChordActiveRef.current = true;
         setGChordActive(true);
         if (gChordTimerRef.current !== null) {
           window.clearTimeout(gChordTimerRef.current);
         }
         gChordTimerRef.current = window.setTimeout(() => {
+          gChordActiveRef.current = false;
           setGChordActive(false);
           gChordTimerRef.current = null;
         }, 1200);
@@ -177,7 +187,7 @@ export function AppShell() {
         window.clearTimeout(gChordTimerRef.current);
       }
     };
-  }, [cmdOpen, shortcutsOpen, gChordActive, navItems, navigate]);
+  }, [cmdOpen, shortcutsOpen, navigate]);
 
   return (
     <div className="flex min-h-screen flex-col md:flex-row">

@@ -88,13 +88,14 @@ export interface ParsedTechnicianReport {
 }
 
 export function stripRevisionNotes(raw?: string | null): string {
-  return (raw ?? "")
+  const str = typeof raw === "string" ? raw : raw == null ? "" : String(raw);
+  return str
     .replace(/\n*\[ขอแก้ไข\s*\/\s*Revision Required\][^\n]*/gi, "")
     .trim();
 }
 
 export function parseTechnicianReportDescription(raw?: string | null): ParsedTechnicianReport {
-  const text = (raw ?? "").trim();
+  const text = (typeof raw === "string" ? raw : raw == null ? "" : String(raw)).trim();
   if (!text) {
     return { summary: "", issues: null, recommendations: null, lateMinutes: null };
   }

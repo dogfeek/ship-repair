@@ -58,6 +58,7 @@ export function CirrusIntroSplash({
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape" || e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
         skipEarly();
       }
     };

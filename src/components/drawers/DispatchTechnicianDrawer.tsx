@@ -111,8 +111,10 @@ export function DispatchTechnicianDrawer({
   const [requiredSkillsRaw, setRequiredSkillsRaw] = useState("");
   const [requiredEquipmentRaw, setRequiredEquipmentRaw] = useState("");
   const [completionNotes, setCompletionNotes] = useState("");
+  const userTouchedTechsRef = useRef(false);
 
   const toggleTechId = (id: string) => {
+    userTouchedTechsRef.current = true;
     if (editTarget) {
       setSelectedTechIds([id]);
       return;
@@ -124,6 +126,7 @@ export function DispatchTechnicianDrawer({
 
   useEffect(() => {
     if (!open) return;
+    userTouchedTechsRef.current = false;
     setTaskError(false);
     if (editTarget) {
       setSelectedTechIds([editTarget.technicianId]);
@@ -156,7 +159,11 @@ export function DispatchTechnicianDrawer({
       });
       const firstNotOnLeave = activeTechnicians.find((t) => !getLeaveOnDate(approvedLeaves, t.id, targetDate));
 
-      const chosenTechId = prefillTechnicianId || firstFree?.id || firstNotOnLeave?.id || "";
+      const validPrefillId =
+        prefillTechnicianId && activeTechnicians.some((t) => t.id === prefillTechnicianId)
+          ? prefillTechnicianId
+          : "";
+      const chosenTechId = validPrefillId || firstFree?.id || firstNotOnLeave?.id || "";
       setSelectedTechIds(chosenTechId ? [chosenTechId] : []);
       setDate(targetDate);
 
@@ -216,6 +223,32 @@ export function DispatchTechnicianDrawer({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editTarget, open]);
+
+  // Cold-cache fix: if technicians/leaves finish loading after drawer opens, auto-select once
+  useEffect(() => {
+    if (!open || editTarget || userTouchedTechsRef.current || selectedTechIds.length > 0) return;
+    if (activeTechnicians.length === 0) return;
+    const targetDate = date || prefillDate || clampedDefaultDate;
+    const validPrefillId =
+      prefillTechnicianId && activeTechnicians.some((t) => t.id === prefillTechnicianId)
+        ? prefillTechnicianId
+        : "";
+    const firstFree = activeTechnicians.find((t) => {
+      if (getLeaveOnDate(approvedLeaves, t.id, targetDate)) return false;
+      return !checkTechnicianScheduleConflict({
+        technicianId: t.id,
+        date: targetDate,
+        startTime: WORKING_HOURS.START,
+        endTime: WORKING_HOURS.END,
+        dispatches: allDispatches,
+      });
+    });
+    const firstNotOnLeave = activeTechnicians.find((t) => !getLeaveOnDate(approvedLeaves, t.id, targetDate));
+    const chosen = validPrefillId || firstFree?.id || firstNotOnLeave?.id || "";
+    if (chosen) {
+      setSelectedTechIds([chosen]);
+    }
+  }, [open, editTarget, selectedTechIds.length, activeTechnicians, approvedLeaves, allDispatches, date, prefillDate, clampedDefaultDate, prefillTechnicianId]);
 
   const selectPresetSlot = (type: "morning" | "afternoon" | "full_day") => {
     setSlotType(type);
@@ -432,7 +465,7 @@ export function DispatchTechnicianDrawer({
   }, [activeTechnicians, techConflictMap]);
 
   const selectedOnLeave = useMemo(() => {
-    if (!date) return [];
+    if (!date || status === "cancelled") return [];
     return selectedTechIds
       .map((id) => {
         const leave = getLeaveOnDate(approvedLeaves, id, date);
@@ -441,7 +474,12 @@ export function DispatchTechnicianDrawer({
         return { techId: id, techName: tech?.name ?? id, leave };
       })
       .filter((x): x is NonNullable<typeof x> => x !== null);
-  }, [selectedTechIds, approvedLeaves, date, activeTechnicians]);
+  }, [selectedTechIds, approvedLeaves, date, activeTechnicians, status]);
+
+  const selectedInactive = useMemo(() => {
+    if (status === "cancelled") return [];
+    return selectedTechIds.filter((id) => !activeTechnicians.some((t) => t.id === id));
+  }, [selectedTechIds, activeTechnicians, status]);
 
   const previewJobCode = useMemo(() => {
     return workOrderNumber || editTarget?.workOrderNumber || editTarget?.jobCode || "—";
@@ -500,6 +538,15 @@ export function DispatchTechnicianDrawer({
         lang === "th"
           ? `ไม่สามารถมอบหมายงานได้: ช่าง ${first.technicianName} ติดงาน${first.vesselName ? ` ที่เรือ "${first.vesselName}"` : ""} (${first.startTime} - ${first.endTime} น.)`
           : `Cannot dispatch: ${first.technicianName} is already assigned (${first.startTime} - ${first.endTime})`,
+      );
+      return;
+    }
+
+    if (selectedInactive.length > 0) {
+      toast.error(
+        lang === "th"
+          ? "ไม่สามารถมอบหมายงานได้: มีช่างที่ถูกปิดใช้งานอยู่ในรายการ"
+          : "Cannot dispatch: selected technician is inactive",
       );
       return;
     }
@@ -654,16 +701,19 @@ export function DispatchTechnicianDrawer({
               isDateOutOfRange ||
               Boolean(conflict) ||
               selectedOnLeave.length > 0 ||
+              selectedInactive.length > 0 ||
               selectedTechIds.length === 0
             }
             className={cn(
               "gap-2 text-[13px] font-semibold h-9 px-5 shadow-xs",
-              conflict || selectedOnLeave.length > 0 || isInvalidTimeRange || isDateOutOfRange
+              conflict || selectedOnLeave.length > 0 || selectedInactive.length > 0 || isInvalidTimeRange || isDateOutOfRange
                 ? "opacity-50 cursor-not-allowed bg-rose-600 text-white hover:bg-rose-600"
                 : "bg-accent text-accent-ink hover:bg-accent-hover",
             )}
             title={
-              selectedOnLeave.length > 0
+              selectedInactive.length > 0
+                ? (lang === "th" ? "ไม่สามารถบันทึกได้เนื่องจากช่างถูกปิดใช้งาน" : "Cannot save: selected technician is inactive")
+                : selectedOnLeave.length > 0
                 ? (lang === "th" ? "ไม่สามารถบันทึกได้เนื่องจากช่างลางาน" : "Cannot save: selected technician is on approved leave")
                 : conflict
                 ? (lang === "th" ? "ไม่สามารถบันทึกได้เนื่องจากเวลาชนกัน" : "Cannot save due to schedule conflict")

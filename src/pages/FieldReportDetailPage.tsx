@@ -85,22 +85,31 @@ export default function FieldReportDetailPage() {
     return candidates.length === 1 ? candidates[0] : undefined;
   }, [report, dispatches]);
 
-  const matchedWorkOrder = useMemo(() => {
-    if (!report) return undefined;
-    const targetWoId = report.workOrderId || matchedDispatch?.workOrderId;
-    if (targetWoId) {
-      const byId = workOrders.find((w) => w.id === targetWoId);
-      if (byId) return byId;
-    }
-    return undefined;
-  }, [report, matchedDispatch, workOrders]);
-
   const matchedSession = useMemo(() => {
     if (!report?.workSessionId) return undefined;
     return workSessions.find(
       (s) => s.id.toLowerCase() === report.workSessionId!.toLowerCase(),
     );
   }, [report, workSessions]);
+
+  const matchedWorkOrder = useMemo(() => {
+    if (!report) return undefined;
+    const targetWoId =
+      report.workOrderId || matchedDispatch?.workOrderId || matchedSession?.workOrderId;
+    if (targetWoId) {
+      const byId = workOrders.find((w) => w.id === targetWoId);
+      if (byId) return byId;
+    }
+    const cleanJobCode = (report.jobCode ?? "").trim().toUpperCase();
+    if (cleanJobCode) {
+      const byCode = workOrders.find((w) => {
+        const num = (w.number ?? "").trim().toUpperCase();
+        return Boolean(num) && (cleanJobCode === num || cleanJobCode.startsWith(`${num}-`));
+      });
+      if (byCode) return byCode;
+    }
+    return undefined;
+  }, [report, matchedDispatch, matchedSession, workOrders]);
 
   const technicianName = useMemo(() => {
     if (!report) return "—";
@@ -582,8 +591,14 @@ export default function FieldReportDetailPage() {
                   <Button
                     size="sm"
                     variant="primary"
-                    disabled={reviewReport.isPending}
+                    disabled={reviewReport.isPending || !revisionNote.trim()}
                     onClick={async () => {
+                      if (!revisionNote.trim()) {
+                        toast.error(
+                          lang === "th" ? "กรุณาระบุสิ่งที่ต้องการให้ช่างแก้ไข" : "Please enter a revision reason",
+                        );
+                        return;
+                      }
                       try {
                         await reviewReport.mutateAsync({
                           id: report.id,

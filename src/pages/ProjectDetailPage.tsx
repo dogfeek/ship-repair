@@ -114,6 +114,8 @@ function WorkOrderRow({
       if (
         errMsg.includes("chk_work_sessions_one_target") ||
         errMsg.includes("work_sessions") ||
+        errMsg.includes("work_progress_updates") ||
+        errMsg.includes("append-only") ||
         errMsg.includes("violates check constraint") ||
         errMsg.includes("foreign key")
       ) {
@@ -411,11 +413,12 @@ export default function ProjectDetailPage() {
   }, [workOrders, statusFilter, priorityFilter, woSearch]);
 
   const totalPages = Math.ceil(filteredWorkOrders.length / PAGE_SIZE) || 1;
+  const safeWoPage = Math.min(woPage, totalPages);
 
   const paginatedWorkOrders = useMemo(() => {
-    const start = (woPage - 1) * PAGE_SIZE;
+    const start = (safeWoPage - 1) * PAGE_SIZE;
     return filteredWorkOrders.slice(start, start + PAGE_SIZE);
-  }, [filteredWorkOrders, woPage]);
+  }, [filteredWorkOrders, safeWoPage]);
 
   const handleDeleteProject = async () => {
     if (!project) return;
@@ -424,7 +427,27 @@ export default function ProjectDetailPage() {
       toast.success(lang === "th" ? `ลบโครงการ ${project.name} เรียบร้อย` : `Deleted ${project.name}`);
       navigate(`/vessels/${vesselId}`);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Failed to delete project");
+      const errMsg = err instanceof Error ? err.message : String(err);
+      if (
+        (err instanceof ApiError && err.statusCode === 409) ||
+        errMsg.includes("fk_work_orders_project") ||
+        errMsg.includes("foreign key") ||
+        errMsg.includes("violates RESTRICT")
+      ) {
+        toast.error(
+          lang === "th"
+            ? "ไม่สามารถลบโครงการได้ เนื่องจากยังมีใบสั่งงานผูกอยู่ในโครงการนี้"
+            : "Cannot delete project while work orders are still attached",
+        );
+      } else {
+        toast.error(
+          err instanceof ApiError
+            ? err.message
+            : lang === "th"
+              ? "ไม่สามารถลบโครงการได้"
+              : "Failed to delete project",
+        );
+      }
     }
   };
 
@@ -703,7 +726,7 @@ export default function ProjectDetailPage() {
                   </span>
                 </button>
               ))}
-              {statusCounts.cancelled > 0 && (
+              {(statusCounts.cancelled > 0 || statusFilter === "cancelled") && (
                 <button
                   type="button"
                   onClick={() => {
@@ -801,14 +824,41 @@ export default function ProjectDetailPage() {
               <Panel>
                 <EmptyState
                   icon={ClipboardList}
-                  title={woSearch ? (lang === "th" ? "ไม่พบใบสั่งงานที่ค้นหา" : "No matching work orders") : t.projectDetail.orders.noOrders}
-                  description={woSearch ? (lang === "th" ? "ลองค้นหาด้วยคำอื่น" : "Try searching with a different keyword.") : t.projectDetail.orders.noOrdersDesc}
+                  title={
+                    woSearch.trim() || statusFilter !== "all" || priorityFilter !== "all"
+                      ? lang === "th"
+                        ? "ไม่พบใบสั่งงานที่ตรงกับตัวกรอง"
+                        : "No matching work orders"
+                      : t.projectDetail.orders.noOrders
+                  }
+                  description={
+                    woSearch.trim() || statusFilter !== "all" || priorityFilter !== "all"
+                      ? lang === "th"
+                        ? "ลองล้างตัวกรองหรือค้นหาด้วยคำอื่น"
+                        : "Try resetting filters or searching with a different keyword."
+                      : t.projectDetail.orders.noOrdersDesc
+                  }
                   action={
-                    !woSearch && canCreateOrder && (
-                      <Button size="sm" variant="primary" onClick={() => setWorkOrderDrawer({ open: true, workOrder: null })}>
-                        <Plus className="h-4 w-4" />
-                        {t.projectDetail.orders.newOrder}
+                    woSearch.trim() || statusFilter !== "all" || priorityFilter !== "all" ? (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => {
+                          setWoSearch("");
+                          setStatusFilter("all");
+                          setPriorityFilter("all");
+                          setWoPage(1);
+                        }}
+                      >
+                        {lang === "th" ? "ล้างตัวกรอง" : "Reset filters"}
                       </Button>
+                    ) : (
+                      canCreateOrder && (
+                        <Button size="sm" variant="primary" onClick={() => setWorkOrderDrawer({ open: true, workOrder: null })}>
+                          <Plus className="h-4 w-4" />
+                          {t.projectDetail.orders.newOrder}
+                        </Button>
+                      )
                     )
                   }
                 />
@@ -843,7 +893,7 @@ export default function ProjectDetailPage() {
                   </TableBody>
                 </Table>
                 <Pagination
-                  currentPage={woPage}
+                  currentPage={safeWoPage}
                   totalPages={totalPages}
                   totalItems={filteredWorkOrders.length}
                   pageSize={PAGE_SIZE}

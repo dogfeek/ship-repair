@@ -43,6 +43,7 @@ export async function openWorkOrderHandoverPrint(data: HandoverPrintData): Promi
   if (!win) return false;
 
   const isTh = data.lang === "th";
+  if (win.closed) return false;
   win.document.open();
   win.document.write(
     `<!doctype html><html><body style="font-family:sans-serif;padding:24px;color:#334155;">${
@@ -188,6 +189,7 @@ export async function openWorkOrderHandoverPrint(data: HandoverPrintData): Promi
 </body>
 </html>`;
 
+  if (win.closed) return false;
   win.document.open();
   win.document.write(html);
   win.document.close();

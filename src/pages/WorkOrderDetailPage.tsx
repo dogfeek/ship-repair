@@ -610,9 +610,9 @@ export default function WorkOrderDetailPage() {
   const totalDispatchedHours =
     Math.round(dispatches.reduce((acc, d) => acc + (d.status !== "cancelled" ? d.hours : 0), 0) * 10) / 10;
 
-  // Active crew roster (combines formal dispatches, assigned crew, and reporting technicians)
+  // Active crew roster (combines formal dispatches, assigned crew, and reporting technicians, excluding cancelled)
   const rosterCrew = useMemo(() => {
-    return techAssignmentSlots.filter((s) => s.key !== "unassigned");
+    return techAssignmentSlots.filter((s) => s.key !== "unassigned" && s.dispatch?.status !== "cancelled");
   }, [techAssignmentSlots]);
 
   const uniqueCrewNames = useMemo(() => {
@@ -621,7 +621,14 @@ export default function WorkOrderDetailPage() {
 
   const totalCrewHours = useMemo(() => {
     if (rosterCrew.length > 0) {
-      return Math.round(rosterCrew.reduce((acc, s) => acc + (s.hours || 8), 0) * 10) / 10;
+      return (
+        Math.round(
+          rosterCrew.reduce(
+            (acc, s) => acc + (typeof s.hours === "number" && Number.isFinite(s.hours) ? s.hours : 8),
+            0,
+          ) * 10,
+        ) / 10
+      );
     }
     return totalDispatchedHours;
   }, [rosterCrew, totalDispatchedHours]);
@@ -1152,9 +1159,13 @@ export default function WorkOrderDetailPage() {
                               )}
                               <button
                                 type="button"
-                                onClick={() => {
-                                  navigator.clipboard.writeText(jobCode);
-                                  toast.success(lang === "th" ? `คัดลอก Job Code: ${jobCode}` : `Copied: ${jobCode}`);
+                                onClick={async () => {
+                                  try {
+                                    await navigator.clipboard.writeText(jobCode);
+                                    toast.success(lang === "th" ? `คัดลอก Job Code: ${jobCode}` : `Copied: ${jobCode}`);
+                                  } catch {
+                                    toast.error(lang === "th" ? "ไม่สามารถคัดลอกได้" : "Failed to copy to clipboard");
+                                  }
                                 }}
                                 className="inline-flex items-center gap-1 rounded border border-line bg-surface px-1.5 py-0.5 text-[10px] font-semibold text-ink-muted hover:text-ink hover:border-focus-ring/60 transition cursor-pointer shadow-2xs"
                                 title={lang === "th" ? "คัดลอก Job Code" : "Copy Job Code"}
@@ -1597,7 +1608,7 @@ export default function WorkOrderDetailPage() {
                           : `History (${progressUpdates.length})`}
                       </button>
                     )}
-                    {canCreateWorkOrder && currentUserId && (
+                    {(canUpdateWorkOrder || canCreateWorkOrder) && currentUserId && (
                       <Button
                         type="button"
                         size="sm"
@@ -1627,7 +1638,7 @@ export default function WorkOrderDetailPage() {
                   />
                 </div>
 
-                {progressFormOpen && canCreateWorkOrder && currentUserId && (
+                {progressFormOpen && (canUpdateWorkOrder || canCreateWorkOrder) && currentUserId && (
                   <div className="mt-2 rounded-md border border-line bg-surface p-3 space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-1">

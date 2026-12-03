@@ -13,18 +13,24 @@ export function AnimatedNumber({
   duration?: number;
   className?: string;
 }) {
-  const [display, setDisplay] = useState<number>(value);
-  const prevRef = useRef<number>(0);
+  const safeValue = Number.isFinite(value) ? value : 0;
+  const [display, setDisplay] = useState<number>(safeValue);
+  const prevRef = useRef<number>(safeValue);
 
   useEffect(() => {
-    if (duration <= 0) {
-      prevRef.current = value;
-      setDisplay(value);
+    const prefersReduced =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    if (duration <= 0 || prefersReduced) {
+      prevRef.current = safeValue;
+      setDisplay(safeValue);
       return;
     }
 
-    const from = prevRef.current;
-    const to = value;
+    const from = Number.isFinite(prevRef.current) ? prevRef.current : 0;
+    const to = safeValue;
     if (from === to) return;
 
     let rafId = 0;
@@ -45,7 +51,7 @@ export function AnimatedNumber({
 
     rafId = requestAnimationFrame(step);
     return () => cancelAnimationFrame(rafId);
-  }, [value, duration]);
+  }, [safeValue, duration]);
 
   return <span className={className}>{display}</span>;
 }

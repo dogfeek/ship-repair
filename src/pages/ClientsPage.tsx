@@ -174,14 +174,15 @@ function ClientRow({
 }
 
 export default function ClientsPage() {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { lang, t } = useLanguage();
   const { hasPermission } = useCurrentUser();
   const canCreateClient = hasPermission(PERMISSIONS.CRM_CREATE);
   const canUpdateClient = hasPermission(PERMISSIONS.CRM_UPDATE);
   const canDeleteClient = hasPermission(PERMISSIONS.CRM_DELETE);
+  const canReadTeamMembers = hasPermission(PERMISSIONS.TEAM_MEMBERS_READ);
   const { data: clients, isLoading, isError, error, refetch } = useClients();
-  const { data: teamMembers } = useTeamMembers();
+  const { data: teamMembers } = useTeamMembers({ enabled: canReadTeamMembers });
   const deleteClient = useDeleteClient();
 
   const [search, setSearch] = useState(() => searchParams.get("search") ?? "");
@@ -225,14 +226,20 @@ export default function ClientsPage() {
     setSearch("");
     setStatusFilter("all");
     setPage(1);
+    if (searchParams.has("search")) {
+      const next = new URLSearchParams(searchParams);
+      next.delete("search");
+      setSearchParams(next, { replace: true });
+    }
   };
 
   const totalPages = Math.ceil(filtered.length / PAGE_SIZE) || 1;
+  const safePage = Math.min(page, totalPages);
 
   const paginated = useMemo(() => {
-    const start = (page - 1) * PAGE_SIZE;
+    const start = (safePage - 1) * PAGE_SIZE;
     return filtered.slice(start, start + PAGE_SIZE);
-  }, [filtered, page]);
+  }, [filtered, safePage]);
 
   const handleSearchChange = (val: string) => {
     setSearch(val);
@@ -424,7 +431,7 @@ export default function ClientsPage() {
             </TableBody>
           </Table>
           <Pagination
-            currentPage={page}
+            currentPage={safePage}
             totalPages={totalPages}
             totalItems={filtered.length}
             pageSize={PAGE_SIZE}

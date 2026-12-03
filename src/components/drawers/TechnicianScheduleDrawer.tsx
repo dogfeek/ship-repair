@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useEffect, useState, useMemo } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { Drawer } from "@/components/ui/Drawer.tsx";
@@ -62,6 +62,11 @@ export function TechnicianScheduleDrawer({
   const deleteDispatch = useDeleteDispatch();
   const clearDispatches = useClearTechnicianDispatches();
 
+  useEffect(() => {
+    setSearch("");
+    setStatusFilter("all");
+  }, [technician?.id]);
+
   const profile = technician?.profile;
 
   const handleDeleteShift = async (shiftId: string) => {
@@ -96,12 +101,12 @@ export function TechnicianScheduleDrawer({
       .filter((d) => {
         const matchQuery =
           !q ||
-          d.taskDescription.toLowerCase().includes(q) ||
-          d.date.includes(q) ||
-          d.workOrderNumber?.toLowerCase().includes(q) ||
-          d.workOrderTitle?.toLowerCase().includes(q) ||
-          d.vesselName?.toLowerCase().includes(q) ||
-          d.jobCode.toLowerCase().includes(q);
+          (d.taskDescription ?? "").toLowerCase().includes(q) ||
+          (d.date ?? "").includes(q) ||
+          (d.workOrderNumber ?? "").toLowerCase().includes(q) ||
+          (d.workOrderTitle ?? "").toLowerCase().includes(q) ||
+          (d.vesselName ?? "").toLowerCase().includes(q) ||
+          (d.jobCode ?? "").toLowerCase().includes(q);
 
         const matchStatus = statusFilter === "all" || d.status === statusFilter;
         return matchQuery && matchStatus;
@@ -186,7 +191,14 @@ export function TechnicianScheduleDrawer({
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
                   <h3 className="font-display text-[18px] font-bold text-white tracking-tight">{technician.name}</h3>
-                  <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-300 border border-emerald-400/30">
+                  <span
+                    className={cn(
+                      "rounded-full px-2 py-0.5 text-[10px] font-bold border",
+                      technician.isActive
+                        ? "bg-emerald-500/20 text-emerald-300 border-emerald-400/30"
+                        : "bg-white/10 text-white/70 border-white/20",
+                    )}
+                  >
                     {technician.isActive ? (lang === "th" ? "พร้อมปฏิบัติงาน" : "Active Crew") : (lang === "th" ? "พักงาน" : "Inactive")}
                   </span>
                 </div>

@@ -62,7 +62,33 @@ export type CreateClientInput = {
   notes?: string;
 };
 
-export type UpdateClientInput = Partial<Omit<CreateClientInput, "assignedTo" | "dealValue">> & {
+export type UpdateClientInput = Partial<
+  Omit<
+    CreateClientInput,
+    | "companyName"
+    | "email"
+    | "phone"
+    | "address"
+    | "city"
+    | "country"
+    | "website"
+    | "industry"
+    | "source"
+    | "notes"
+    | "assignedTo"
+    | "dealValue"
+  >
+> & {
+  companyName?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  address?: string | null;
+  city?: string | null;
+  country?: string | null;
+  website?: string | null;
+  industry?: string | null;
+  source?: string | null;
+  notes?: string | null;
   assignedTo?: string | null;
   dealValue?: number | null;
 };

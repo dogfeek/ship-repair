@@ -131,10 +131,10 @@ export default function DashboardPage() {
       }
       if (!q) return true;
       return (
-        wo.number.toLowerCase().includes(q) ||
-        wo.title.toLowerCase().includes(q) ||
-        wo.vesselName.toLowerCase().includes(q) ||
-        wo.projectName.toLowerCase().includes(q)
+        (wo.number ?? "").toLowerCase().includes(q) ||
+        (wo.title ?? "").toLowerCase().includes(q) ||
+        (wo.vesselName ?? "").toLowerCase().includes(q) ||
+        (wo.projectName ?? "").toLowerCase().includes(q)
       );
     });
     const weight: Record<string, number> = { urgent: 4, high: 3, medium: 2, low: 1 };

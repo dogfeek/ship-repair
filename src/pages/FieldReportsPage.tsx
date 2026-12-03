@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import * as Dialog from "@radix-ui/react-dialog";
 import { toast } from "sonner";
 import {
   FileText,
@@ -61,6 +62,8 @@ const WORK_TYPE_LABELS: Record<string, { th: string; en: string }> = {
   installation: { th: "ติดตั้ง", en: "Installation" },
   repair: { th: "ซ่อมบำรุง", en: "Repair" },
   maintenance: { th: "บำรุงรักษา", en: "Maintenance" },
+  inspection: { th: "ตรวจสอบ", en: "Inspection" },
+  other: { th: "อื่นๆ", en: "Other" },
 };
 
 function formatWorkTypeLabel(workType: string | null | undefined, lang: "th" | "en"): string {
@@ -829,8 +832,14 @@ export default function FieldReportsPage() {
                     <Button
                       size="sm"
                       variant="primary"
-                      disabled={reviewReport.isPending}
+                      disabled={reviewReport.isPending || !revisionNote.trim()}
                       onClick={async () => {
+                        if (!revisionNote.trim()) {
+                          toast.error(
+                            lang === "th" ? "กรุณาระบุสิ่งที่ต้องการให้ช่างแก้ไข" : "Please enter a revision reason",
+                          );
+                          return;
+                        }
                         try {
                           await reviewReport.mutateAsync({
                             id: revisionTarget.id,
@@ -882,29 +891,45 @@ export default function FieldReportsPage() {
         })()}
       </Drawer>
 
-      {/* Photo Lightbox Modal */}
-      {previewPhotoUrl && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
-          onClick={() => setPreviewPhotoUrl(null)}
-        >
-          <button
-            type="button"
+      {/* Photo Lightbox Modal (Radix Portal stacks cleanly above Drawer) */}
+      <Dialog.Root
+        open={Boolean(previewPhotoUrl)}
+        onOpenChange={(open) => {
+          if (!open) setPreviewPhotoUrl(null);
+        }}
+      >
+        <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 z-[60] bg-black/80" />
+          <Dialog.Content
             onClick={() => setPreviewPhotoUrl(null)}
-            className="cursor-pointer absolute right-4 top-4 rounded-full bg-white/15 p-2 text-white hover:bg-white/25"
-            aria-label="Close"
+            className="fixed inset-0 z-[60] flex items-center justify-center p-4 outline-none"
           >
-            <X className="h-5 w-5" />
-          </button>
-          <AuthenticatedImage
-            src={previewPhotoUrl}
-            alt="Full preview"
-            className="max-h-[90vh] max-w-[92vw] rounded-lg object-contain shadow-2xl"
-            fallbackClassName="rounded-lg bg-surface p-6 text-ink"
-            onClick={(e) => e.stopPropagation()}
-          />
-        </div>
-      )}
+            <Dialog.Title className="sr-only">
+              {lang === "th" ? "ดูรูปถ่ายหน้างาน" : "Site Photo Preview"}
+            </Dialog.Title>
+            <Dialog.Description className="sr-only">
+              {lang === "th" ? "ขยายรูปถ่ายจากรายงานช่าง" : "Expanded field report photo"}
+            </Dialog.Description>
+            <button
+              type="button"
+              onClick={() => setPreviewPhotoUrl(null)}
+              className="cursor-pointer absolute right-4 top-4 rounded-full bg-white/15 p-2 text-white hover:bg-white/25"
+              aria-label="Close"
+            >
+              <X className="h-5 w-5" />
+            </button>
+            {previewPhotoUrl && (
+              <AuthenticatedImage
+                src={previewPhotoUrl}
+                alt="Full preview"
+                className="max-h-[90vh] max-w-[92vw] rounded-lg object-contain shadow-2xl"
+                fallbackClassName="rounded-lg bg-surface p-6 text-ink"
+                onClick={(e) => e.stopPropagation()}
+              />
+            )}
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
     </div>
   );
 }

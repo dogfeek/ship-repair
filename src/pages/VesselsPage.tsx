@@ -57,11 +57,12 @@ export default function VesselsPage() {
   }, [vessels, search]);
 
   const totalPages = Math.ceil(filtered.length / PAGE_SIZE) || 1;
+  const safePage = Math.min(page, totalPages);
 
   const paginated = useMemo(() => {
-    const start = (page - 1) * PAGE_SIZE;
+    const start = (safePage - 1) * PAGE_SIZE;
     return filtered.slice(start, start + PAGE_SIZE);
-  }, [filtered, page]);
+  }, [filtered, safePage]);
 
   const handleSearchChange = (val: string) => {
     setSearch(val);
@@ -82,7 +83,27 @@ export default function VesselsPage() {
       await deleteVessel.mutateAsync(vessel.id);
       toast.success(`Deleted ${vessel.name}`);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Failed to delete vessel");
+      const errMsg = err instanceof Error ? err.message : String(err);
+      if (
+        (err instanceof ApiError && err.statusCode === 409) ||
+        errMsg.includes("projects_vessel_id_fkey") ||
+        errMsg.includes("foreign key") ||
+        errMsg.includes("violates RESTRICT")
+      ) {
+        toast.error(
+          lang === "th"
+            ? "ไม่สามารถลบเรือได้ เนื่องจากยังมีโครงการผูกอยู่กับเรือลำนี้"
+            : "Cannot delete vessel while projects are still attached",
+        );
+      } else {
+        toast.error(
+          err instanceof ApiError
+            ? err.message
+            : lang === "th"
+              ? "ไม่สามารถลบเรือได้"
+              : "Failed to delete vessel",
+        );
+      }
     }
   };
 
@@ -278,7 +299,7 @@ export default function VesselsPage() {
             </TableBody>
           </Table>
           <Pagination
-            currentPage={page}
+            currentPage={safePage}
             totalPages={totalPages}
             totalItems={filtered.length}
             pageSize={PAGE_SIZE}

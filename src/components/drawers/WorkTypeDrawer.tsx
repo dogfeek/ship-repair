@@ -9,14 +9,18 @@ import { Input } from "@/components/ui/Input.tsx";
 import { Field } from "@/components/ui/Field.tsx";
 import { FormAlert } from "@/components/ui/FormAlert.tsx";
 import { applyServerFieldErrors } from "@/lib/form-errors.ts";
-import { useCreateWorkType, useUpdateWorkType, type WorkType } from "@/api/work-types.ts";
+import { useCreateWorkType, useUpdateWorkType, useWorkTypes, type WorkType } from "@/api/work-types.ts";
 import { ApiError } from "@/api/client.ts";
 import { useLanguage } from "@/contexts/language.tsx";
 
 const schema = z.object({
   code: z.preprocess(
     (v) => (v === "" || v === undefined ? undefined : Number(v)),
-    z.number({ invalid_type_error: "Code must be a number" }).int("Must be a whole number").min(1, "Code must be at least 1"),
+    z
+      .number({ invalid_type_error: "Code must be a number", required_error: "Code is required" })
+      .int("Must be a whole number")
+      .min(1, "Code must be at least 1")
+      .max(2147483647, "Code is too large"),
   ),
   name: z.string().trim().min(1, "Work type name is required"),
 });
@@ -24,6 +28,7 @@ type FormValues = z.infer<typeof schema>;
 
 export function WorkTypeDrawer({ open, onOpenChange, workType }: { open: boolean; onOpenChange: (open: boolean) => void; workType?: WorkType | null }) {
   const { lang, t } = useLanguage();
+  const { data: existingWorkTypes = [] } = useWorkTypes();
   const createWorkType = useCreateWorkType();
   const updateWorkType = useUpdateWorkType(workType?.id ?? "");
   const isEditing = !!workType;
@@ -54,6 +59,25 @@ export function WorkTypeDrawer({ open, onOpenChange, workType }: { open: boolean
   const onSubmit = async (values: FormValues) => {
     if (isPending) return;
     setFormError(null);
+    const dupCode = existingWorkTypes.find(
+      (wt) => wt.id !== workType?.id && wt.code === values.code,
+    );
+    if (dupCode) {
+      setError("code", {
+        message: lang === "th" ? `รหัส ${values.code} ถูกใช้งานแล้ว` : `Code ${values.code} is already in use`,
+      });
+      return;
+    }
+    const normalizedName = values.name.trim().toLowerCase();
+    const dupName = existingWorkTypes.find(
+      (wt) => wt.id !== workType?.id && wt.name.trim().toLowerCase() === normalizedName,
+    );
+    if (dupName) {
+      setError("name", {
+        message: lang === "th" ? `ชื่อ "${values.name.trim()}" มีอยู่ในระบบแล้ว` : `Name "${values.name.trim()}" already exists`,
+      });
+      return;
+    }
     try {
       if (isEditing) {
         await updateWorkType.mutateAsync(values);
@@ -96,7 +120,7 @@ export function WorkTypeDrawer({ open, onOpenChange, workType }: { open: boolean
         </>
       )}
     >
-      <form className="space-y-4" onSubmit={handleSubmit(onSubmit)}>
+      <form noValidate className="space-y-4" onSubmit={handleSubmit(onSubmit)}>
         <FormAlert message={formError} />
         <Field label={lang === "th" ? "รหัสตัวเลข (Code)" : "Code"} required error={formState.errors.code?.message}>
           <Input type="number" min={1} step="1" placeholder="e.g. 101" {...register("code")} />

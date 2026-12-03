@@ -20,24 +20,26 @@ export function Pagination({
 }: PaginationProps) {
   if (totalItems <= 0) return null;
 
-  const startItem = (currentPage - 1) * pageSize + 1;
-  const endItem = Math.min(currentPage * pageSize, totalItems);
+  const safeTotalPages = Math.max(1, totalPages);
+  const safeCurrentPage = Math.max(1, Math.min(currentPage, safeTotalPages));
+  const startItem = (safeCurrentPage - 1) * pageSize + 1;
+  const endItem = Math.min(safeCurrentPage * pageSize, totalItems);
 
   // Generate page numbers array (with ellipsis if many pages)
   const getPageNumbers = () => {
-    if (totalPages <= 10) {
-      return Array.from({ length: totalPages }, (_, i) => i + 1);
+    if (safeTotalPages <= 10) {
+      return Array.from({ length: safeTotalPages }, (_, i) => i + 1);
     }
 
-    if (currentPage <= 4) {
-      return [1, 2, 3, 4, 5, "...", totalPages];
+    if (safeCurrentPage <= 4) {
+      return [1, 2, 3, 4, 5, "...", safeTotalPages];
     }
 
-    if (currentPage >= totalPages - 3) {
-      return [1, "...", totalPages - 4, totalPages - 3, totalPages - 2, totalPages - 1, totalPages];
+    if (safeCurrentPage >= safeTotalPages - 3) {
+      return [1, "...", safeTotalPages - 4, safeTotalPages - 3, safeTotalPages - 2, safeTotalPages - 1, safeTotalPages];
     }
 
-    return [1, "...", currentPage - 1, currentPage, currentPage + 1, "...", totalPages];
+    return [1, "...", safeCurrentPage - 1, safeCurrentPage, safeCurrentPage + 1, "...", safeTotalPages];
   };
 
   const pages = getPageNumbers();
@@ -60,7 +62,7 @@ export function Pagination({
         <button
           type="button"
           onClick={() => onPageChange(1)}
-          disabled={currentPage <= 1}
+          disabled={safeCurrentPage <= 1}
           className="flex h-7 w-7 items-center justify-center rounded-(--radius-sm) text-ink-muted hover:bg-chrome hover:text-ink disabled:opacity-30 disabled:pointer-events-none transition-colors"
           aria-label="First page"
           title="First page"
@@ -71,8 +73,8 @@ export function Pagination({
         {/* Previous page */}
         <button
           type="button"
-          onClick={() => onPageChange(currentPage - 1)}
-          disabled={currentPage <= 1}
+          onClick={() => onPageChange(safeCurrentPage - 1)}
+          disabled={safeCurrentPage <= 1}
           className="flex h-7 w-7 items-center justify-center rounded-(--radius-sm) text-ink-muted hover:bg-chrome hover:text-ink disabled:opacity-30 disabled:pointer-events-none transition-colors"
           aria-label="Previous page"
           title="Previous page"
@@ -91,7 +93,7 @@ export function Pagination({
               );
             }
             const pageNum = p as number;
-            const isActive = pageNum === currentPage;
+            const isActive = pageNum === safeCurrentPage;
             return (
               <button
                 key={pageNum}
@@ -114,8 +116,8 @@ export function Pagination({
         {/* Next page */}
         <button
           type="button"
-          onClick={() => onPageChange(currentPage + 1)}
-          disabled={currentPage >= totalPages}
+          onClick={() => onPageChange(safeCurrentPage + 1)}
+          disabled={safeCurrentPage >= safeTotalPages}
           className="flex h-7 w-7 items-center justify-center rounded-(--radius-sm) text-ink-muted hover:bg-chrome hover:text-ink disabled:opacity-30 disabled:pointer-events-none transition-colors"
           aria-label="Next page"
           title="Next page"
@@ -126,8 +128,8 @@ export function Pagination({
         {/* Last page */}
         <button
           type="button"
-          onClick={() => onPageChange(totalPages)}
-          disabled={currentPage >= totalPages}
+          onClick={() => onPageChange(safeTotalPages)}
+          disabled={safeCurrentPage >= safeTotalPages}
           className="flex h-7 w-7 items-center justify-center rounded-(--radius-sm) text-ink-muted hover:bg-chrome hover:text-ink disabled:opacity-30 disabled:pointer-events-none transition-colors"
           aria-label="Last page"
           title="Last page"

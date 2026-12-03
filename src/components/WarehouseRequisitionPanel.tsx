@@ -43,6 +43,7 @@ type ReqStatusFilter = "all" | "pending" | "approved" | "closed";
 type CatalogTab = "in_stock" | "selected" | "all";
 const CATALOG_PAGE_SIZE = 10;
 const LIST_PAGE_SIZE = 20;
+const roundQty = (n: number) => Math.round(n * 1000) / 1000;
 
 function getReturnPolicyBadge(policy: string | undefined, lang: "th" | "en") {
   const normalized = (policy ?? "none").toLowerCase();
@@ -120,7 +121,7 @@ function RequisitionExpandedLines({
       if (policy === "none") return false;
       const summary = returnTotalsByLineId[line.id.toLowerCase()];
       const used = (summary?.approved ?? 0) + (summary?.pending ?? 0);
-      return line.quantity - used > 0;
+      return roundQty(line.quantity - used) > 0;
     });
 
   const isOwner =
@@ -138,7 +139,7 @@ function RequisitionExpandedLines({
           const summary = returnTotalsByLineId[line.id.toLowerCase()];
           const returnedQty = summary?.approved ?? 0;
           const pendingReturnQty = summary?.pending ?? 0;
-          const remainingQty = Math.max(0, line.quantity - returnedQty - pendingReturnQty);
+          const remainingQty = Math.max(0, roundQty(line.quantity - returnedQty - pendingReturnQty));
 
           return (
             <div key={line.id} className="flex flex-wrap items-center justify-between gap-3 py-2 text-[12.5px]">
@@ -287,6 +288,7 @@ export function WarehouseRequisitionPanel() {
   const [catalogTab, setCatalogTab] = useState<CatalogTab>("in_stock");
   const [catalogPage, setCatalogPage] = useState(1);
   const [selectedQtyMap, setSelectedQtyMap] = useState<Record<string, number>>({});
+  const [qtyDraftText, setQtyDraftText] = useState<Record<string, string>>({});
   const [statusFilter, setStatusFilter] = useState<ReqStatusFilter>("all");
   const [reqPage, setReqPage] = useState(1);
   const [retPage, setRetPage] = useState(1);
@@ -297,6 +299,7 @@ export function WarehouseRequisitionPanel() {
     lines: InventoryRequisitionLine[];
   } | null>(null);
   const [returnQtyMap, setReturnQtyMap] = useState<Record<string, number>>({});
+  const [returnDraftText, setReturnDraftText] = useState<Record<string, string>>({});
 
   const catalogById = useMemo(() => {
     const map = new Map<string, InventoryCatalogPart>();
@@ -369,6 +372,12 @@ export function WarehouseRequisitionPanel() {
   );
 
   const setPartQty = (part: InventoryCatalogPart, nextQty: number) => {
+    setQtyDraftText((prev) => {
+      if (!(part.id in prev)) return prev;
+      const next = { ...prev };
+      delete next[part.id];
+      return next;
+    });
     const rounded = Number.isFinite(nextQty) ? Math.round(nextQty * 1000) / 1000 : 0;
     const clamped = Math.max(0, Math.min(part.available, rounded));
     setSelectedQtyMap((prev) => {
@@ -393,6 +402,7 @@ export function WarehouseRequisitionPanel() {
           : "Requisition submitted to Warehouse for approval",
       );
       setSelectedQtyMap({});
+      setQtyDraftText({});
       setSearch("");
       setDrawerOpen(false);
     } catch (err) {
@@ -409,13 +419,14 @@ export function WarehouseRequisitionPanel() {
       const summary = returnTotalsByLineId[line.id.toLowerCase()];
       const remaining = Math.max(
         0,
-        line.quantity - (summary?.approved ?? 0) - (summary?.pending ?? 0),
+        roundQty(line.quantity - (summary?.approved ?? 0) - (summary?.pending ?? 0)),
       );
       if (remaining > 0) {
         initialQty[line.id] = remaining;
       }
     }
     setReturnQtyMap(initialQty);
+    setReturnDraftText({});
     setReturnTarget({ requisition: req, lines });
   };
 
@@ -428,7 +439,7 @@ export function WarehouseRequisitionPanel() {
         const summary = returnTotalsByLineId[line.id.toLowerCase()];
         const remaining = Math.max(
           0,
-          line.quantity - (summary?.approved ?? 0) - (summary?.pending ?? 0),
+          roundQty(line.quantity - (summary?.approved ?? 0) - (summary?.pending ?? 0)),
         );
         return { line, part, policy, remaining };
       })
@@ -633,7 +644,11 @@ export function WarehouseRequisitionPanel() {
                       </button>
 
                       <div className="flex items-center gap-2 shrink-0">
-                        {ret.status === "pending" && canCreateRequisition && (
+                        {ret.status === "pending" &&
+                          canCreateRequisition &&
+                          (!currentUserId ||
+                            !ret.returnedBy ||
+                            ret.returnedBy.toLowerCase() === currentUserId.toLowerCase()) && (
                           <ConfirmPopover
                             trigger={
                               <button
@@ -704,7 +719,7 @@ export function WarehouseRequisitionPanel() {
                       <button
                         type="button"
                         disabled={safeRetPage <= 1}
-                        onClick={() => setRetPage((p) => Math.max(1, p - 1))}
+                        onClick={() => setRetPage(Math.max(1, safeRetPage - 1))}
                         className="cursor-pointer flex h-7 w-7 items-center justify-center rounded border border-line bg-surface hover:bg-chrome disabled:opacity-40"
                       >
                         <ChevronLeft className="h-3.5 w-3.5" />
@@ -715,7 +730,7 @@ export function WarehouseRequisitionPanel() {
                       <button
                         type="button"
                         disabled={safeRetPage >= totalRetPages}
-                        onClick={() => setRetPage((p) => Math.min(totalRetPages, p + 1))}
+                        onClick={() => setRetPage(Math.min(totalRetPages, safeRetPage + 1))}
                         className="cursor-pointer flex h-7 w-7 items-center justify-center rounded border border-line bg-surface hover:bg-chrome disabled:opacity-40"
                       >
                         <ChevronRight className="h-3.5 w-3.5" />
@@ -812,7 +827,11 @@ export function WarehouseRequisitionPanel() {
                     </button>
 
                     <div className="flex items-center gap-2 shrink-0">
-                      {req.status === "pending" && canCreateRequisition && (
+                      {req.status === "pending" &&
+                        canCreateRequisition &&
+                        (!currentUserId ||
+                          !req.requestedBy ||
+                          req.requestedBy.toLowerCase() === currentUserId.toLowerCase()) && (
                         <ConfirmPopover
                           trigger={
                             <button
@@ -892,7 +911,7 @@ export function WarehouseRequisitionPanel() {
                     <button
                       type="button"
                       disabled={safeReqPage <= 1}
-                      onClick={() => setReqPage((p) => Math.max(1, p - 1))}
+                      onClick={() => setReqPage(Math.max(1, safeReqPage - 1))}
                       className="cursor-pointer flex h-7 w-7 items-center justify-center rounded border border-line bg-surface hover:bg-chrome disabled:opacity-40"
                     >
                       <ChevronLeft className="h-3.5 w-3.5" />
@@ -903,7 +922,7 @@ export function WarehouseRequisitionPanel() {
                     <button
                       type="button"
                       disabled={safeReqPage >= totalReqPages}
-                      onClick={() => setReqPage((p) => Math.min(totalReqPages, p + 1))}
+                      onClick={() => setReqPage(Math.min(totalReqPages, safeReqPage + 1))}
                       className="cursor-pointer flex h-7 w-7 items-center justify-center rounded border border-line bg-surface hover:bg-chrome disabled:opacity-40"
                     >
                       <ChevronRight className="h-3.5 w-3.5" />
@@ -1026,7 +1045,10 @@ export function WarehouseRequisitionPanel() {
               {draftEntries.length > 0 && (
                 <button
                   type="button"
-                  onClick={() => setSelectedQtyMap({})}
+                  onClick={() => {
+                    setSelectedQtyMap({});
+                    setQtyDraftText({});
+                  }}
                   className="cursor-pointer text-[11.5px] font-medium text-ink-muted hover:text-danger hover:underline"
                 >
                   {lang === "th" ? "ล้างที่เลือก" : "Clear all"}
@@ -1110,7 +1132,7 @@ export function WarehouseRequisitionPanel() {
                     </div>
 
                     <div className="shrink-0">
-                      {qty === 0 ? (
+                      {qty === 0 && !(part.id in qtyDraftText) ? (
                         <Button
                           type="button"
                           size="sm"
@@ -1136,9 +1158,37 @@ export function WarehouseRequisitionPanel() {
                             step="any"
                             min={0.001}
                             max={part.available}
-                            value={qty}
-                            onChange={(e) => setPartQty(part, Number(e.target.value))}
-                            className="h-7 w-11 border-x border-line text-center font-mono text-[12px] font-semibold text-ink outline-none"
+                            value={part.id in qtyDraftText ? qtyDraftText[part.id] : qty}
+                            onChange={(e) => {
+                              const raw = e.target.value;
+                              setQtyDraftText((prev) => ({ ...prev, [part.id]: raw }));
+                              const parsed = Number(raw);
+                              if (raw !== "" && Number.isFinite(parsed) && parsed >= 0.001) {
+                                const clamped = Math.min(part.available, roundQty(parsed));
+                                setSelectedQtyMap((prev) => ({ ...prev, [part.id]: clamped }));
+                              } else {
+                                setSelectedQtyMap((prev) => {
+                                  if (!(part.id in prev)) return prev;
+                                  const next = { ...prev };
+                                  delete next[part.id];
+                                  return next;
+                                });
+                              }
+                            }}
+                            onBlur={() => {
+                              const raw = qtyDraftText[part.id];
+                              if (raw === undefined) return;
+                              const parsed = Number(raw);
+                              if (!raw || !Number.isFinite(parsed) || parsed <= 0) {
+                                setPartQty(part, 0);
+                              } else if (parsed < 0.001) {
+                                toast.error(lang === "th" ? "จำนวนขั้นต่ำคือ 0.001" : "Minimum quantity is 0.001");
+                                setPartQty(part, 0);
+                              } else {
+                                setPartQty(part, parsed);
+                              }
+                            }}
+                            className="h-7 w-12 border-x border-line text-center font-mono text-[12px] font-semibold text-ink outline-none"
                           />
                           <button
                             type="button"
@@ -1175,7 +1225,7 @@ export function WarehouseRequisitionPanel() {
                 <button
                   type="button"
                   disabled={safeCatalogPage <= 1}
-                  onClick={() => setCatalogPage((p) => Math.max(1, p - 1))}
+                  onClick={() => setCatalogPage(Math.max(1, safeCatalogPage - 1))}
                   className="cursor-pointer flex h-7 w-7 items-center justify-center rounded border border-line bg-surface hover:bg-chrome disabled:opacity-40"
                 >
                   <ChevronLeft className="h-3.5 w-3.5" />
@@ -1186,7 +1236,7 @@ export function WarehouseRequisitionPanel() {
                 <button
                   type="button"
                   disabled={safeCatalogPage >= totalCatalogPages}
-                  onClick={() => setCatalogPage((p) => Math.min(totalCatalogPages, p + 1))}
+                  onClick={() => setCatalogPage(Math.min(totalCatalogPages, safeCatalogPage + 1))}
                   className="cursor-pointer flex h-7 w-7 items-center justify-center rounded border border-line bg-surface hover:bg-chrome disabled:opacity-40"
                 >
                   <ChevronRight className="h-3.5 w-3.5" />
@@ -1325,12 +1375,18 @@ export function WarehouseRequisitionPanel() {
                         <div className="inline-flex items-center rounded-md border border-line bg-surface overflow-hidden">
                           <button
                             type="button"
-                            onClick={() =>
+                            onClick={() => {
+                              setReturnDraftText((prev) => {
+                                if (!(line.id in prev)) return prev;
+                                const next = { ...prev };
+                                delete next[line.id];
+                                return next;
+                              });
                               setReturnQtyMap((prev) => ({
                                 ...prev,
-                                [line.id]: Math.max(0, qty - 1),
-                              }))
-                            }
+                                [line.id]: Math.max(0, roundQty(qty - 1)),
+                              }));
+                            }}
                             className="cursor-pointer flex h-7 w-7 items-center justify-center text-ink-muted hover:bg-chrome"
                           >
                             <Minus className="h-3 w-3" />
@@ -1340,23 +1396,58 @@ export function WarehouseRequisitionPanel() {
                             step="any"
                             min={0}
                             max={remaining}
-                            value={qty}
+                            value={line.id in returnDraftText ? returnDraftText[line.id] : qty}
                             onChange={(e) => {
-                              const rawNum = Number(e.target.value) || 0;
-                              const next = Math.max(0, Math.min(remaining, Math.round(rawNum * 1000) / 1000));
-                              setReturnQtyMap((prev) => ({ ...prev, [line.id]: next }));
+                              const raw = e.target.value;
+                              setReturnDraftText((prev) => ({ ...prev, [line.id]: raw }));
+                              const parsed = Number(raw);
+                              if (raw === "" || !Number.isFinite(parsed) || parsed <= 0) {
+                                setReturnQtyMap((prev) => ({ ...prev, [line.id]: 0 }));
+                              } else if (parsed >= 0.001) {
+                                const next = Math.min(remaining, roundQty(parsed));
+                                setReturnQtyMap((prev) => ({ ...prev, [line.id]: next }));
+                              } else {
+                                setReturnQtyMap((prev) => ({ ...prev, [line.id]: 0 }));
+                              }
+                            }}
+                            onBlur={() => {
+                              const raw = returnDraftText[line.id];
+                              if (raw === undefined) return;
+                              const parsed = Number(raw);
+                              setReturnDraftText((prev) => {
+                                const next = { ...prev };
+                                delete next[line.id];
+                                return next;
+                              });
+                              if (!raw || !Number.isFinite(parsed) || parsed <= 0) {
+                                setReturnQtyMap((prev) => ({ ...prev, [line.id]: 0 }));
+                              } else if (parsed < 0.001) {
+                                toast.error(lang === "th" ? "จำนวนขั้นต่ำคือ 0.001" : "Minimum quantity is 0.001");
+                                setReturnQtyMap((prev) => ({ ...prev, [line.id]: 0 }));
+                              } else {
+                                setReturnQtyMap((prev) => ({
+                                  ...prev,
+                                  [line.id]: Math.min(remaining, roundQty(parsed)),
+                                }));
+                              }
                             }}
                             className="h-7 w-12 border-x border-line text-center font-mono text-[12px] font-semibold text-ink outline-none"
                           />
                           <button
                             type="button"
                             disabled={qty >= remaining}
-                            onClick={() =>
+                            onClick={() => {
+                              setReturnDraftText((prev) => {
+                                if (!(line.id in prev)) return prev;
+                                const next = { ...prev };
+                                delete next[line.id];
+                                return next;
+                              });
                               setReturnQtyMap((prev) => ({
                                 ...prev,
-                                [line.id]: Math.min(remaining, qty + 1),
-                              }))
-                            }
+                                [line.id]: Math.min(remaining, roundQty(qty + 1)),
+                              }));
+                            }}
                             className="cursor-pointer flex h-7 w-7 items-center justify-center text-ink-muted hover:bg-chrome disabled:opacity-40"
                           >
                             <Plus className="h-3 w-3" />
@@ -1364,9 +1455,15 @@ export function WarehouseRequisitionPanel() {
                         </div>
                         <button
                           type="button"
-                          onClick={() =>
-                            setReturnQtyMap((prev) => ({ ...prev, [line.id]: remaining }))
-                          }
+                          onClick={() => {
+                            setReturnDraftText((prev) => {
+                              if (!(line.id in prev)) return prev;
+                              const next = { ...prev };
+                              delete next[line.id];
+                              return next;
+                            });
+                            setReturnQtyMap((prev) => ({ ...prev, [line.id]: remaining }));
+                          }}
                           className="cursor-pointer rounded border border-emerald-200 bg-emerald-50 px-2 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100"
                         >
                           {lang === "th" ? "ทั้งหมด" : "Max"}

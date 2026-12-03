@@ -39,11 +39,11 @@ const baseSchema = z.object({
   scheduleEnd: z.string().min(1, "กรุณาระบุวันสิ้นสุดตามแผน (End date is required)"),
   estimatedHours: z.preprocess(
     (v) => (v === "" || v === undefined ? undefined : Number(v)),
-    z.number().min(0, "Hours cannot be negative").optional(),
+    z.number({ invalid_type_error: "Hours must be a valid number" }).finite("Hours must be a valid number").min(0, "Hours cannot be negative").optional(),
   ),
   estimatedCost: z.preprocess(
     (v) => (v === "" || v === undefined ? undefined : Number(v)),
-    z.number().min(0, "Cost cannot be negative").optional(),
+    z.number({ invalid_type_error: "Cost must be a valid number" }).finite("Cost must be a valid number").min(0, "Cost cannot be negative").optional(),
   ),
   billable: z.boolean(),
   notes: z.string().optional(),
@@ -158,8 +158,18 @@ export function WorkOrderDrawer({
             status: workOrder.status || "open",
             scheduleStart: start,
             scheduleEnd: end,
-            estimatedHours: workOrder.estimatedHours ? Number(workOrder.estimatedHours) : undefined,
-            estimatedCost: workOrder.estimatedCost ? Number(workOrder.estimatedCost) : undefined,
+            estimatedHours:
+              workOrder.estimatedHours !== null &&
+              workOrder.estimatedHours !== undefined &&
+              String(workOrder.estimatedHours) !== ""
+                ? Number(workOrder.estimatedHours)
+                : undefined,
+            estimatedCost:
+              workOrder.estimatedCost !== null &&
+              workOrder.estimatedCost !== undefined &&
+              String(workOrder.estimatedCost) !== ""
+                ? Number(workOrder.estimatedCost)
+                : undefined,
             billable: workOrder.billable ?? true,
             notes: workOrder.notes ?? "",
           }
@@ -184,6 +194,7 @@ export function WorkOrderDrawer({
   };
 
   const onSubmit = async (values: FormValues) => {
+    if (isPending) return;
     setFormError(null);
     if (minProjectDate && values.scheduleStart < minProjectDate) {
       const msg = lang === "th"
@@ -294,7 +305,7 @@ export function WorkOrderDrawer({
         </div>
       )}
     >
-      <form className="space-y-4" onSubmit={handleSubmit(onSubmit, onInvalid)}>
+      <form noValidate className="space-y-4" onSubmit={handleSubmit(onSubmit, onInvalid)}>
         <FormAlert message={formError} />
 
         {/* Row 1: Title + Work Type */}

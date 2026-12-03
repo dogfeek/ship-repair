@@ -243,6 +243,14 @@ export function useCreateInventoryRequisition() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (input: { lines: { partId: string; quantity: number }[] }) => {
+      if (!input.lines || input.lines.length === 0) {
+        throw new Error("กรุณาเลือกอะไหล่อย่างน้อย 1 รายการ");
+      }
+      for (const l of input.lines) {
+        if (!Number.isFinite(l.quantity) || l.quantity < 0.001) {
+          throw new Error("จำนวนขอเบิกต้องมากกว่าหรือเท่ากับ 0.001");
+        }
+      }
       return apiClient.post<unknown>("/inventory/requisitions", {
         lines: input.lines,
       });
@@ -362,6 +370,14 @@ export function useCreateInventoryReturn() {
       lines: { requisitionLineId: string; quantity: number }[];
       evidenceImagePath?: string;
     }) => {
+      if (!input.lines || input.lines.length === 0) {
+        throw new Error("กรุณาเลือกรายการอะไหล่ที่ต้องการคืนอย่างน้อย 1 รายการ");
+      }
+      for (const l of input.lines) {
+        if (!Number.isFinite(l.quantity) || l.quantity < 0.001) {
+          throw new Error("จำนวนส่งคืนต้องมากกว่าหรือเท่ากับ 0.001");
+        }
+      }
       return apiClient.post<unknown>("/inventory/returns", input);
     },
     onSuccess: () => {

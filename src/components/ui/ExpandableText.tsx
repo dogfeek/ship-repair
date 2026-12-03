@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useLanguage } from "@/contexts/language.tsx";
 import { cn } from "@/lib/utils.ts";
 
@@ -24,16 +24,22 @@ export function ExpandableText({
   const { lang } = useLanguage();
   const [expanded, setExpanded] = useState(false);
 
-  const normalizedSingle = text.replace(/\s+/g, " ").trim();
-  const lines = text.split("\n").map((l) => l.trimEnd());
+  const safeText = typeof text === "string" ? text : text == null ? "" : String(text);
+
+  useEffect(() => {
+    setExpanded(false);
+  }, [safeText]);
+
+  const normalizedSingle = safeText.replace(/\s+/g, " ").trim();
+  const lines = safeText.split("\n").map((l) => l.trimEnd());
   const isOverflowing = singleLinePreview
     ? normalizedSingle.length > maxChars
-    : text.length > maxChars || lines.length > maxLines;
+    : safeText.length > maxChars || lines.length > maxLines;
 
   if (!isOverflowing) {
     return (
       <p className={cn(singleLinePreview ? "truncate" : "whitespace-pre-wrap", className)}>
-        {singleLinePreview ? normalizedSingle : text}
+        {singleLinePreview ? normalizedSingle : safeText}
       </p>
     );
   }

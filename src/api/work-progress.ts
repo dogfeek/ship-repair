@@ -84,6 +84,9 @@ export function useCreateWorkProgress(workOrderId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (input: CreateWorkProgressInput) => {
+      if (!Number.isFinite(input.progressPercent)) {
+        throw new Error("เปอร์เซ็นต์ความคืบหน้าไม่ถูกต้อง");
+      }
       const pct = Math.max(0, Math.min(100, Math.round(input.progressPercent)));
       const trimmedNotes = input.notes?.trim();
       const payload: Record<string, unknown> = {

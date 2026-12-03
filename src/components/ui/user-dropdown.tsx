@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/dropdown-menu.tsx";
 import { useCurrentUser } from "@/contexts/current-user.tsx";
 import { useLanguage } from "@/contexts/language.tsx";
+import { PERMISSIONS } from "@/lib/permissions.ts";
 import { cn } from "@/lib/utils.ts";
 
 function getInitials(name: string): string {
@@ -46,7 +47,11 @@ export function UserDropdown({
   onLogout: () => void | Promise<void>;
 }) {
   const navigate = useNavigate();
-  const { user, roles } = useCurrentUser();
+  const { user, roles, hasPermission } = useCurrentUser();
+  const canReadReports = hasPermission(PERMISSIONS.TECHNICIAN_REPORTS_READ);
+  const canEditSettings =
+    hasPermission(PERMISSIONS.WORK_ORDERS_UPDATE) ||
+    hasPermission(PERMISSIONS.PROJECTS_UPDATE);
   const { lang, t } = useLanguage();
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
@@ -170,20 +175,25 @@ export function UserDropdown({
             </div>
           )}
 
-          <DropdownMenuSeparator />
-
-          {/* Real Working App Actions */}
-          <DropdownMenuGroup>
-            <DropdownMenuItem onClick={() => navigate("/reports")} className="gap-2 font-medium text-ink">
-              <FileText className="h-4 w-4 text-ink-muted" />
-              <span>{t.nav.reports}</span>
-            </DropdownMenuItem>
-
-            <DropdownMenuItem onClick={() => navigate("/settings")} className="gap-2 font-medium text-ink">
-              <Tags className="h-4 w-4 text-ink-muted" />
-              <span>{t.nav.settings}</span>
-            </DropdownMenuItem>
-          </DropdownMenuGroup>
+          {(canReadReports || canEditSettings) && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuGroup>
+                {canReadReports && (
+                  <DropdownMenuItem onClick={() => navigate("/reports")} className="gap-2 font-medium text-ink">
+                    <FileText className="h-4 w-4 text-ink-muted" />
+                    <span>{t.nav.reports}</span>
+                  </DropdownMenuItem>
+                )}
+                {canEditSettings && (
+                  <DropdownMenuItem onClick={() => navigate("/settings")} className="gap-2 font-medium text-ink">
+                    <Tags className="h-4 w-4 text-ink-muted" />
+                    <span>{t.nav.settings}</span>
+                  </DropdownMenuItem>
+                )}
+              </DropdownMenuGroup>
+            </>
+          )}
         </section>
 
         {/* Bottom Separated Logout Section */}

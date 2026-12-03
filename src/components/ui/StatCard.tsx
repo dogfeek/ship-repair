@@ -96,7 +96,9 @@ export function StatCard({
 }) {
   const styles = TONE_STYLES[tone];
   const clampedProgress =
-    typeof progress === "number" ? Math.max(0, Math.min(100, Math.round(progress))) : undefined;
+    typeof progress === "number" && Number.isFinite(progress)
+      ? Math.max(0, Math.min(100, Math.round(progress)))
+      : undefined;
 
   const baseClassName = cn(
     "group relative w-full overflow-hidden rounded-(--radius-lg) border border-line bg-surface p-5 text-left shadow-2xs transition-colors duration-150 hover:shadow-[0_8px_20px_-8px_rgba(11,31,58,0.14)]",

@@ -290,7 +290,7 @@ export function CommandPalette({
     if (entry.to) {
       if (entry.group !== "nav") {
         saveRecentRoute({
-          id: entry.id,
+          id: entry.id.replace(/^recent-/, ""),
           label: entry.label,
           meta: entry.meta,
           to: entry.to,
@@ -334,9 +334,12 @@ export function CommandPalette({
                 } else if (e.key === "End") {
                   e.preventDefault();
                   setActiveIdx(entries.length ? entries.length - 1 : 0);
-                } else if (e.key === "Enter" && entries[activeIdx]) {
-                  e.preventDefault();
-                  selectEntry(entries[activeIdx]);
+                } else if (e.key === "Enter") {
+                  const safeIdx = entries.length > 0 ? Math.min(activeIdx, entries.length - 1) : 0;
+                  if (entries[safeIdx]) {
+                    e.preventDefault();
+                    selectEntry(entries[safeIdx]);
+                  }
                 }
               }}
               placeholder={

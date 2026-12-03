@@ -5,7 +5,7 @@ import { Field } from "@/components/ui/Field.tsx";
 import { Input } from "@/components/ui/Input.tsx";
 import { toast } from "sonner";
 import { useLanguage } from "@/contexts/language.tsx";
-import { useCreateTechnician } from "@/api/team-members.ts";
+import { useCreateTechnician, useTeamMembers } from "@/api/team-members.ts";
 import { UserPlus, Clock, Sparkles } from "lucide-react";
 
 export function AddTechnicianDrawer({
@@ -17,6 +17,7 @@ export function AddTechnicianDrawer({
 }) {
   const { lang, t } = useLanguage();
   const createTechnician = useCreateTechnician();
+  const { data: teamMembers = [] } = useTeamMembers();
 
   const [name, setName] = useState("");
   const [employeeCode, setEmployeeCode] = useState("");
@@ -55,9 +56,33 @@ export function AddTechnicianDrawer({
       toast.error(lang === "th" ? "กรุณาระบุรหัสพนักงานช่าง (Employee Code is required)" : "Please enter employee code");
       return;
     }
+    const normalizedCode = employeeCode.trim().toLowerCase();
+    if (teamMembers.some((m) => (m.profile?.employeeCode ?? "").trim().toLowerCase() === normalizedCode)) {
+      toast.error(
+        lang === "th"
+          ? `รหัสพนักงาน "${employeeCode.trim()}" มีอยู่ในระบบแล้ว`
+          : `Employee code "${employeeCode.trim()}" already exists`,
+      );
+      return;
+    }
     if (!roleTitleTh.trim() && !specializationTh.trim()) {
       toast.error(lang === "th" ? "กรุณาระบุตำแหน่งหรือความชำนาญการของช่าง" : "Please specify technician role or specialization");
       return;
+    }
+    if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim())) {
+      toast.error(lang === "th" ? "รูปแบบอีเมลไม่ถูกต้อง" : "Please enter a valid email address");
+      return;
+    }
+    let parsedYears: number | undefined;
+    if (years.trim() !== "") {
+      const yNum = Number(years.trim());
+      if (!Number.isFinite(yNum) || yNum < 0) {
+        toast.error(
+          lang === "th" ? "ประสบการณ์ (ปี) ต้องเป็นตัวเลขที่ไม่ติดลบ" : "Years of experience must be a valid non-negative number",
+        );
+        return;
+      }
+      parsedYears = yNum;
     }
 
     const skills = skillsRaw
@@ -74,7 +99,7 @@ export function AddTechnicianDrawer({
         skills: skills.length > 0 ? skills : undefined,
         phone: phone.trim() || undefined,
         email: email.trim() || undefined,
-        yearsOfExperience: years.trim() === "" ? undefined : Math.max(0, Number(years) || 0),
+        yearsOfExperience: parsedYears,
       });
 
       toast.success(
@@ -171,12 +196,11 @@ export function AddTechnicianDrawer({
         </div>
 
         <div className="grid grid-cols-2 gap-3">
-          <Field label={lang === "th" ? "ตำแหน่ง / บทบาท *" : "Role / Position *"} required>
+          <Field label={lang === "th" ? "ตำแหน่ง / บทบาท" : "Role / Position"}>
             <Input
               value={roleTitleTh}
               onChange={(e) => setRoleTitleTh(e.target.value)}
               placeholder={lang === "th" ? "เช่น ช่างเครื่องกลเรือ, ช่างไฟฟ้าเรือ" : "e.g. Marine Mechanical Tech"}
-              required
             />
           </Field>
 

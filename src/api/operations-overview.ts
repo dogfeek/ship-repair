@@ -45,6 +45,7 @@ export function useOperationsOverview() {
     PERMISSIONS.PROJECTS_READ,
     PERMISSIONS.WORK_ORDERS_READ,
   ]);
+  const canReadWorkOrders = hasAnyPermission(permissions, [PERMISSIONS.WORK_ORDERS_READ]);
   const canReadDispatches = hasAnyPermission(permissions, [
     PERMISSIONS.WORK_ASSIGNMENTS_READ,
   ]);
@@ -89,7 +90,7 @@ export function useOperationsOverview() {
         const list = await apiClient.get<ProjectWorkOrder[]>(`/projects/${p.id}/work-orders`);
         return Array.isArray(list) ? list.map(normalizeProjectWorkOrder) : [];
       },
-      enabled: canReadVessels && !!p.id,
+      enabled: canReadWorkOrders && !!p.id,
     })),
   });
 
@@ -195,6 +196,7 @@ export function useOperationsOverview() {
     projectQueries.some((q) => q.isLoading) ||
     workOrderQueries.some((q) => q.isLoading) ||
     dispatchesQuery.isLoading ||
+    teamQuery.isLoading ||
     workSessionsQuery.isLoading ||
     reportsQuery.isLoading;
 
@@ -203,6 +205,7 @@ export function useOperationsOverview() {
     projectQueries.some((q) => q.isFetching) ||
     workOrderQueries.some((q) => q.isFetching) ||
     dispatchesQuery.isFetching ||
+    teamQuery.isFetching ||
     workSessionsQuery.isFetching ||
     reportsQuery.isFetching;
 
@@ -210,9 +213,9 @@ export function useOperationsOverview() {
     q.isError && !(q.error instanceof ApiError && q.error.statusCode === 403);
 
   const isError =
-    vesselsQuery.isError ||
-    projectQueries.some((q) => q.isError) ||
-    workOrderQueries.some((q) => q.isError) ||
+    isNonAuthError(vesselsQuery) ||
+    projectQueries.some((q) => isNonAuthError(q)) ||
+    workOrderQueries.some((q) => isNonAuthError(q)) ||
     isNonAuthError(dispatchesQuery) ||
     isNonAuthError(teamQuery) ||
     isNonAuthError(workSessionsQuery) ||

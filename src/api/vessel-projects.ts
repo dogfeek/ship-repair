@@ -48,7 +48,10 @@ export type CreateVesselProjectInput = {
   ownerName?: string;
 };
 
-export type UpdateVesselProjectInput = Partial<CreateVesselProjectInput>;
+export type UpdateVesselProjectInput = Partial<Omit<CreateVesselProjectInput, "clientId" | "budget">> & {
+  clientId?: string | null;
+  budget?: number | null;
+};
 
 const key = (vesselId: string) => ["vessels", vesselId, "projects"] as const;
 

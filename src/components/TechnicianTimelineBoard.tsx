@@ -862,8 +862,8 @@ export function TechnicianTimelineBoard({
       ) : (
         /* Week Calendar View */
         <div className="overflow-x-auto">
-          <div className="min-w-[900px]">
-            <div className="grid grid-cols-[200px_repeat(7,1fr)] border-b border-line bg-chrome">
+          <div className="min-w-[760px]">
+            <div className="grid grid-cols-[156px_repeat(7,minmax(0,1fr))] border-b border-line bg-chrome">
               <div className="px-4 py-2.5 text-[11.5px] font-semibold uppercase tracking-wider text-ink-muted border-r border-line">
                 {lang === "th" ? "ช่างเทคนิค" : "Technician"}
               </div>
@@ -905,12 +905,12 @@ export function TechnicianTimelineBoard({
                 return (
                   <div
                     key={tech.id}
-                    className="grid grid-cols-[200px_repeat(7,1fr)] min-h-[68px] transition-colors"
+                    className="grid grid-cols-[156px_repeat(7,minmax(0,1fr))] min-h-[56px] transition-colors"
                   >
                     <button
                       type="button"
                       onClick={() => onSelectTechnician(tech)}
-                      className="flex items-center justify-between gap-2 px-4 py-2.5 text-left border-r border-line hover:bg-chrome/40 cursor-pointer"
+                      className="flex items-center justify-between gap-2 px-3 py-2.5 text-left border-r border-line hover:bg-chrome/40 cursor-pointer"
                     >
                       <div className="min-w-0">
                         <div className="truncate text-[13px] font-semibold text-ink">{tech.name}</div>
@@ -958,7 +958,7 @@ export function TechnicianTimelineBoard({
                             handleCellDrop(tech, ymd);
                           }}
                           className={cn(
-                            "p-1.5 space-y-1 border-r border-line/50 last:border-r-0 transition-colors",
+                            "min-w-0 flex flex-col justify-center p-1 space-y-1 border-r border-line/50 last:border-r-0 transition-colors",
                             leave && !cellEval && "bg-purple-50/50",
                             isToday && !leave && !cellEval && "bg-accent-tint/30",
                             cellEval?.status === "free" &&
@@ -993,7 +993,7 @@ export function TechnicianTimelineBoard({
                                 )}
                                 title={`${code} (${d.startTime}-${d.endTime})`}
                               >
-                                <div className="flex items-center gap-1 font-mono font-bold truncate">
+                                <div className="flex items-center gap-1 font-mono font-bold text-[10px] leading-tight">
                                   {d.status === "completed" && <Check className="h-3 w-3 shrink-0 text-[#059669]" />}
                                   {d.status === "in_progress" && (
                                     <span className="relative flex h-2 w-2 shrink-0 items-center justify-center">
@@ -1001,7 +1001,7 @@ export function TechnicianTimelineBoard({
                                       <span className="relative h-2 w-2 rounded-full bg-[#2563EB]" />
                                     </span>
                                   )}
-                                  <span className="truncate">{code}</span>
+                                  <span className="break-all">{code}</span>
                                 </div>
                                 <div className="font-mono text-[10px] opacity-85">
                                   {d.startTime}-{d.endTime}

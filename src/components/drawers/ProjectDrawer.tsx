@@ -42,7 +42,11 @@ const baseSchema = z.object({
   dueDate: z.string().optional(),
   budget: z.preprocess(
     (v) => (v === "" || v === undefined ? undefined : Number(v)),
-    z.number({ invalid_type_error: "Budget must be a valid number" }).min(0, "Budget cannot be negative").optional(),
+    z
+      .number({ invalid_type_error: "Budget must be a valid number" })
+      .finite("Budget must be a valid number")
+      .min(0, "Budget cannot be negative")
+      .optional(),
   ),
 });
 
@@ -215,7 +219,13 @@ export function ProjectDrawer({
     if (isPending) return;
     const payload = {
       ...values,
-      clientId: values.clientId === NO_CLIENT ? undefined : values.clientId,
+      clientId:
+        values.clientId === NO_CLIENT || !values.clientId
+          ? isEditing
+            ? null
+            : undefined
+          : values.clientId,
+      budget: isEditing ? (values.budget ?? null) : values.budget,
       berthArrivalDate: values.berthArrivalDate || undefined,
       berthDepartureDate: values.berthDepartureDate || undefined,
       startDate: values.startDate || values.berthArrivalDate || undefined,
@@ -227,7 +237,11 @@ export function ProjectDrawer({
         await updateProject.mutateAsync(payload);
         toast.success(lang === "th" ? "บันทึกการแก้ไขโครงการสำเร็จ" : "Project updated successfully");
       } else {
-        await createProject.mutateAsync(payload);
+        await createProject.mutateAsync({
+          ...payload,
+          clientId: payload.clientId ?? undefined,
+          budget: payload.budget ?? undefined,
+        });
         toast.success(lang === "th" ? "สร้างโครงการซ่อมเรือใหม่สำเร็จ" : "Project created successfully");
       }
       onOpenChange(false);
@@ -284,7 +298,7 @@ export function ProjectDrawer({
         </div>
       )}
     >
-      <form className="space-y-4" onSubmit={handleSubmit(onSubmit, onInvalid)}>
+      <form noValidate className="space-y-4" onSubmit={handleSubmit(onSubmit, onInvalid)}>
         <FormAlert message={formError} />
 
         {/* Section 1: Project & Client */}

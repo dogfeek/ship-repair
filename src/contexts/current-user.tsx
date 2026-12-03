@@ -2,7 +2,8 @@
 // current-user.tsx verbatim (same backend, same login/token/SSO/401
 // mechanism; "use the same authentication method as ems-frontend...
 // reuse its patterns, do not invent a new scheme").
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { login as apiLogin, fetchMe, ssoHydrate, ssoLogout } from "@/api/auth.ts";
 import { AUTH_TOKEN_STORAGE_KEY, setAuthToken, setUnauthorizedHandler, ApiError } from "@/api/client.ts";
@@ -50,24 +51,31 @@ type CurrentUserContextValue = {
 const CurrentUserContext = createContext<CurrentUserContextValue | null>(null);
 
 export function CurrentUserProvider({ children }: { children: ReactNode }) {
+  const queryClient = useQueryClient();
   const [token, setToken] = useState<string | null>(readStoredToken);
   const [user, setUser] = useState<User | null>(null);
   const [roles, setRoles] = useState<string[]>([]);
   const [permissions, setPermissions] = useState<string[]>([]);
-  const [isLoading, setIsLoading] = useState<boolean>(!!token);
+  const [isLoading, setIsLoading] = useState<boolean>(true);
 
   useEffect(() => {
     setAuthToken(token);
   }, [token]);
 
-  const clearSession = () => {
+  const clearSession = useCallback(() => {
     clearStoredToken();
     setAuthToken(null);
     setToken(null);
     setUser(null);
     setRoles([]);
     setPermissions([]);
-  };
+    queryClient.clear();
+    try {
+      sessionStorage.removeItem("sr_recent_routes");
+    } catch {
+      // Ignore storage errors
+    }
+  }, [queryClient]);
 
   // A 401 only means "your session expired" when the user was actually signed
   // in. On a cold start with a stale token (or a failed login attempt) the
@@ -91,7 +99,7 @@ export function CurrentUserProvider({ children }: { children: ReactNode }) {
       clearSession();
     });
     return () => setUnauthorizedHandler(null);
-  }, []);
+  }, [clearSession]);
 
   // Hydrate from a stored token (GET /auth/me), or -- if there is none --
   // try the shared-cookie SSO bridge once before giving up, exactly as
@@ -142,7 +150,7 @@ export function CurrentUserProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [token]);
+  }, [token, clearSession]);
 
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {
@@ -180,6 +188,7 @@ export function CurrentUserProvider({ children }: { children: ReactNode }) {
   // same ordering reason as ems-frontend (clearing the token synchronously
   // would re-run the hydrate effect, racing an in-flight logout).
   const logout = async () => {
+    if (loggingOut.current) return;
     loggingOut.current = true;
     try {
       await ssoLogout();

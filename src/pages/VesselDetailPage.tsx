@@ -67,6 +67,7 @@ function ProjectRow({
   canUpdate: boolean;
   canDelete: boolean;
 }) {
+  const { lang } = useLanguage();
   const update = useUpdateVesselProject(vesselId, project.id);
   const del = useDeleteVesselProject(vesselId);
   const navigate = useNavigate();
@@ -88,7 +89,27 @@ function ProjectRow({
       await del.mutateAsync(project.id);
       toast.success(`Deleted ${project.name}`);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Failed to delete project");
+      const errMsg = err instanceof Error ? err.message : String(err);
+      if (
+        (err instanceof ApiError && err.statusCode === 409) ||
+        errMsg.includes("fk_work_orders_project") ||
+        errMsg.includes("foreign key") ||
+        errMsg.includes("violates RESTRICT")
+      ) {
+        toast.error(
+          lang === "th"
+            ? "ไม่สามารถลบโครงการได้ เนื่องจากยังมีใบสั่งงานผูกอยู่ในโครงการนี้"
+            : "Cannot delete project while work orders are still attached",
+        );
+      } else {
+        toast.error(
+          err instanceof ApiError
+            ? err.message
+            : lang === "th"
+              ? "ไม่สามารถลบโครงการได้"
+              : "Failed to delete project",
+        );
+      }
     }
   };
 
@@ -268,11 +289,12 @@ export default function VesselDetailPage() {
   }, [projects, projectSearch]);
 
   const totalPages = Math.ceil(filteredProjects.length / PAGE_SIZE) || 1;
+  const safeProjectPage = Math.min(projectPage, totalPages);
 
   const paginatedProjects = useMemo(() => {
-    const start = (projectPage - 1) * PAGE_SIZE;
+    const start = (safeProjectPage - 1) * PAGE_SIZE;
     return filteredProjects.slice(start, start + PAGE_SIZE);
-  }, [filteredProjects, projectPage]);
+  }, [filteredProjects, safeProjectPage]);
 
   const handleSearchChange = (val: string) => {
     setProjectSearch(val);
@@ -286,7 +308,27 @@ export default function VesselDetailPage() {
       toast.success(`Deleted ${vessel.name}`);
       navigate("/vessels");
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Failed to delete vessel");
+      const errMsg = err instanceof Error ? err.message : String(err);
+      if (
+        (err instanceof ApiError && err.statusCode === 409) ||
+        errMsg.includes("projects_vessel_id_fkey") ||
+        errMsg.includes("foreign key") ||
+        errMsg.includes("violates RESTRICT")
+      ) {
+        toast.error(
+          lang === "th"
+            ? "ไม่สามารถลบเรือได้ เนื่องจากยังมีโครงการผูกอยู่กับเรือลำนี้"
+            : "Cannot delete vessel while projects are still attached",
+        );
+      } else {
+        toast.error(
+          err instanceof ApiError
+            ? err.message
+            : lang === "th"
+              ? "ไม่สามารถลบเรือได้"
+              : "Failed to delete vessel",
+        );
+      }
     }
   };
 
@@ -325,25 +367,28 @@ export default function VesselDetailPage() {
           description={lang === "th" ? "โครงการซ่อมบำรุงและประวัติการเข้าอู่เรือ" : "Repair projects & maintenance visits"}
           actions={
             <div className="flex flex-wrap items-center gap-2">
-              <div className="relative w-full sm:w-56">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-faint" />
-                <Input
-                  className="h-8 pl-8 pr-7 text-xs"
-                  placeholder="Search projects…"
-                  value={projectSearch}
-                  onChange={(e) => handleSearchChange(e.target.value)}
-                />
-                {projectSearch && (
-                  <button
-                    type="button"
-                    onClick={() => handleSearchChange("")}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-ink-faint hover:text-ink"
-                    aria-label="Clear search"
-                  >
-                    <X className="h-3 w-3" />
-                  </button>
-                )}
-              </div>
+              {activeTab === "projects" && (
+                <div className="relative w-full sm:w-56">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-faint" />
+                  <Input
+                    data-page-search="true"
+                    className="h-8 pl-8 pr-7 text-xs"
+                    placeholder="Search projects…"
+                    value={projectSearch}
+                    onChange={(e) => handleSearchChange(e.target.value)}
+                  />
+                  {projectSearch && (
+                    <button
+                      type="button"
+                      onClick={() => handleSearchChange("")}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-ink-faint hover:text-ink"
+                      aria-label="Clear search"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  )}
+                </div>
+              )}
               {canCreateProject && (
                 <Button size="sm" variant="primary" onClick={() => setNewProjectOpen(true)}>
                   <Plus className="h-4 w-4" />
@@ -581,7 +626,7 @@ export default function VesselDetailPage() {
               </TableBody>
             </Table>
             <Pagination
-              currentPage={projectPage}
+              currentPage={safeProjectPage}
               totalPages={totalPages}
               totalItems={filteredProjects.length}
               pageSize={PAGE_SIZE}

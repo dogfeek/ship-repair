@@ -39,7 +39,7 @@ import { PERMISSIONS } from "@/lib/permissions.ts";
 import { useTeamMembers, type TeamMember } from "@/api/team-members.ts";
 import { useAllWorkSessions } from "@/api/work-sessions.ts";
 import { useAllDispatches, useSyncDispatches, type TechnicianDispatch } from "@/api/technician-dispatches.ts";
-import { useApprovedLeaveRequests } from "@/api/leave-requests.ts";
+import { formatLeaveTypeLabel, getLeaveOnDate, useApprovedLeaveRequests } from "@/api/leave-requests.ts";
 import { useOperationsOverview, type OverviewWorkOrder } from "@/api/operations-overview.ts";
 import { cn } from "@/lib/utils.ts";
 
@@ -154,6 +154,11 @@ export default function TechniciansPage() {
   }, [technicians, query, filterRole, lang, dispatchesByTech]);
 
   const activeCount = technicians.filter((m) => m.isActive).length;
+  const inactiveCount = technicians.filter((m) => !m.isActive).length;
+  const todayStr = useMemo(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  }, []);
   const busyCount = technicians.filter((m) => {
     const list = dispatchesByTech.get(m.id) ?? [];
     return list.some((d) => d.status === "in_progress" || d.status === "scheduled");
@@ -289,6 +294,9 @@ export default function TechniciansPage() {
                 { id: "all", label: lang === "th" ? "ทั้งหมด" : "All", count: technicians.length },
                 { id: "on_task", label: lang === "th" ? "กำลังปฏิบัติงาน" : "On Task", count: busyCount },
                 { id: "active", label: lang === "th" ? "พร้อมรับงาน" : "Active", count: activeCount },
+                ...(inactiveCount > 0
+                  ? [{ id: "inactive" as const, label: lang === "th" ? "พักงาน / ลา" : "Inactive", count: inactiveCount }]
+                  : []),
               ] as const
             ).map((pill) => {
               const active = filterRole === pill.id;
@@ -398,9 +406,12 @@ export default function TechniciansPage() {
               {filtered.map((tech, idx) => {
                 const profile = tech.profile;
                 const techDispatches = dispatchesByTech.get(tech.id) ?? [];
-                const activeJobs = techDispatches.filter((d) => d.status !== "cancelled");
+                const activeJobs = techDispatches.filter(
+                  (d) => d.status !== "cancelled" && d.status !== "completed",
+                );
                 const uniqueDates = Array.from(new Set(activeJobs.map((j) => j.date))).sort();
                 const isBusy = activeJobs.length > 0;
+                const todayLeave = getLeaveOnDate(approvedLeaves, tech.id, todayStr);
                 const empCode = profile?.employeeCode ? `#${profile.employeeCode}` : `TECH-${tech.id.slice(0, 4).toUpperCase()}`;
                 const roleTitle =
                   profile?.roleTitle?.[lang] ?? (lang === "th" ? "ช่างเทคนิคซ่อมเรือ" : "Marine Technician");
@@ -448,22 +459,33 @@ export default function TechniciansPage() {
                       "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold",
                       !tech.isActive
                         ? "border-slate-200 bg-slate-100 text-slate-600"
-                        : isBusy
-                          ? "border-amber-200 bg-amber-50 text-amber-800"
-                          : "border-emerald-300 bg-emerald-50 text-emerald-800",
+                        : todayLeave
+                          ? "border-purple-200 bg-purple-50 text-purple-800"
+                          : isBusy
+                            ? "border-amber-200 bg-amber-50 text-amber-800"
+                            : "border-emerald-300 bg-emerald-50 text-emerald-800",
                     )}
+                    title={todayLeave ? todayLeave.reason || `${todayLeave.startDate} → ${todayLeave.endDate}` : undefined}
                   >
                     <span
                       className={cn(
                         "h-1.5 w-1.5 rounded-full",
-                        !tech.isActive ? "bg-slate-400" : isBusy ? "bg-amber-500" : "bg-emerald-500",
+                        !tech.isActive
+                          ? "bg-slate-400"
+                          : todayLeave
+                            ? "bg-purple-500"
+                            : isBusy
+                              ? "bg-amber-500"
+                              : "bg-emerald-500",
                       )}
                     />
                     {!tech.isActive
                       ? lang === "th" ? "พักงาน / ลา" : "Inactive"
-                      : isBusy
-                        ? lang === "th" ? "มีคิวงาน" : "On Task"
-                        : lang === "th" ? "พร้อมรับงาน" : "Available"}
+                      : todayLeave
+                        ? `${lang === "th" ? "ลางาน" : "On Leave"} · ${formatLeaveTypeLabel(todayLeave.type, lang)}`
+                        : isBusy
+                          ? lang === "th" ? "มีคิวงาน" : "On Task"
+                          : lang === "th" ? "พร้อมรับงาน" : "Available"}
                   </span>
                 </div>
 
