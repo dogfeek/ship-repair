@@ -151,7 +151,10 @@ function normalizeQuotationDetail(res: unknown): QuotationDetail | null {
       unit: r.unit ? String(r.unit) : null,
       unitPrice: Number.isFinite(unitPrice) ? unitPrice : 0,
       total: Number.isFinite(lineTotal) ? lineTotal : 0,
-      partCode: r.part_code || r.partCode || r.sku ? String(r.part_code ?? r.partCode ?? r.sku) : null,
+      partCode:
+        r.part_no || r.partNo || r.part_code || r.partCode || r.sku
+          ? String(r.part_no ?? r.partNo ?? r.part_code ?? r.partCode ?? r.sku)
+          : null,
     });
   }
 

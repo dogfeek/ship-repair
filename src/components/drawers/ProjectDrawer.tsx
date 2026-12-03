@@ -21,7 +21,9 @@ import {
 } from "@/api/vessel-projects.ts";
 import { useClients } from "@/api/clients.ts";
 import { ApiError } from "@/api/client.ts";
+import { useCurrentUser } from "@/contexts/current-user.tsx";
 import { useLanguage } from "@/contexts/language.tsx";
+import { PERMISSIONS } from "@/lib/permissions.ts";
 
 const NO_CLIENT = "__none__";
 
@@ -35,9 +37,7 @@ const baseSchema = z.object({
   berthArrivalDate: z.string().min(1, "กรุณาระบุวันเรือเข้าเทียบท่า (Arrival date is required)"),
   berthDepartureDate: z.string().min(1, "กรุณาระบุวันเรือออกจากท่า (Departure date is required)"),
   portName: z.string().optional(),
-  clientId: z.string().refine((val) => val && val !== NO_CLIENT, {
-    message: "กรุณาเลือกลูกค้า / บริษัทเจ้าของเรือ (Client is required)",
-  }),
+  clientId: z.string().optional(),
   startDate: z.string().optional(),
   dueDate: z.string().optional(),
   budget: z.preprocess(
@@ -151,7 +151,9 @@ export function ProjectDrawer({
   project?: VesselProject | null;
 }) {
   const { lang, t } = useLanguage();
-  const { data: clients } = useClients();
+  const { hasPermission } = useCurrentUser();
+  const canReadClients = hasPermission(PERMISSIONS.CRM_READ);
+  const { data: clients } = useClients({ enabled: canReadClients });
   const createProject = useCreateVesselProject(vesselId);
   const updateProject = useUpdateVesselProject(vesselId, project?.id ?? "");
   const isEditing = !!project;
@@ -310,14 +312,13 @@ export function ProjectDrawer({
             <div className="sm:col-span-5">
               <Field
                 label={lang === "th" ? "ลูกค้า (Client Account)" : "Client Account"}
-                required
                 error={formState.errors.clientId?.message}
               >
                 <Controller
                   control={control}
                   name="clientId"
                   render={({ field }) => (
-                    <Select value={field.value} onValueChange={field.onChange} placeholder="Select client...">
+                    <Select value={field.value ?? NO_CLIENT} onValueChange={field.onChange} placeholder="Select client...">
                       <SelectOption value={NO_CLIENT}>{lang === "th" ? "กรุณาเลือกลูกค้า" : "Select client..."}</SelectOption>
                       {(clients ?? []).map((c) => (
                         <SelectOption key={c.id} value={c.id}>

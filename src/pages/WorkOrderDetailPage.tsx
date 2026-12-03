@@ -154,8 +154,7 @@ export default function WorkOrderDetailPage() {
   const canManageParts = canCreateParts || hasPermission(PERMISSIONS.INVENTORY_UPDATE);
   const canCancelParts = hasPermission(PERMISSIONS.INVENTORY_UPDATE) || hasPermission(PERMISSIONS.INVENTORY_DELETE);
   const canReviewReport = hasPermission(PERMISSIONS.TECHNICIAN_REPORTS_UPDATE);
-  const canReadRequisitions =
-    hasPermission(PERMISSIONS.REQUISITIONS_READ) || hasPermission(PERMISSIONS.INVENTORY_READ);
+  const canReadRequisitions = hasPermission(PERMISSIONS.REQUISITIONS_READ);
   const { data: warehouseRequisitions = [] } = useInventoryRequisitions({
     enabled: canReadRequisitions,
   });
@@ -429,33 +428,6 @@ export default function WorkOrderDetailPage() {
           });
         }
       }
-    }
-
-    // 2.1 Map assignedTo on workOrder if not yet in slots
-    if (workOrder?.assignedTo && !slots.some((s) => s.technicianId === workOrder.assignedTo)) {
-      const member = teamMembers.find((m) => m.id === workOrder.assignedTo);
-      const meta = member?.profile;
-      const name = member?.name || (lang === "th" ? "ช่างเทคนิค" : "Technician");
-      const prelimReport = findReportForTech("", workOrder.assignedTo, name);
-      const slotDate = (prelimReport?.date || workOrder?.scheduleStart || new Date().toISOString()).slice(0, 10);
-      const autoJobCode = workOrder.number || prelimReport?.jobCode || "—";
-      const report = prelimReport || findReportForTech(autoJobCode, workOrder.assignedTo, name);
-
-      slots.push({
-        key: `assigned-${workOrder.assignedTo}`,
-        technicianId: workOrder.assignedTo,
-        technicianName: name,
-        employeeCode: meta?.employeeCode || "—",
-        roleTitle: meta?.roleTitle?.[lang] || (lang === "th" ? "ช่างผู้รับผิดชอบงาน" : "Lead Marine Technician"),
-        phone: meta?.phone,
-        jobCode: autoJobCode,
-        date: slotDate,
-        startTime: "08:00",
-        endTime: "17:00",
-        hours: 8,
-        location: lang === "th" ? "ห้องเครื่องยนต์ใหญ่" : "Main Engine Room",
-        report,
-      });
     }
 
     // 3. Any reports from operations.technician_reports in DB
@@ -809,8 +781,8 @@ export default function WorkOrderDetailPage() {
 
               <Button
                 variant="secondary"
-                onClick={() => {
-                  const opened = openWorkOrderHandoverPrint({
+                onClick={async () => {
+                  const opened = await openWorkOrderHandoverPrint({
                     lang,
                     vesselName: vessel?.name || "—",
                     projectName: project?.name || "—",
@@ -1932,7 +1904,7 @@ export default function WorkOrderDetailPage() {
 
         {/* TAB 3: JOB PARTS & MATERIALS (Warehouse Integration Ready) */}
         {activeTab === "parts" && (
-          isJobPartsUnavailable ? (
+          jobParts.length === 0 || isJobPartsUnavailable ? (
             <WarehouseRequisitionPanel />
           ) : (
             <div className="space-y-6">

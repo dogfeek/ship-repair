@@ -253,9 +253,9 @@ async function syncWorkOrderNumericColumns(
 ) {
   const patch: Record<string, unknown> = {};
   if (input.jobSystem !== undefined) patch.jobSystem = input.jobSystem;
-  if (typeof input.estimatedHours === "number") patch.estimatedHours = input.estimatedHours;
-  if (typeof input.actualHours === "number") patch.actualHours = input.actualHours;
-  if (typeof input.estimatedCost === "number") patch.estimatedCost = input.estimatedCost;
+  if (input.estimatedHours !== undefined) patch.estimatedHours = input.estimatedHours;
+  if (input.actualHours !== undefined) patch.actualHours = input.actualHours;
+  if (input.estimatedCost !== undefined) patch.estimatedCost = input.estimatedCost;
   if (Object.keys(patch).length === 0) return;
   try {
     await apiClient.patch<ProjectWorkOrder>(`/work-orders/${id}`, patch);

@@ -713,9 +713,11 @@ export function TechnicianTimelineBoard({
                           ? "bg-[#FFFBEB] outline-[1.5px] -outline-offset-2 outline-dashed outline-[#D97706]"
                           : dayEval?.status === "full"
                             ? "bg-[#FEF2F2] outline-[1.5px] -outline-offset-2 outline-dashed outline-[#DC2626]"
-                            : dayEval?.status === "inactive" || dayEval?.status === "out_of_range"
-                              ? "bg-[#FEF2F2]/80 outline-[1.5px] -outline-offset-2 outline-dashed outline-[#94A3B8]"
-                              : "hover:bg-accent-tint/30",
+                            : dayEval?.status === "on_leave"
+                              ? "bg-purple-50 outline-[1.5px] -outline-offset-2 outline-dashed outline-purple-400"
+                              : dayEval?.status === "inactive" || dayEval?.status === "out_of_range"
+                                ? "bg-[#FEF2F2]/80 outline-[1.5px] -outline-offset-2 outline-dashed outline-[#94A3B8]"
+                                : "hover:bg-accent-tint/30",
                     )}
                   >
                     {/* Left Tech Cell */}
@@ -736,8 +738,15 @@ export function TechnicianTimelineBoard({
                         </div>
                         <div className="min-w-0">
                           <div className="truncate text-[13px] font-semibold text-ink">{tech.name}</div>
-                          <div className="truncate text-[11px] text-ink-faint">
-                            {tech.profile?.roleTitle?.[lang] ?? (lang === "th" ? "ช่างเทคนิค" : "Technician")}
+                          <div className="truncate text-[11px] text-ink-faint flex items-center gap-1.5">
+                            <span className="truncate">
+                              {tech.profile?.roleTitle?.[lang] ?? (lang === "th" ? "ช่างเทคนิค" : "Technician")}
+                            </span>
+                            {getLeaveOnDate(leaveRequests, tech.id, anchorDate) && (
+                              <span className="shrink-0 rounded bg-purple-100 border border-purple-300 px-1 py-0 text-[9.5px] font-bold text-purple-800">
+                                {lang === "th" ? "ลางาน" : "On Leave"}
+                              </span>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -1007,6 +1016,7 @@ export function TechnicianTimelineBoard({
                                 cellEval.status === "free" && "border-[#0D9488] bg-[#F0FDFA] text-[#0F766E]",
                                 cellEval.status === "partial" && "border-[#D97706] bg-[#FFFBEB] text-[#B45309]",
                                 cellEval.status === "full" && "border-[#DC2626] bg-[#FEF2F2] text-[#B91C1C]",
+                                cellEval.status === "on_leave" && "border-purple-400 bg-purple-50 text-purple-800",
                                 (cellEval.status === "inactive" || cellEval.status === "out_of_range") &&
                                   "border-[#94A3B8] bg-white text-[#475569]",
                               )}
@@ -1018,6 +1028,8 @@ export function TechnicianTimelineBoard({
                                 `${lang === "th" ? "ว่าง" : "Free"} ${cellEval.freeSlot.startTime}-${cellEval.freeSlot.endTime}`}
                               {cellEval.status === "full" &&
                                 (lang === "th" ? "คิวเต็ม" : "Full")}
+                              {cellEval.status === "on_leave" &&
+                                (lang === "th" ? "ลางาน" : "On Leave")}
                               {cellEval.status === "inactive" &&
                                 (lang === "th" ? "ไม่พร้อมงาน" : "Inactive")}
                               {cellEval.status === "out_of_range" &&

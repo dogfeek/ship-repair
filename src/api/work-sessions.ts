@@ -83,15 +83,20 @@ export function useWorkOrderSessions(workOrderId: string | undefined, scheduledJ
       if (!workOrderId) return [];
       const sjSet = new Set((scheduledJobIds ?? []).map((id) => id.trim().toLowerCase()).filter(Boolean));
       if (sjSet.size > 0) {
-        const res = await apiClient.get<unknown>("/work-sessions");
-        const all = normalizeWorkSessions(res);
-        return sortWorkSessions(
-          all.filter(
-            (s) =>
-              s.workOrderId === workOrderId ||
-              (Boolean(s.scheduledJobId) && sjSet.has(s.scheduledJobId!.toLowerCase())),
-          ),
-        );
+        const [woRes, allRes] = await Promise.all([
+          apiClient.get<unknown>(`/work-sessions?workOrderId=${encodeURIComponent(workOrderId)}`).catch(() => []),
+          apiClient.get<unknown>("/work-sessions").catch(() => []),
+        ]);
+        const mergedMap = new Map<string, WorkSession>();
+        for (const s of [...normalizeWorkSessions(woRes), ...normalizeWorkSessions(allRes)]) {
+          if (
+            s.workOrderId === workOrderId ||
+            (Boolean(s.scheduledJobId) && sjSet.has(s.scheduledJobId!.toLowerCase()))
+          ) {
+            mergedMap.set(s.id, s);
+          }
+        }
+        return sortWorkSessions(Array.from(mergedMap.values()));
       }
       const res = await apiClient.get<unknown>(`/work-sessions?workOrderId=${encodeURIComponent(workOrderId)}`);
       return sortWorkSessions(normalizeWorkSessions(res));

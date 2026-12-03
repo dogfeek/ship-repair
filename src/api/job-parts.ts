@@ -317,6 +317,7 @@ export function useProjectJobParts(projectId: string | undefined, workOrderId?: 
       return list;
     },
     enabled: Boolean(projectId || workOrderId),
+    retry: false,
   });
 }
 
@@ -476,7 +477,8 @@ export function useJobPartWarehouses() {
         throw err;
       }
     },
-    refetchInterval: 60_000,
+    retry: false,
+    refetchInterval: false,
   });
 }
 

@@ -50,7 +50,7 @@ export function QuotationDetailDrawer({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span
                 className={`inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-semibold uppercase ${
-                  detail.status === "approved" || detail.status === "converted"
+                  detail.status === "approved" || detail.status === "accepted" || detail.status === "converted"
                     ? "border-emerald-200 bg-emerald-50 text-emerald-800"
                     : detail.status === "sent"
                       ? "border-sky-200 bg-sky-50 text-sky-800"

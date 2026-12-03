@@ -297,7 +297,8 @@ export default function ProjectDetailPage() {
   const navigate = useNavigate();
   const { data: vessel } = useVessel(vesselId);
   const { data: project, isLoading, isError, error, refetch } = useVesselProject(vesselId, projectId);
-  const { data: clients } = useClients();
+  const canReadClients = hasPermission(PERMISSIONS.CRM_READ);
+  const { data: clients } = useClients({ enabled: canReadClients });
   const {
     data: workOrders,
     isLoading: workOrdersLoading,

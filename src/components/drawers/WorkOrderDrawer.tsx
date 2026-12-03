@@ -229,7 +229,12 @@ export function WorkOrderDrawer({
     setFormError(null);
     try {
       if (isEditing && workOrder) {
-        await updateWorkOrder.mutateAsync({ ...payload, id: workOrder.id });
+        await updateWorkOrder.mutateAsync({
+          ...payload,
+          id: workOrder.id,
+          estimatedHours: values.estimatedHours ?? null,
+          estimatedCost: values.estimatedCost ?? null,
+        });
         toast.success(lang === "th" ? "บันทึกการแก้ไขใบสั่งงานสำเร็จ" : "Work order updated successfully");
       } else {
         await createWorkOrder.mutateAsync(payload);

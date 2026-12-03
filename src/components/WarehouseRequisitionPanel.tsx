@@ -42,6 +42,7 @@ type PanelView = "requisitions" | "returns";
 type ReqStatusFilter = "all" | "pending" | "approved" | "closed";
 type CatalogTab = "in_stock" | "selected" | "all";
 const CATALOG_PAGE_SIZE = 10;
+const LIST_PAGE_SIZE = 20;
 
 function getReturnPolicyBadge(policy: string | undefined, lang: "th" | "en") {
   const normalized = (policy ?? "none").toLowerCase();
@@ -115,7 +116,7 @@ function RequisitionExpandedLines({
     isApproved &&
     detail.lines.some((line) => {
       const part = catalogById.get(line.partId.toLowerCase());
-      const policy = (part?.returnPolicy ?? "none").toLowerCase();
+      const policy = part ? (part.returnPolicy ?? "none").toLowerCase() : "partial";
       if (policy === "none") return false;
       const summary = returnTotalsByLineId[line.id.toLowerCase()];
       const used = (summary?.approved ?? 0) + (summary?.pending ?? 0);
@@ -132,7 +133,7 @@ function RequisitionExpandedLines({
       <div className="divide-y divide-line/60 rounded-lg border border-line bg-surface px-3">
         {detail.lines.map((line) => {
           const part = catalogById.get(line.partId.toLowerCase());
-          const policy = (part?.returnPolicy ?? "none").toLowerCase();
+          const policy = part ? (part.returnPolicy ?? "none").toLowerCase() : "partial";
           const badge = getReturnPolicyBadge(policy, lang);
           const summary = returnTotalsByLineId[line.id.toLowerCase()];
           const returnedQty = summary?.approved ?? 0;
@@ -261,10 +262,8 @@ export function WarehouseRequisitionPanel() {
   const { lang } = useLanguage();
   const { currentUserId, hasPermission } = useCurrentUser();
   const canReadCatalog = hasPermission(PERMISSIONS.INVENTORY_READ);
-  const canReadRequisitions =
-    hasPermission(PERMISSIONS.REQUISITIONS_READ) || hasPermission(PERMISSIONS.INVENTORY_READ);
-  const canCreateRequisition =
-    hasPermission(PERMISSIONS.REQUISITIONS_CREATE) || hasPermission(PERMISSIONS.INVENTORY_CREATE);
+  const canReadRequisitions = hasPermission(PERMISSIONS.REQUISITIONS_READ);
+  const canCreateRequisition = hasPermission(PERMISSIONS.REQUISITIONS_CREATE);
 
   const { data: catalog = [] } = useInventoryCatalog({ enabled: canReadCatalog });
   const { data: requisitions = [], isLoading: reqsLoading } = useInventoryRequisitions({
@@ -289,6 +288,8 @@ export function WarehouseRequisitionPanel() {
   const [catalogPage, setCatalogPage] = useState(1);
   const [selectedQtyMap, setSelectedQtyMap] = useState<Record<string, number>>({});
   const [statusFilter, setStatusFilter] = useState<ReqStatusFilter>("all");
+  const [reqPage, setReqPage] = useState(1);
+  const [retPage, setRetPage] = useState(1);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [expandedReturnId, setExpandedReturnId] = useState<string | null>(null);
   const [returnTarget, setReturnTarget] = useState<{
@@ -368,7 +369,8 @@ export function WarehouseRequisitionPanel() {
   );
 
   const setPartQty = (part: InventoryCatalogPart, nextQty: number) => {
-    const clamped = Math.max(0, Math.min(part.available, Math.round(nextQty)));
+    const rounded = Number.isFinite(nextQty) ? Math.round(nextQty * 1000) / 1000 : 0;
+    const clamped = Math.max(0, Math.min(part.available, rounded));
     setSelectedQtyMap((prev) => {
       if (clamped <= 0) {
         const next = { ...prev };
@@ -402,7 +404,7 @@ export function WarehouseRequisitionPanel() {
     const initialQty: Record<string, number> = {};
     for (const line of lines) {
       const part = catalogById.get(line.partId.toLowerCase());
-      const policy = (part?.returnPolicy ?? "none").toLowerCase();
+      const policy = part ? (part.returnPolicy ?? "none").toLowerCase() : "partial";
       if (policy === "none") continue;
       const summary = returnTotalsByLineId[line.id.toLowerCase()];
       const remaining = Math.max(
@@ -422,7 +424,7 @@ export function WarehouseRequisitionPanel() {
     return returnTarget.lines
       .map((line) => {
         const part = catalogById.get(line.partId.toLowerCase());
-        const policy = (part?.returnPolicy ?? "none").toLowerCase();
+        const policy = part ? (part.returnPolicy ?? "none").toLowerCase() : "partial";
         const summary = returnTotalsByLineId[line.id.toLowerCase()];
         const remaining = Math.max(
           0,
@@ -534,7 +536,10 @@ export function WarehouseRequisitionPanel() {
                 <button
                   key={tab.id}
                   type="button"
-                  onClick={() => setStatusFilter(tab.id)}
+                  onClick={() => {
+                    setStatusFilter(tab.id);
+                    setReqPage(1);
+                  }}
                   className={cn(
                     "cursor-pointer rounded-[6px] px-2.5 py-1 text-[11.5px] font-semibold transition",
                     statusFilter === tab.id
@@ -569,8 +574,11 @@ export function WarehouseRequisitionPanel() {
               </p>
             </div>
           ) : (
-            <div className="divide-y divide-line">
-              {returns.slice(0, 20).map((ret) => {
+            <>
+              <div className="divide-y divide-line">
+                {returns
+                  .slice((Math.min(retPage, Math.max(1, Math.ceil(returns.length / LIST_PAGE_SIZE))) - 1) * LIST_PAGE_SIZE, Math.min(retPage, Math.max(1, Math.ceil(returns.length / LIST_PAGE_SIZE))) * LIST_PAGE_SIZE)
+                  .map((ret) => {
                 const isExpanded = expandedReturnId === ret.id;
                 return (
                   <div key={ret.id}>
@@ -681,7 +689,42 @@ export function WarehouseRequisitionPanel() {
                   </div>
                 );
               })}
-            </div>
+              </div>
+              {returns.length > LIST_PAGE_SIZE && (() => {
+                const totalRetPages = Math.max(1, Math.ceil(returns.length / LIST_PAGE_SIZE));
+                const safeRetPage = Math.min(retPage, totalRetPages);
+                return (
+                  <div className="flex items-center justify-between border-t border-line bg-canvas/40 px-4 py-2.5 text-[12px] text-ink-muted">
+                    <span>
+                      {lang === "th"
+                        ? `แสดง ${(safeRetPage - 1) * LIST_PAGE_SIZE + 1}–${Math.min(safeRetPage * LIST_PAGE_SIZE, returns.length)} จาก ${returns.length} รายการ`
+                        : `${(safeRetPage - 1) * LIST_PAGE_SIZE + 1}–${Math.min(safeRetPage * LIST_PAGE_SIZE, returns.length)} of ${returns.length}`}
+                    </span>
+                    <div className="inline-flex items-center gap-1">
+                      <button
+                        type="button"
+                        disabled={safeRetPage <= 1}
+                        onClick={() => setRetPage((p) => Math.max(1, p - 1))}
+                        className="cursor-pointer flex h-7 w-7 items-center justify-center rounded border border-line bg-surface hover:bg-chrome disabled:opacity-40"
+                      >
+                        <ChevronLeft className="h-3.5 w-3.5" />
+                      </button>
+                      <span className="px-2 font-mono text-[11.5px] font-semibold text-ink">
+                        {safeRetPage} / {totalRetPages}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={safeRetPage >= totalRetPages}
+                        onClick={() => setRetPage((p) => Math.min(totalRetPages, p + 1))}
+                        className="cursor-pointer flex h-7 w-7 items-center justify-center rounded border border-line bg-surface hover:bg-chrome disabled:opacity-40"
+                      >
+                        <ChevronRight className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })()}
+            </>
           )
         ) : reqsLoading ? (
           <div className="p-8 text-center text-[13px] text-ink-muted">
@@ -710,8 +753,11 @@ export function WarehouseRequisitionPanel() {
             )}
           </div>
         ) : (
-          <div className="divide-y divide-line">
-            {filteredRequisitions.slice(0, 20).map((req) => {
+          <>
+            <div className="divide-y divide-line">
+              {filteredRequisitions
+                .slice((Math.min(reqPage, Math.max(1, Math.ceil(filteredRequisitions.length / LIST_PAGE_SIZE))) - 1) * LIST_PAGE_SIZE, Math.min(reqPage, Math.max(1, Math.ceil(filteredRequisitions.length / LIST_PAGE_SIZE))) * LIST_PAGE_SIZE)
+                .map((req) => {
               const isExpanded = expandedId === req.id;
               return (
                 <div key={req.id}>
@@ -831,7 +877,42 @@ export function WarehouseRequisitionPanel() {
                 </div>
               );
             })}
-          </div>
+            </div>
+            {filteredRequisitions.length > LIST_PAGE_SIZE && (() => {
+              const totalReqPages = Math.max(1, Math.ceil(filteredRequisitions.length / LIST_PAGE_SIZE));
+              const safeReqPage = Math.min(reqPage, totalReqPages);
+              return (
+                <div className="flex items-center justify-between border-t border-line bg-canvas/40 px-4 py-2.5 text-[12px] text-ink-muted">
+                  <span>
+                    {lang === "th"
+                      ? `แสดง ${(safeReqPage - 1) * LIST_PAGE_SIZE + 1}–${Math.min(safeReqPage * LIST_PAGE_SIZE, filteredRequisitions.length)} จาก ${filteredRequisitions.length} รายการ`
+                      : `${(safeReqPage - 1) * LIST_PAGE_SIZE + 1}–${Math.min(safeReqPage * LIST_PAGE_SIZE, filteredRequisitions.length)} of ${filteredRequisitions.length}`}
+                  </span>
+                  <div className="inline-flex items-center gap-1">
+                    <button
+                      type="button"
+                      disabled={safeReqPage <= 1}
+                      onClick={() => setReqPage((p) => Math.max(1, p - 1))}
+                      className="cursor-pointer flex h-7 w-7 items-center justify-center rounded border border-line bg-surface hover:bg-chrome disabled:opacity-40"
+                    >
+                      <ChevronLeft className="h-3.5 w-3.5" />
+                    </button>
+                    <span className="px-2 font-mono text-[11.5px] font-semibold text-ink">
+                      {safeReqPage} / {totalReqPages}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={safeReqPage >= totalReqPages}
+                      onClick={() => setReqPage((p) => Math.min(totalReqPages, p + 1))}
+                      className="cursor-pointer flex h-7 w-7 items-center justify-center rounded border border-line bg-surface hover:bg-chrome disabled:opacity-40"
+                    >
+                      <ChevronRight className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
+          </>
         )}
       </div>
 
@@ -1052,7 +1133,8 @@ export function WarehouseRequisitionPanel() {
                           </button>
                           <input
                             type="number"
-                            min={1}
+                            step="any"
+                            min={0.001}
                             max={part.available}
                             value={qty}
                             onChange={(e) => setPartQty(part, Number(e.target.value))}
@@ -1255,11 +1337,13 @@ export function WarehouseRequisitionPanel() {
                           </button>
                           <input
                             type="number"
+                            step="any"
                             min={0}
                             max={remaining}
                             value={qty}
                             onChange={(e) => {
-                              const next = Math.max(0, Math.min(remaining, Math.round(Number(e.target.value) || 0)));
+                              const rawNum = Number(e.target.value) || 0;
+                              const next = Math.max(0, Math.min(remaining, Math.round(rawNum * 1000) / 1000));
                               setReturnQtyMap((prev) => ({ ...prev, [line.id]: next }));
                             }}
                             className="h-7 w-12 border-x border-line text-center font-mono text-[12px] font-semibold text-ink outline-none"

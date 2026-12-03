@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { apiClient, ApiError } from "./client.ts";
 import { useCurrentUser } from "@/contexts/current-user.tsx";
+import { PERMISSIONS } from "@/lib/permissions.ts";
 
 const UUID_LIKE_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SJ_MARKER_RE = /\s*\[SJ:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\]/i;
@@ -793,7 +794,14 @@ async function syncScheduledJobRecord(
       buildScheduledJobPayload(input, true, createdBy),
     );
   } catch (err) {
-    if (err instanceof ApiError && (err.statusCode === 403 || err.statusCode === 404 || err.statusCode === 405)) {
+    if (err instanceof ApiError && err.statusCode === 403) {
+      throw new ApiError(
+        403,
+        "ไม่มีสิทธิ์สร้างตารางจ่ายงาน (ต้องมีสิทธิ์ work_orders.create)",
+        err.error,
+      );
+    }
+    if (err instanceof ApiError && (err.statusCode === 404 || err.statusCode === 405)) {
       console.warn("Skipped /work-orders/scheduling sync:", err.message);
       return undefined;
     }
@@ -840,10 +848,18 @@ export function useCreateDispatch() {
         };
       };
 
-      const assignmentRow = await apiClient.post<unknown>(
-        "/work-assignments",
-        buildAssignmentPayload(Boolean(sjId)),
-      );
+      let assignmentRow: unknown;
+      try {
+        assignmentRow = await apiClient.post<unknown>(
+          "/work-assignments",
+          buildAssignmentPayload(Boolean(sjId)),
+        );
+      } catch (err) {
+        if (sjId) {
+          await apiClient.delete(`/work-orders/scheduling/${sjId}`).catch(() => undefined);
+        }
+        throw err;
+      }
 
       const sjMap = new Map<string, RawScheduledJob>();
       if (sjId && sjRecord) sjMap.set(sjId, sjRecord);
@@ -860,7 +876,7 @@ export function useCreateDispatch() {
 
 export function useUpdateDispatch() {
   const queryClient = useQueryClient();
-  const { currentUserId } = useCurrentUser();
+  const { currentUserId, hasPermission } = useCurrentUser();
   return useMutation({
     mutationFn: async ({ id, ...patch }: Partial<TechnicianDispatch> & { id: string }) => {
       const [listRes, sjResult] = await Promise.all([
@@ -918,6 +934,12 @@ export function useUpdateDispatch() {
 
       let updatedRaw: unknown;
       if (patch.technicianId && patch.technicianId !== current.technicianId) {
+        if (
+          !hasPermission(PERMISSIONS.WORK_ASSIGNMENTS_CREATE) ||
+          !hasPermission(PERMISSIONS.WORK_ASSIGNMENTS_DELETE)
+        ) {
+          throw new Error("ไม่มีสิทธิ์ย้ายช่าง (ต้องมีสิทธิ์สร้างและลบการมอบหมายงาน)");
+        }
         const sjTargetNotes = formatAssignmentNotes(merged.taskDescription, undefined, current.workOrderId);
         const buildRecreatedPayload = (useSjTarget: boolean): Record<string, unknown> => ({
           teamMemberId: patch.technicianId,
@@ -950,7 +972,18 @@ export function useUpdateDispatch() {
             throw postErr;
           }
         }
-        await apiClient.delete<void>(`/work-assignments/${id}`);
+        try {
+          await apiClient.delete<void>(`/work-assignments/${id}`);
+        } catch (delErr) {
+          const createdId =
+            updatedRaw && typeof updatedRaw === "object" && "id" in updatedRaw
+              ? String((updatedRaw as { id?: unknown }).id ?? "")
+              : "";
+          if (createdId) {
+            await apiClient.delete<void>(`/work-assignments/${createdId}`).catch(() => undefined);
+          }
+          throw delErr;
+        }
       } else {
         updatedRaw = await apiClient.patch<unknown>(`/work-assignments/${id}`, {
           assignmentRole: merged.role,
