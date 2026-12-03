@@ -39,11 +39,14 @@ import {
   X,
   ChevronDown,
   RotateCcw,
+  Calculator,
 } from "lucide-react";
 import { Breadcrumb } from "@/components/Breadcrumb.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { SegmentedControl } from "@/components/ui/SegmentedControl.tsx";
+import { WorkOrderCostCalculator } from "@/components/WorkOrderCostCalculator.tsx";
 import { ConfirmPopover } from "@/components/ui/ConfirmPopover.tsx";
+import { ConfirmDialog, type ConfirmDialogTone } from "@/components/ui/ConfirmDialog.tsx";
 import { InlineEnumCell } from "@/components/InlineEnumCell.tsx";
 import { AuthenticatedImage } from "@/components/AuthenticatedImage.tsx";
 import { openAuthenticatedFile } from "@/lib/authenticated-file.ts";
@@ -171,12 +174,16 @@ export default function WorkOrderDetailPage() {
   const { data: warehouses = [] } = useJobPartWarehouses();
 
   const rawTabParam = searchParams.get("tab");
-  const initialTab =
-    rawTabParam === "scope" || rawTabParam === "dispatches" || rawTabParam === "parts" || rawTabParam === "qc"
+  const initialTab: "scope" | "dispatches" | "parts" | "qc" | "cost" =
+    rawTabParam === "scope" ||
+    rawTabParam === "dispatches" ||
+    rawTabParam === "parts" ||
+    rawTabParam === "qc" ||
+    rawTabParam === "cost"
       ? rawTabParam
       : "scope";
-  const [activeTab, setActiveTabState] = useState<"scope" | "dispatches" | "parts" | "qc">(initialTab);
-  const setActiveTab = (tab: "scope" | "dispatches" | "parts" | "qc") => {
+  const [activeTab, setActiveTabState] = useState<"scope" | "dispatches" | "parts" | "qc" | "cost">(initialTab);
+  const setActiveTab = (tab: "scope" | "dispatches" | "parts" | "qc" | "cost") => {
     setActiveTabState(tab);
     setSearchParams(
       (prev) => {
@@ -515,26 +522,15 @@ export default function WorkOrderDetailPage() {
     [jobParts, workOrderId],
   );
 
-  const patchWorkOrder = async (field: "status" | "priority", value: string) => {
-    // Human error guard: Ask for explicit confirmation before cancelling a work order
-    if (field === "status" && value === "cancelled") {
-      const confirmCancel = window.confirm(
-        lang === "th"
-          ? "คุณแน่ใจหรือไม่ว่าต้องการยกเลิกใบสั่งงานนี้? การยกเลิกจะมีผลต่อตารางงานช่างและพัสดุที่เกี่ยวข้อง"
-          : "Are you sure you want to cancel this work order?",
-      );
-      if (!confirmCancel) return;
-    }
+  const [confirmState, setConfirmState] = useState<{
+    title: string;
+    description: string;
+    confirmLabel: string;
+    tone: ConfirmDialogTone;
+    onConfirm: () => Promise<void>;
+  } | null>(null);
 
-    if (field === "status" && value === "completed" && unreturnedPartsCount > 0) {
-      const confirmClose = window.confirm(
-        lang === "th"
-          ? `ยังมีอะไหล่ที่เบิกออกแล้วแต่ยังไม่ได้บันทึกใช้จริงหรือส่งคืนคลัง ${unreturnedPartsCount} รายการ ต้องการปิดใบสั่งงานนี้เลยหรือไม่?`
-          : `There are still ${unreturnedPartsCount} issued part(s) not marked as Used or Returned. Complete this work order anyway?`,
-      );
-      if (!confirmClose) return;
-    }
-
+  const executePatchWorkOrder = async (field: "status" | "priority", value: string) => {
     try {
       await updateWorkOrder.mutateAsync({ [field]: value } as never);
       toast.success(lang === "th" ? "อัปเดตสถานะสำเร็จ" : "Updated successfully");
@@ -543,15 +539,39 @@ export default function WorkOrderDetailPage() {
     }
   };
 
-  const handleApproveFinalDelivery = async () => {
-    if (unreturnedPartsCount > 0) {
-      const confirmClose = window.confirm(
-        lang === "th"
-          ? `ยังมีอะไหล่ที่เบิกออกแล้วแต่ยังไม่ได้บันทึกใช้จริงหรือส่งคืนคลัง ${unreturnedPartsCount} รายการ ต้องการอนุมัติปิดใบสั่งงานนี้เลยหรือไม่?`
-          : `There are still ${unreturnedPartsCount} issued part(s) not marked as Used or Returned. Approve and close anyway?`,
-      );
-      if (!confirmClose) return;
+  const patchWorkOrder = async (field: "status" | "priority", value: string) => {
+    if (field === "status" && value === "cancelled") {
+      setConfirmState({
+        title: lang === "th" ? "ยกเลิกใบสั่งงานนี้?" : "Cancel this work order?",
+        description:
+          lang === "th"
+            ? "คุณแน่ใจหรือไม่ว่าต้องการยกเลิกใบสั่งงานนี้? การยกเลิกจะมีผลต่อตารางงานช่างและพัสดุที่เกี่ยวข้อง"
+            : "Are you sure you want to cancel this work order?",
+        confirmLabel: lang === "th" ? "ยืนยันการยกเลิก" : "Cancel Work Order",
+        tone: "danger",
+        onConfirm: () => executePatchWorkOrder(field, value),
+      });
+      return;
     }
+
+    if (field === "status" && value === "completed" && unreturnedPartsCount > 0) {
+      setConfirmState({
+        title: lang === "th" ? "ปิดใบสั่งงานทั้งที่ยังค้างอะไหล่?" : "Complete work order with unreturned parts?",
+        description:
+          lang === "th"
+            ? `ยังมีอะไหล่ที่เบิกออกแล้วแต่ยังไม่ได้บันทึกใช้จริงหรือส่งคืนคลัง ${unreturnedPartsCount} รายการ ต้องการปิดใบสั่งงานนี้เลยหรือไม่?`
+            : `There are still ${unreturnedPartsCount} issued part(s) not marked as Used or Returned. Complete this work order anyway?`,
+        confirmLabel: lang === "th" ? "ปิดใบสั่งงาน" : "Complete Anyway",
+        tone: "warning",
+        onConfirm: () => executePatchWorkOrder(field, value),
+      });
+      return;
+    }
+
+    await executePatchWorkOrder(field, value);
+  };
+
+  const executeApproveFinalDelivery = async () => {
     try {
       await updateWorkOrder.mutateAsync({ status: "completed" });
       toast.success(
@@ -562,6 +582,23 @@ export default function WorkOrderDetailPage() {
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to approve");
     }
+  };
+
+  const handleApproveFinalDelivery = async () => {
+    if (unreturnedPartsCount > 0) {
+      setConfirmState({
+        title: lang === "th" ? "อนุมัติปิดใบสั่งงานทั้งที่ยังค้างอะไหล่?" : "Approve & close with unreturned parts?",
+        description:
+          lang === "th"
+            ? `ยังมีอะไหล่ที่เบิกออกแล้วแต่ยังไม่ได้บันทึกใช้จริงหรือส่งคืนคลัง ${unreturnedPartsCount} รายการ ต้องการอนุมัติปิดใบสั่งงานนี้เลยหรือไม่?`
+            : `There are still ${unreturnedPartsCount} issued part(s) not marked as Used or Returned. Approve and close anyway?`,
+        confirmLabel: lang === "th" ? "อนุมัติปิดใบงาน" : "Approve & Close",
+        tone: "warning",
+        onConfirm: executeApproveFinalDelivery,
+      });
+      return;
+    }
+    await executeApproveFinalDelivery();
   };
 
   const handleUpdateDispatchStatus = async (dispatchId: string, status: DispatchStatus) => {
@@ -674,20 +711,25 @@ export default function WorkOrderDetailPage() {
     }
   };
 
-  const handleCancelJobPart = async (part: JobPart) => {
-    const confirmed = window.confirm(
-      lang === "th"
-        ? `ต้องการยกเลิกการขอเบิก "${part.partName}" (${part.quantityRequested} ${part.unit}) ใช่หรือไม่?`
-        : `Cancel requisition for "${part.partName}" (${part.quantityRequested} ${part.unit})?`,
-    );
-    if (!confirmed) return;
-    try {
-      await deleteJobPart.mutateAsync(part.id);
-      toast.success(lang === "th" ? `ยกเลิกการขอเบิก "${part.partName}" เรียบร้อย` : "Part requisition cancelled");
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : "";
-      toast.error(msg || (lang === "th" ? "ไม่สามารถยกเลิกการขอเบิกได้" : "Failed to cancel requisition"));
-    }
+  const handleCancelJobPart = (part: JobPart) => {
+    setConfirmState({
+      title: lang === "th" ? "ยกเลิกการขอเบิกอะไหล่?" : "Cancel part requisition?",
+      description:
+        lang === "th"
+          ? `ต้องการยกเลิกการขอเบิก "${part.partName}" (${part.quantityRequested} ${part.unit}) ใช่หรือไม่?`
+          : `Cancel requisition for "${part.partName}" (${part.quantityRequested} ${part.unit})?`,
+      confirmLabel: lang === "th" ? "ยกเลิกการขอเบิก" : "Cancel Requisition",
+      tone: "danger",
+      onConfirm: async () => {
+        try {
+          await deleteJobPart.mutateAsync(part.id);
+          toast.success(lang === "th" ? `ยกเลิกการขอเบิก "${part.partName}" เรียบร้อย` : "Part requisition cancelled");
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : "";
+          toast.error(msg || (lang === "th" ? "ไม่สามารถยกเลิกการขอเบิกได้" : "Failed to cancel requisition"));
+        }
+      },
+    });
   };
 
   if (isLoading) {
@@ -954,6 +996,11 @@ export default function WorkOrderDetailPage() {
               value: "qc",
               label: lang === "th" ? "รายงานช่าง & ตรวจสอบคุณภาพ" : "Tech Reports & QC",
               icon: ShieldCheck,
+            },
+            {
+              value: "cost",
+              label: lang === "th" ? "คำนวณต้นทุน" : "Cost & Margin",
+              icon: Calculator,
             },
           ]}
         />
@@ -2529,6 +2576,33 @@ export default function WorkOrderDetailPage() {
             {/* Note: Tier 2 (QC Inspection) and Tier 3 (Final Delivery) are closed/hidden as requested */}
           </div>
         )}
+
+        {activeTab === "cost" && (() => {
+          const sessionHours = workSessions.reduce((sum, ws) => {
+            if (!ws.checkOutAt) return sum;
+            const startMs = new Date(ws.checkInAt).getTime();
+            const endMs = new Date(ws.checkOutAt).getTime();
+            if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return sum;
+            return sum + (endMs - startMs) / 3_600_000;
+          }, 0);
+          const dispatchHours = dispatches
+            .filter((d) => d.status !== "cancelled")
+            .reduce((sum, d) => sum + (Number(d.hours) || 0), 0);
+          const autoLaborHours = sessionHours > 0 ? sessionHours : dispatchHours;
+          const autoLaborSource = sessionHours > 0 ? "sessions" : dispatchHours > 0 ? "dispatches" : "none";
+          const autoPartsCost = relatedParts.reduce((sum, p) => sum + (p.totalCost || 0), 0);
+
+          return (
+            <WorkOrderCostCalculator
+              projectId={projectId!}
+              workOrder={workOrder}
+              autoLaborHours={autoLaborHours}
+              autoLaborSource={autoLaborSource}
+              autoPartsCost={autoPartsCost}
+              canEdit={canUpdateWorkOrder}
+            />
+          );
+        })()}
       </div>
 
       {/* Drawers */}
@@ -2761,7 +2835,21 @@ export default function WorkOrderDetailPage() {
         );
       })()}
 
-      {/* Photo Lightbox Modal removed — individual reports open on /reports/:reportId */}
+      <ConfirmDialog
+        open={confirmState !== null}
+        onOpenChange={(open) => {
+          if (!open) setConfirmState(null);
+        }}
+        title={confirmState?.title ?? ""}
+        description={confirmState?.description}
+        confirmLabel={confirmState?.confirmLabel ?? (lang === "th" ? "ยืนยัน" : "Confirm")}
+        cancelLabel={t.common.cancel}
+        tone={confirmState?.tone ?? "danger"}
+        loading={updateWorkOrder.isPending || deleteJobPart.isPending}
+        onConfirm={async () => {
+          if (confirmState) await confirmState.onConfirm();
+        }}
+      />
     </div>
   );
 }

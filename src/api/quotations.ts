@@ -135,7 +135,21 @@ function normalizeQuotationDetail(res: unknown): QuotationDetail | null {
 
   const rawLines = Array.isArray(body.lines) ? body.lines : [];
   const rawExtParts = Array.isArray(body.externalParts) ? body.externalParts : [];
-  const sourceRows = [...rawLines, ...rawExtParts];
+  const linkedExtIds = new Set(
+    rawLines
+      .map((row) => {
+        if (!row || typeof row !== "object") return null;
+        const r = row as Record<string, unknown>;
+        return r.external_part_id ?? r.externalPartId ?? null;
+      })
+      .filter((id): id is string => typeof id === "string" && id.trim().length > 0),
+  );
+  const unlinkedExtParts = rawExtParts.filter((row) => {
+    if (!row || typeof row !== "object") return false;
+    const id = (row as Record<string, unknown>).id;
+    return typeof id !== "string" || !linkedExtIds.has(id);
+  });
+  const sourceRows = [...rawLines, ...unlinkedExtParts];
 
   const lines: QuotationLineItem[] = [];
   for (const row of sourceRows) {

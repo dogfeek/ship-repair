@@ -15,6 +15,8 @@ import {
   DollarSign,
   Clock,
   FileText,
+  TrendingUp,
+  TrendingDown,
 } from "lucide-react";
 import { Breadcrumb } from "@/components/Breadcrumb.tsx";
 import { Button } from "@/components/ui/Button.tsx";
@@ -48,10 +50,12 @@ import {
   type VesselProject,
 } from "@/api/vessel-projects.ts";
 import { useClients, type Client } from "@/api/clients.ts";
+import { useOperationsOverview } from "@/api/operations-overview.ts";
 import { useLanguage } from "@/contexts/language.tsx";
 import { useCurrentUser } from "@/contexts/current-user.tsx";
 import { PERMISSIONS } from "@/lib/permissions.ts";
 import { ApiError } from "@/api/client.ts";
+import { cn } from "@/lib/utils.ts";
 
 const PAGE_SIZE = 10;
 
@@ -59,12 +63,14 @@ function ProjectRow({
   vesselId,
   project,
   clients,
+  actualCost = 0,
   canUpdate,
   canDelete,
 }: {
   vesselId: string;
   project: VesselProject;
   clients?: Client[];
+  actualCost?: number;
   canUpdate: boolean;
   canDelete: boolean;
 }) {
@@ -189,7 +195,19 @@ function ProjectRow({
       </TableCell>
 
       <TableCell className="hidden sm:table-cell font-mono text-[13px] text-ink">
-        {project.budget ? `฿${Number(project.budget).toLocaleString()}` : "—"}
+        <div>{project.budget ? `฿${Number(project.budget).toLocaleString()}` : "—"}</div>
+        {actualCost > 0 && (
+          <div
+            className={cn(
+              "text-[11px] font-semibold",
+              project.budget && actualCost > Number(project.budget)
+                ? "text-rose-600"
+                : "text-emerald-700",
+            )}
+          >
+            {lang === "th" ? "ใช้จริง" : "Actual"}: ฿{actualCost.toLocaleString()}
+          </div>
+        )}
       </TableCell>
 
       <TableCell className="pr-4 text-right">
@@ -258,6 +276,7 @@ export default function VesselDetailPage() {
   });
   const canReadClients = hasPermission(PERMISSIONS.CRM_READ);
   const { data: clients } = useClients({ enabled: canReadClients });
+  const { workOrders: allWorkOrders } = useOperationsOverview();
   const deleteVessel = useDeleteVessel();
 
   const [activeTab, setActiveTab] = useState<"projects" | "quotations">("projects");
@@ -267,13 +286,52 @@ export default function VesselDetailPage() {
   const [editVesselOpen, setEditVesselOpen] = useState(false);
   const [newProjectOpen, setNewProjectOpen] = useState(false);
 
+  const projectCostMap = useMemo(() => {
+    const map = new Map<string, { actualCost: number; laborCost: number; gasCost: number }>();
+    for (const wo of allWorkOrders) {
+      if (wo.vesselId !== vesselId || wo.status === "cancelled") continue;
+      const cur = map.get(wo.projectId) ?? { actualCost: 0, laborCost: 0, gasCost: 0 };
+      cur.actualCost += Number(wo.actualCost) || 0;
+      cur.laborCost += (Number(wo.laborHours) || 0) * (Number(wo.laborRate) || 0);
+      cur.gasCost += Number(wo.gasAmount) || 0;
+      map.set(wo.projectId, cur);
+    }
+    return map;
+  }, [allWorkOrders, vesselId]);
+
   const vesselStats = useMemo(() => {
     const list = projects ?? [];
     const total = list.length;
     const active = list.filter((p) => p.status === "active" || p.status === "planning").length;
     const totalBudget = list.reduce((sum, p) => sum + (Number(p.budget) || 0), 0);
-    return { total, active, totalBudget };
-  }, [projects]);
+    let totalActualCost = 0;
+    let totalLaborCost = 0;
+    let totalGasCost = 0;
+    for (const c of projectCostMap.values()) {
+      totalActualCost += c.actualCost;
+      totalLaborCost += c.laborCost;
+      totalGasCost += c.gasCost;
+    }
+    return { total, active, totalBudget, totalActualCost, totalLaborCost, totalGasCost };
+  }, [projects, projectCostMap]);
+
+  const profitStats = useMemo(() => {
+    const activeQuotes = quotations.filter(
+      (q) => q.status !== "rejected" && q.status !== "cancelled" && q.status !== "expired",
+    );
+    const approvedQuotes = activeQuotes.filter(
+      (q) => q.status === "approved" || q.status === "accepted",
+    );
+    const revenueSourceList = approvedQuotes.length > 0 ? approvedQuotes : activeQuotes;
+    const quotedRevenue = revenueSourceList.reduce((sum, q) => sum + (q.total || 0), 0);
+    const effectiveRevenue = quotedRevenue > 0 ? quotedRevenue : vesselStats.totalBudget;
+    const sourceType: "qt" | "budget" | "none" =
+      quotedRevenue > 0 ? "qt" : vesselStats.totalBudget > 0 ? "budget" : "none";
+    const grossProfit = effectiveRevenue - vesselStats.totalActualCost;
+    const marginPct =
+      effectiveRevenue > 0 ? Math.round((grossProfit / effectiveRevenue) * 100) : 0;
+    return { effectiveRevenue, sourceType, grossProfit, marginPct };
+  }, [quotations, vesselStats.totalBudget, vesselStats.totalActualCost]);
 
   const currencySymbol = "฿";
 
@@ -437,7 +495,7 @@ export default function VesselDetailPage() {
         />
 
         {/* Vessel KPI Metrics */}
-        <div className="mt-5 grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3">
+        <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
           <div className="rounded-(--radius-lg) border border-line bg-surface p-3.5 shadow-xs">
             <div className="flex items-center gap-2 text-ink-muted">
               <FolderKanban className="h-4 w-4 text-accent" />
@@ -455,9 +513,88 @@ export default function VesselDetailPage() {
           <div className="rounded-(--radius-lg) border border-line bg-surface p-3.5 shadow-xs">
             <div className="flex items-center gap-2 text-ink-muted">
               <DollarSign className="h-4 w-4 text-accent" />
-              <span className="text-[12px] font-medium">{t.vesselDetail.totalBudget}</span>
+              <span className="text-[12px] font-medium">
+                {vesselStats.totalActualCost > 0
+                  ? `${t.vesselDetail.totalBudget} / ${lang === "th" ? "ใช้จริง" : "Actual"}`
+                  : t.vesselDetail.totalBudget}
+              </span>
             </div>
-            <div className="mt-1 text-xl font-bold text-ink">{currencySymbol}{vesselStats.totalBudget.toLocaleString()}</div>
+            <div className="mt-1 flex items-baseline gap-2 flex-wrap">
+              <span className="text-xl font-bold text-ink">
+                {currencySymbol}{vesselStats.totalBudget.toLocaleString()}
+              </span>
+              {vesselStats.totalActualCost > 0 && (
+                <span
+                  className={cn(
+                    "font-mono text-[12px] font-semibold",
+                    vesselStats.totalBudget > 0 && vesselStats.totalActualCost > vesselStats.totalBudget
+                      ? "text-rose-600"
+                      : "text-emerald-700",
+                  )}
+                >
+                  ({lang === "th" ? "ใช้จริง" : "Actual"} {currencySymbol}{vesselStats.totalActualCost.toLocaleString()})
+                </span>
+              )}
+            </div>
+            {(vesselStats.totalLaborCost > 0 || vesselStats.totalGasCost > 0) && (
+              <div className="mt-0.5 text-[11px] font-mono text-ink-faint">
+                {lang === "th" ? "แรง" : "L"} {currencySymbol}{vesselStats.totalLaborCost.toLocaleString()} · Gas {currencySymbol}{vesselStats.totalGasCost.toLocaleString()}
+              </div>
+            )}
+          </div>
+          <div className="rounded-(--radius-lg) border border-line bg-surface p-3.5 shadow-xs">
+            <div className="flex items-center justify-between gap-2 text-ink-muted">
+              <div className="flex items-center gap-2 min-w-0">
+                {profitStats.grossProfit >= 0 ? (
+                  <TrendingUp className="h-4 w-4 text-emerald-600 shrink-0" />
+                ) : (
+                  <TrendingDown className="h-4 w-4 text-rose-600 shrink-0" />
+                )}
+                <span className="text-[12px] font-medium truncate">
+                  {lang === "th" ? "กำไรขั้นต้น (Est. Profit)" : "Est. Gross Profit"}
+                </span>
+              </div>
+              {profitStats.effectiveRevenue > 0 && (
+                <span
+                  className={cn(
+                    "shrink-0 rounded-full px-2 py-0.5 font-mono text-[10.5px] font-semibold",
+                    profitStats.grossProfit >= 0
+                      ? "bg-emerald-50 text-emerald-700"
+                      : "bg-rose-50 text-rose-600",
+                  )}
+                >
+                  {profitStats.marginPct}%
+                </span>
+              )}
+            </div>
+            <div
+              className={cn(
+                "mt-1 text-xl font-bold font-mono",
+                profitStats.effectiveRevenue === 0
+                  ? "text-ink"
+                  : profitStats.grossProfit >= 0
+                    ? "text-emerald-700"
+                    : "text-rose-600",
+              )}
+            >
+              {profitStats.effectiveRevenue > 0
+                ? `${profitStats.grossProfit >= 0 ? "" : "-"}${currencySymbol}${Math.abs(profitStats.grossProfit).toLocaleString()}`
+                : "—"}
+            </div>
+            {profitStats.effectiveRevenue > 0 && (
+              <div className="mt-0.5 truncate text-[11px] font-mono text-ink-faint">
+                {profitStats.sourceType === "qt"
+                  ? lang === "th"
+                    ? `รายรับ (QT) ${currencySymbol}${profitStats.effectiveRevenue.toLocaleString()}`
+                    : `Rev (QT) ${currencySymbol}${profitStats.effectiveRevenue.toLocaleString()}`
+                  : lang === "th"
+                    ? `รายรับ (งบ) ${currencySymbol}${profitStats.effectiveRevenue.toLocaleString()}`
+                    : `Rev (Budget) ${currencySymbol}${profitStats.effectiveRevenue.toLocaleString()}`}
+                {vesselStats.totalActualCost > 0
+                  ? ` − ${currencySymbol}${vesselStats.totalActualCost.toLocaleString()}`
+                  : ""}
+              </div>
+            )}
           </div>
         </div>
 
@@ -615,6 +752,7 @@ export default function VesselDetailPage() {
                     vesselId={vesselId!}
                     project={p}
                     clients={clients}
+                    actualCost={projectCostMap.get(p.id)?.actualCost ?? 0}
                     canUpdate={canUpdateProject}
                     canDelete={canDeleteProject}
                   />

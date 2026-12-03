@@ -85,6 +85,15 @@ export type ProjectWorkOrder = {
   updatedAt: string;
   createdBy: string;
   progress?: number | null;
+  laborHours?: number | null;
+  laborRate?: number | null;
+  gasMode?: "unit" | "direct" | null;
+  gasQty?: number | null;
+  gasUnitPrice?: number | null;
+  gasAmount?: number | null;
+  partsExtraCost?: number | null;
+  otherCost?: number | null;
+  includeVat?: boolean | null;
   technicians: { id: string; name: string }[];
 };
 
@@ -103,6 +112,15 @@ export type CreateProjectWorkOrderInput = {
   actualHours?: number | null;
   estimatedCost?: number | null;
   actualCost?: number | null;
+  laborHours?: number | null;
+  laborRate?: number | null;
+  gasMode?: "unit" | "direct" | null;
+  gasQty?: number | null;
+  gasUnitPrice?: number | null;
+  gasAmount?: number | null;
+  partsExtraCost?: number | null;
+  otherCost?: number | null;
+  includeVat?: boolean | null;
   billable?: boolean;
   notes?: string;
   assignedTo?: string | null;
@@ -135,6 +153,15 @@ export type WorkOrderExtras = {
   actualHours?: number | null;
   estimatedCost?: number | null;
   actualCost?: number | null;
+  laborHours?: number | null;
+  laborRate?: number | null;
+  gasMode?: "unit" | "direct" | null;
+  gasQty?: number | null;
+  gasUnitPrice?: number | null;
+  gasAmount?: number | null;
+  partsExtraCost?: number | null;
+  otherCost?: number | null;
+  includeVat?: boolean | null;
 };
 
 const WO_META_RE = /\s*\[WO_META:(\{[\s\S]*?\})\]/;
@@ -192,6 +219,15 @@ export function normalizeProjectWorkOrder(wo: ProjectWorkOrder): ProjectWorkOrde
     actualCost:
       wo.actualCost ??
       (extras.actualCost !== undefined && extras.actualCost !== null ? String(extras.actualCost) : null),
+    laborHours: wo.laborHours ?? extras.laborHours ?? null,
+    laborRate: wo.laborRate ?? extras.laborRate ?? null,
+    gasMode: wo.gasMode ?? extras.gasMode ?? null,
+    gasQty: wo.gasQty ?? extras.gasQty ?? null,
+    gasUnitPrice: wo.gasUnitPrice ?? extras.gasUnitPrice ?? null,
+    gasAmount: wo.gasAmount ?? extras.gasAmount ?? null,
+    partsExtraCost: wo.partsExtraCost ?? extras.partsExtraCost ?? null,
+    otherCost: wo.otherCost ?? extras.otherCost ?? null,
+    includeVat: wo.includeVat ?? extras.includeVat ?? null,
   };
 }
 
@@ -319,7 +355,16 @@ export function useUpdateProjectWorkOrder(projectId: string, id?: string) {
         input.estimatedHours !== undefined ||
         input.estimatedCost !== undefined ||
         input.actualHours !== undefined ||
-        input.actualCost !== undefined;
+        input.actualCost !== undefined ||
+        input.laborHours !== undefined ||
+        input.laborRate !== undefined ||
+        input.gasMode !== undefined ||
+        input.gasQty !== undefined ||
+        input.gasUnitPrice !== undefined ||
+        input.gasAmount !== undefined ||
+        input.partsExtraCost !== undefined ||
+        input.otherCost !== undefined ||
+        input.includeVat !== undefined;
 
       if (hasExtraUpdate) {
         const cachedList = queryClient.getQueryData<ProjectWorkOrder[]>(key(projectId));
@@ -334,6 +379,15 @@ export function useUpdateProjectWorkOrder(projectId: string, id?: string) {
               estimatedCost: cachedItem.estimatedCost !== null ? Number(cachedItem.estimatedCost) : null,
               actualHours: cachedItem.actualHours !== null ? Number(cachedItem.actualHours) : null,
               actualCost: cachedItem.actualCost !== null ? Number(cachedItem.actualCost) : null,
+              laborHours: cachedItem.laborHours ?? null,
+              laborRate: cachedItem.laborRate ?? null,
+              gasMode: cachedItem.gasMode ?? null,
+              gasQty: cachedItem.gasQty ?? null,
+              gasUnitPrice: cachedItem.gasUnitPrice ?? null,
+              gasAmount: cachedItem.gasAmount ?? null,
+              partsExtraCost: cachedItem.partsExtraCost ?? null,
+              otherCost: cachedItem.otherCost ?? null,
+              includeVat: cachedItem.includeVat ?? null,
             }
           : {};
         if (!cachedItem) {
@@ -351,6 +405,15 @@ export function useUpdateProjectWorkOrder(projectId: string, id?: string) {
           ...(input.estimatedCost !== undefined && { estimatedCost: input.estimatedCost }),
           ...(input.actualHours !== undefined && { actualHours: input.actualHours }),
           ...(input.actualCost !== undefined && { actualCost: input.actualCost }),
+          ...(input.laborHours !== undefined && { laborHours: input.laborHours }),
+          ...(input.laborRate !== undefined && { laborRate: input.laborRate }),
+          ...(input.gasMode !== undefined && { gasMode: input.gasMode }),
+          ...(input.gasQty !== undefined && { gasQty: input.gasQty }),
+          ...(input.gasUnitPrice !== undefined && { gasUnitPrice: input.gasUnitPrice }),
+          ...(input.gasAmount !== undefined && { gasAmount: input.gasAmount }),
+          ...(input.partsExtraCost !== undefined && { partsExtraCost: input.partsExtraCost }),
+          ...(input.otherCost !== undefined && { otherCost: input.otherCost }),
+          ...(input.includeVat !== undefined && { includeVat: input.includeVat }),
         };
         const formattedNotes = formatWorkOrderNotes(
           input.notes !== undefined ? input.notes : existingNotes,

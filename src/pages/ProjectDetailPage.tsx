@@ -27,6 +27,7 @@ import { PageHeader } from "@/components/ui/PageHeader.tsx";
 import { Panel } from "@/components/ui/Panel.tsx";
 import { EmptyState } from "@/components/ui/EmptyState.tsx";
 import { ConfirmPopover } from "@/components/ui/ConfirmPopover.tsx";
+import { ConfirmDialog, type ConfirmDialogTone } from "@/components/ui/ConfirmDialog.tsx";
 import {
   Table,
   TableBody,
@@ -54,6 +55,7 @@ import {
 } from "@/api/project-work-orders.ts";
 import { useWorkTypes } from "@/api/work-types.ts";
 import { useClients } from "@/api/clients.ts";
+import { useVesselQuotations } from "@/api/quotations.ts";
 import { useProjectJobParts } from "@/api/job-parts.ts";
 import { useLanguage } from "@/contexts/language.tsx";
 import { useCurrentUser } from "@/contexts/current-user.tsx";
@@ -82,6 +84,13 @@ function WorkOrderRow({
   const update = useUpdateProjectWorkOrder(projectId, workOrder.id);
   const del = useDeleteProjectWorkOrder(projectId);
   const { data: workTypes } = useWorkTypes();
+  const [confirmState, setConfirmState] = useState<{
+    title: string;
+    description: string;
+    confirmLabel: string;
+    tone: ConfirmDialogTone;
+    onConfirm: () => Promise<void>;
+  } | null>(null);
 
   const workOrderDetailPath = `/vessels/${vesselId}/projects/${projectId}/work-orders/${workOrder.id}`;
 
@@ -90,20 +99,29 @@ function WorkOrderRow({
     return workTypes.find((wt) => wt.id === workOrder.workTypeId)?.name;
   }, [workOrder.workTypeId, workTypes]);
 
-  const patch = async (field: "status" | "priority", value: string) => {
-    if (field === "status" && value === "cancelled") {
-      const confirmCancel = window.confirm(
-        lang === "th"
-          ? `คุณแน่ใจหรือไม่ว่าต้องการยกเลิกใบสั่งงาน #${workOrder.number}?`
-          : `Are you sure you want to cancel work order #${workOrder.number}?`,
-      );
-      if (!confirmCancel) return;
-    }
+  const executePatch = async (field: "status" | "priority", value: string) => {
     try {
       await update.mutateAsync({ [field]: value } as never);
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Failed to update");
     }
+  };
+
+  const patch = async (field: "status" | "priority", value: string) => {
+    if (field === "status" && value === "cancelled") {
+      setConfirmState({
+        title: lang === "th" ? `ยกเลิกใบสั่งงาน #${workOrder.number}?` : `Cancel work order #${workOrder.number}?`,
+        description:
+          lang === "th"
+            ? `คุณแน่ใจหรือไม่ว่าต้องการยกเลิกใบสั่งงาน #${workOrder.number}?`
+            : `Are you sure you want to cancel work order #${workOrder.number}?`,
+        confirmLabel: lang === "th" ? "ยืนยันการยกเลิก" : "Cancel Work Order",
+        tone: "danger",
+        onConfirm: () => executePatch(field, value),
+      });
+      return;
+    }
+    await executePatch(field, value);
   };
 
   const handleDelete = async () => {
@@ -120,23 +138,27 @@ function WorkOrderRow({
         errMsg.includes("violates check constraint") ||
         errMsg.includes("foreign key")
       ) {
-        const confirmCancel = window.confirm(
-          lang === "th"
-            ? `ไม่สามารถลบใบสั่งงาน ${workOrder.number} ออกจากระบบได้ เนื่องจากมีบันทึกเวลาทำงานหรือรายงานของช่างผูกอยู่แล้วในฐานข้อมูล\n\nต้องการเปลี่ยนสถานะเป็น "ยกเลิก (Cancelled)" แทนหรือไม่?`
-            : `Cannot permanently delete work order ${workOrder.number} because technician work sessions or field reports are already attached.\n\nWould you like to mark its status as "Cancelled" instead?`
-        );
-        if (confirmCancel) {
-          try {
-            await update.mutateAsync({ status: "cancelled" } as never);
-            toast.success(
-              lang === "th"
-                ? `ยกเลิกและซ่อนใบสั่งงาน ${workOrder.number} เรียบร้อยแล้ว`
-                : `Cancelled and hidden ${workOrder.number} from the list`
-            );
-          } catch (updateErr) {
-            toast.error(updateErr instanceof ApiError ? updateErr.message : "Failed to cancel work order");
-          }
-        }
+        setConfirmState({
+          title: lang === "th" ? `ยกเลิกใบสั่งงาน ${workOrder.number} แทนการลบ?` : `Mark ${workOrder.number} as Cancelled?`,
+          description:
+            lang === "th"
+              ? `ไม่สามารถลบใบสั่งงาน ${workOrder.number} ออกจากระบบได้ เนื่องจากมีบันทึกเวลาทำงานหรือรายงานของช่างผูกอยู่แล้วในฐานข้อมูล\n\nต้องการเปลี่ยนสถานะเป็น "ยกเลิก (Cancelled)" แทนหรือไม่?`
+              : `Cannot permanently delete work order ${workOrder.number} because technician work sessions or field reports are already attached.\n\nWould you like to mark its status as "Cancelled" instead?`,
+          confirmLabel: lang === "th" ? "เปลี่ยนเป็นยกเลิก" : "Mark Cancelled",
+          tone: "warning",
+          onConfirm: async () => {
+            try {
+              await update.mutateAsync({ status: "cancelled" } as never);
+              toast.success(
+                lang === "th"
+                  ? `ยกเลิกและซ่อนใบสั่งงาน ${workOrder.number} เรียบร้อยแล้ว`
+                  : `Cancelled and hidden ${workOrder.number} from the list`,
+              );
+            } catch (updateErr) {
+              toast.error(updateErr instanceof ApiError ? updateErr.message : "Failed to cancel work order");
+            }
+          },
+        });
         return;
       }
       toast.error(err instanceof ApiError ? err.message : "Failed to delete work order");
@@ -161,7 +183,8 @@ function WorkOrderRow({
   }, [workOrder.priority]);
 
   return (
-    <TableRow className={cn("group transition-colors", priorityColorClass)}>
+    <>
+      <TableRow className={cn("group transition-colors", priorityColorClass)}>
       <TableCell className="pl-4 sm:pl-5">
         <div className="flex items-start gap-3 py-1">
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-(--radius-md) border border-accent/20 bg-accent-tint text-accent mt-0.5">
@@ -285,6 +308,22 @@ function WorkOrderRow({
         </div>
       </TableCell>
     </TableRow>
+      <ConfirmDialog
+        open={confirmState !== null}
+        onOpenChange={(open) => {
+          if (!open) setConfirmState(null);
+        }}
+        title={confirmState?.title ?? ""}
+        description={confirmState?.description}
+        confirmLabel={confirmState?.confirmLabel ?? (lang === "th" ? "ยืนยัน" : "Confirm")}
+        cancelLabel={t.common.cancel}
+        tone={confirmState?.tone ?? "danger"}
+        loading={update.isPending}
+        onConfirm={async () => {
+          if (confirmState) await confirmState.onConfirm();
+        }}
+      />
+    </>
   );
 }
 
@@ -301,7 +340,9 @@ export default function ProjectDetailPage() {
   const { data: vessel } = useVessel(vesselId);
   const { data: project, isLoading, isError, error, refetch } = useVesselProject(vesselId, projectId);
   const canReadClients = hasPermission(PERMISSIONS.CRM_READ);
+  const canReadSales = hasPermission(PERMISSIONS.SALES_READ);
   const { data: clients } = useClients({ enabled: canReadClients });
+  const { data: vesselQuotations = [] } = useVesselQuotations(vesselId, { enabled: canReadSales });
   const {
     data: workOrders,
     isLoading: workOrdersLoading,
@@ -335,6 +376,25 @@ export default function ProjectDetailPage() {
     const totalEstHours = list.reduce((sum, w) => sum + (Number(w.estimatedHours) || 0), 0);
     const totalActHours = list.reduce((sum, w) => sum + (Number(w.actualHours) || 0), 0);
     const totalPartsCost = (jobParts ?? []).reduce((sum, p) => sum + (p.totalCost || 0), 0);
+    const totalLaborCost = list.reduce(
+      (sum, w) => sum + (Number(w.laborHours) || 0) * (Number(w.laborRate) || 0),
+      0,
+    );
+    const totalGasCost = list.reduce((sum, w) => sum + (Number(w.gasAmount) || 0), 0);
+    const totalActualCost = list.reduce((sum, w) => sum + (Number(w.actualCost) || 0), 0);
+
+    const activeProjectQuotes = vesselQuotations.filter(
+      (q) =>
+        q.projectId === projectId &&
+        q.status !== "rejected" &&
+        q.status !== "cancelled" &&
+        q.status !== "expired",
+    );
+    const approvedProjectQuotes = activeProjectQuotes.filter(
+      (q) => q.status === "approved" || q.status === "accepted",
+    );
+    const quoteList = approvedProjectQuotes.length > 0 ? approvedProjectQuotes : activeProjectQuotes;
+    const quotedRevenue = quoteList.reduce((sum, q) => sum + (q.total || 0), 0);
 
     return {
       totalCount,
@@ -343,8 +403,12 @@ export default function ProjectDetailPage() {
       totalEstHours,
       totalActHours,
       totalPartsCost,
+      totalLaborCost,
+      totalGasCost,
+      totalActualCost,
+      quotedRevenue,
     };
-  }, [workOrders, jobParts]);
+  }, [workOrders, jobParts, vesselQuotations, projectId]);
 
   // Status counts for AdminCN filter tabs
   const statusCounts = useMemo(() => {
@@ -644,15 +708,15 @@ export default function ProjectDetailPage() {
               </div>
             </div>
 
-            {/* KPI 4: Budget & Parts */}
+            {/* KPI 4: Budget & Actual Cost */}
             <div className="rounded-(--radius-md) border border-white/10 bg-white/5 p-3 backdrop-blur-xs">
               <div className="flex items-center justify-between text-white/60">
                 <div className="flex items-center gap-1.5 min-w-0">
                   <DollarSign className="h-4 w-4 text-[#40E0D0] shrink-0" />
                   <span className="text-[10.5px] font-bold uppercase tracking-wider truncate">
                     {project.budget
-                      ? (lang === "th" ? "งบ / อะไหล่" : "Budget / Parts")
-                      : (lang === "th" ? "ต้นทุนอะไหล่รวม" : "Total Parts Cost")}
+                      ? (lang === "th" ? "งบ / ต้นทุนจริง" : "Budget / Actual")
+                      : (lang === "th" ? "ต้นทุนรวม" : "Total Cost")}
                   </span>
                 </div>
                 {canUpdateProject && (
@@ -665,24 +729,62 @@ export default function ProjectDetailPage() {
                   </button>
                 )}
               </div>
-              <div className="mt-2 flex items-baseline gap-1.5 truncate">
-                {project.budget ? (
+              {(() => {
+                const effectiveSpent =
+                  stats.totalActualCost > 0 ? stats.totalActualCost : stats.totalPartsCost;
+                const budgetNum = project.budget ? Number(project.budget) : 0;
+                const effectiveRevenue = stats.quotedRevenue > 0 ? stats.quotedRevenue : budgetNum;
+                const grossProfit = effectiveRevenue - effectiveSpent;
+                const marginPct =
+                  effectiveRevenue > 0 ? Math.round((grossProfit / effectiveRevenue) * 100) : 0;
+                const remaining = budgetNum - effectiveSpent;
+                const hasBreakdown = stats.totalLaborCost > 0 || stats.totalGasCost > 0;
+                return (
                   <>
-                    <span className="text-xl font-bold text-[#40E0D0]">
-                      {currencySymbol}{Number(project.budget).toLocaleString()}
-                    </span>
-                    {stats.totalPartsCost > 0 && (
-                      <span className="text-[10px] text-white/50 truncate">
-                        ({currencySymbol}{stats.totalPartsCost.toLocaleString()})
-                      </span>
+                    <div className="mt-2 flex items-baseline gap-1.5 truncate">
+                      {budgetNum > 0 ? (
+                        <>
+                          <span className="text-xl font-bold text-[#40E0D0]">
+                            {currencySymbol}{budgetNum.toLocaleString()}
+                          </span>
+                          {effectiveSpent > 0 && (
+                            <span
+                              className={cn(
+                                "text-[10.5px] font-mono font-semibold truncate",
+                                remaining >= 0 ? "text-emerald-300" : "text-rose-300",
+                              )}
+                            >
+                              ({currencySymbol}{effectiveSpent.toLocaleString()})
+                            </span>
+                          )}
+                        </>
+                      ) : (
+                        <span className="text-xl font-bold text-[#40E0D0]">
+                          {effectiveSpent > 0 ? `${currencySymbol}${effectiveSpent.toLocaleString()}` : "—"}
+                        </span>
+                      )}
+                    </div>
+                    {effectiveRevenue > 0 && effectiveSpent > 0 && (
+                      <div
+                        className={cn(
+                          "mt-1 truncate text-[10.5px] font-mono font-semibold",
+                          grossProfit >= 0 ? "text-emerald-300" : "text-rose-300",
+                        )}
+                      >
+                        {grossProfit >= 0
+                          ? `${lang === "th" ? "กำไร" : "Profit"} +${currencySymbol}${grossProfit.toLocaleString()} (${marginPct}%)`
+                          : `${lang === "th" ? "ขาดทุน" : "Loss"} -${currencySymbol}${Math.abs(grossProfit).toLocaleString()} (${marginPct}%)`}
+                        {stats.quotedRevenue > 0 ? ` · QT ${currencySymbol}${stats.quotedRevenue.toLocaleString()}` : ""}
+                      </div>
+                    )}
+                    {hasBreakdown && (
+                      <div className="mt-0.5 truncate text-[10px] font-mono text-white/55">
+                        {lang === "th" ? "แรง" : "L"} {currencySymbol}{stats.totalLaborCost.toLocaleString()} · Gas {currencySymbol}{stats.totalGasCost.toLocaleString()}
+                      </div>
                     )}
                   </>
-                ) : (
-                  <span className="text-xl font-bold text-[#40E0D0]">
-                    {stats.totalPartsCost > 0 ? `${currencySymbol}${stats.totalPartsCost.toLocaleString()}` : "—"}
-                  </span>
-                )}
-              </div>
+                );
+              })()}
             </div>
           </div>
         </div>
@@ -715,8 +817,8 @@ export default function ProjectDetailPage() {
             </div>
 
             {/* Right side controls: Search + Priority Dropdown */}
-            <div className="flex items-center gap-2.5">
-              <div className="relative w-48 sm:w-60">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div className="relative flex-1 min-w-[160px] sm:flex-none sm:w-60">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-faint" />
                 <Input
                   data-page-search="true"

@@ -418,7 +418,8 @@ export default function FieldReportsPage() {
         </Panel>
       ) : (
         <div className="overflow-hidden rounded-(--radius-lg) border border-line bg-surface shadow-sm">
-          <Table>
+          <div className="overflow-x-auto">
+            <Table>
             <TableHeader className="bg-navbar [&_th]:text-white">
               <TableRow className="hover:bg-transparent">
                 <TableHead className="px-4 pl-5">{lang === "th" ? "ช่าง / รหัสงาน" : "Technician"}</TableHead>
@@ -578,7 +579,8 @@ export default function FieldReportsPage() {
                 );
               })}
             </TableBody>
-          </Table>
+            </Table>
+          </div>
 
           <Pagination
             currentPage={currentPage}
