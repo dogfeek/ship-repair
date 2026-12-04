@@ -1,15 +1,20 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
+  Calendar,
+  Camera,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ImageIcon,
+  Loader2,
   Minus,
   Package,
   Plus,
   RotateCcw,
   Search,
   Send,
+  Trash2,
   XCircle,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button.tsx";
@@ -22,6 +27,9 @@ import { useCurrentUser } from "@/contexts/current-user.tsx";
 import { PERMISSIONS } from "@/lib/permissions.ts";
 import { ApiError } from "@/api/client.ts";
 import {
+  fetchInventoryImageUrl,
+  getEffectiveRequestStatus,
+  uploadInventoryImage,
   useCancelInventoryRequisition,
   useCancelInventoryReturn,
   useCreateInventoryRequisition,
@@ -72,6 +80,199 @@ function formatDateTime(iso?: string | null): string {
   if (Number.isNaN(d.getTime())) return iso.slice(0, 16);
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function isExpectedReturnOverdue(expectedReturnDate?: string | null): boolean {
+  if (!expectedReturnDate) return false;
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(expectedReturnDate.trim());
+  const due = m
+    ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
+    : new Date(expectedReturnDate);
+  if (Number.isNaN(due.getTime())) return false;
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  return due.getTime() < today.getTime();
+}
+
+function EvidencePhotoPicker({
+  storageKey,
+  previewUrl,
+  uploading,
+  onUploaded,
+  onClear,
+  onUploadingChange,
+  lang,
+}: {
+  storageKey: string | null;
+  previewUrl: string | null;
+  uploading: boolean;
+  onUploaded: (storageKey: string, previewUrl: string) => void;
+  onClear: () => void;
+  onUploadingChange: (uploading: boolean) => void;
+  lang: "th" | "en";
+}) {
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    onUploadingChange(true);
+    try {
+      const { storageKey: key } = await uploadInventoryImage(file);
+      const localUrl = URL.createObjectURL(file);
+      onUploaded(key, localUrl);
+    } catch (err) {
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : lang === "th"
+            ? "อัปโหลดรูปภาพไม่สำเร็จ"
+            : "Failed to upload image",
+      );
+    } finally {
+      onUploadingChange(false);
+    }
+  };
+
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[11.5px] font-medium text-ink-muted">
+          {lang === "th" ? "รูปหลักฐาน (ไม่บังคับ)" : "Evidence Photo (Optional)"}
+        </span>
+        <input
+          ref={inputRef}
+          type="file"
+          accept="image/*"
+          onChange={handleFileChange}
+          className="hidden"
+        />
+        {!storageKey ? (
+          <button
+            type="button"
+            disabled={uploading}
+            onClick={() => inputRef.current?.click()}
+            className="cursor-pointer inline-flex items-center gap-1.5 rounded-md border border-line bg-surface px-2.5 py-1 text-[11.5px] font-medium text-ink hover:bg-chrome transition disabled:opacity-50"
+          >
+            {uploading ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-accent" />
+            ) : (
+              <Camera className="h-3.5 w-3.5 text-ink-muted" />
+            )}
+            <span>
+              {uploading
+                ? lang === "th"
+                  ? "กำลังอัปโหลด..."
+                  : "Uploading..."
+                : lang === "th"
+                  ? "แนบรูปภาพ"
+                  : "Attach Photo"}
+            </span>
+          </button>
+        ) : (
+          <div className="flex items-center gap-2">
+            {previewUrl && (
+              <img
+                src={previewUrl}
+                alt="Evidence preview"
+                className="h-9 w-9 rounded border border-line object-cover"
+              />
+            )}
+            <span className="text-[11px] font-medium text-emerald-700">
+              {lang === "th" ? "แนบรูปแล้ว" : "Attached"}
+            </span>
+            <button
+              type="button"
+              onClick={onClear}
+              className="cursor-pointer rounded p-1 text-ink-faint hover:bg-rose-50 hover:text-rose-700 transition"
+              title={lang === "th" ? "ลบรูป" : "Remove photo"}
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function EvidenceImagePreview({
+  storageKey,
+  lang,
+}: {
+  storageKey: string;
+  lang: "th" | "en";
+}) {
+  const [open, setOpen] = useState(false);
+  const [url, setUrl] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setOpen(false);
+    setUrl(null);
+    setError(null);
+  }, [storageKey]);
+
+  const handleToggle = async () => {
+    if (open) {
+      setOpen(false);
+      return;
+    }
+    setOpen(true);
+    if (url || loading) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const resolved = await fetchInventoryImageUrl(storageKey);
+      setUrl(resolved);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load image");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="space-y-2">
+      <button
+        type="button"
+        onClick={() => void handleToggle()}
+        className="cursor-pointer inline-flex items-center gap-1.5 rounded-md border border-line bg-surface px-2.5 py-1 text-[11.5px] font-medium text-ink-muted hover:bg-chrome hover:text-ink transition"
+      >
+        <ImageIcon className="h-3.5 w-3.5 text-accent" />
+        <span>
+          {open
+            ? lang === "th"
+              ? "ซ่อนรูปหลักฐาน"
+              : "Hide Evidence Photo"
+            : lang === "th"
+              ? "ดูรูปหลักฐาน"
+              : "View Evidence Photo"}
+        </span>
+      </button>
+      {open && (
+        <div className="rounded-lg border border-line bg-surface p-2">
+          {loading ? (
+            <div className="flex items-center gap-2 py-3 px-2 text-[12px] text-ink-muted">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              <span>{lang === "th" ? "กำลังโหลดรูปภาพ..." : "Loading image..."}</span>
+            </div>
+          ) : error ? (
+            <div className="py-2 px-2 text-[12px] text-rose-700">{error}</div>
+          ) : url ? (
+            <img
+              src={url}
+              alt="Evidence"
+              className="max-h-56 rounded border border-line object-contain"
+            />
+          ) : null}
+        </div>
+      )}
+    </div>
+  );
 }
 
 function RequisitionExpandedLines({
@@ -187,7 +388,7 @@ function RequisitionExpandedLines({
         })}
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-ink-muted">
-        <div>
+        <div className="flex flex-wrap items-center gap-2">
           {hasReturnableLeft && canCreateReturn && (
             <Button
               type="button"
@@ -214,6 +415,12 @@ function RequisitionExpandedLines({
           <strong className="font-mono text-ink">฿{totalValue.toLocaleString()}</strong>
         </span>
       </div>
+      {(detail.evidenceImagePath || requisition.evidenceImagePath) && (
+        <EvidenceImagePreview
+          storageKey={(detail.evidenceImagePath || requisition.evidenceImagePath)!}
+          lang={lang}
+        />
+      )}
     </div>
   );
 }
@@ -243,7 +450,7 @@ function ReturnExpandedLines({
   }
 
   return (
-    <div className="border-t border-line bg-canvas/60 px-5 py-3">
+    <div className="border-t border-line bg-canvas/60 px-5 py-3 space-y-2.5">
       <div className="divide-y divide-line/60 rounded-lg border border-line bg-surface px-3">
         {detail.lines.map((line) => (
           <div key={line.id} className="flex items-center justify-between gap-3 py-2 text-[12px]">
@@ -256,6 +463,9 @@ function ReturnExpandedLines({
           </div>
         ))}
       </div>
+      {detail.evidenceImagePath && (
+        <EvidenceImagePreview storageKey={detail.evidenceImagePath} lang={lang} />
+      )}
     </div>
   );
 }
@@ -301,6 +511,18 @@ export function WarehouseRequisitionPanel() {
   } | null>(null);
   const [returnQtyMap, setReturnQtyMap] = useState<Record<string, number>>({});
   const [returnDraftText, setReturnDraftText] = useState<Record<string, string>>({});
+  const [expectedReturnDate, setExpectedReturnDate] = useState("");
+  const [reqEvidenceKey, setReqEvidenceKey] = useState<string | null>(null);
+  const [reqEvidencePreview, setReqEvidencePreview] = useState<string | null>(null);
+  const [reqUploading, setReqUploading] = useState(false);
+  const [retEvidenceKey, setRetEvidenceKey] = useState<string | null>(null);
+  const [retEvidencePreview, setRetEvidencePreview] = useState<string | null>(null);
+  const [retUploading, setRetUploading] = useState(false);
+
+  const activeCatalog = useMemo(
+    () => catalog.filter((p) => p.isActive),
+    [catalog],
+  );
 
   const catalogById = useMemo(() => {
     const map = new Map<string, InventoryCatalogPart>();
@@ -309,21 +531,21 @@ export function WarehouseRequisitionPanel() {
   }, [catalog]);
 
   const inStockCount = useMemo(
-    () => catalog.filter((p) => p.available > 0).length,
-    [catalog],
+    () => activeCatalog.filter((p) => p.available > 0).length,
+    [activeCatalog],
   );
   const pendingCount = useMemo(
-    () => requisitions.filter((r) => r.status === "pending").length,
+    () => requisitions.filter((r) => getEffectiveRequestStatus(r) === "pending").length,
     [requisitions],
   );
   const approvedCount = useMemo(
-    () => requisitions.filter((r) => r.status === "approved").length,
+    () => requisitions.filter((r) => getEffectiveRequestStatus(r) === "approved").length,
     [requisitions],
   );
 
   const filteredCatalog = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return catalog
+    return activeCatalog
       .filter((p) => {
         if (catalogTab === "in_stock" && p.available <= 0) return false;
         if (catalogTab === "selected" && (selectedQtyMap[p.id] ?? 0) <= 0) return false;
@@ -339,7 +561,7 @@ export function WarehouseRequisitionPanel() {
         if (aIn !== bIn) return aIn - bIn;
         return a.description.localeCompare(b.description);
       });
-  }, [catalog, catalogTab, selectedQtyMap, search]);
+  }, [activeCatalog, catalogTab, selectedQtyMap, search]);
 
   const totalCatalogPages = Math.max(1, Math.ceil(filteredCatalog.length / CATALOG_PAGE_SIZE));
   const safeCatalogPage = Math.min(catalogPage, totalCatalogPages);
@@ -350,9 +572,10 @@ export function WarehouseRequisitionPanel() {
 
   const filteredRequisitions = useMemo(() => {
     return requisitions.filter((r) => {
-      if (statusFilter === "pending") return r.status === "pending";
-      if (statusFilter === "approved") return r.status === "approved";
-      if (statusFilter === "closed") return r.status === "rejected" || r.status === "expired";
+      const effective = getEffectiveRequestStatus(r);
+      if (statusFilter === "pending") return effective === "pending";
+      if (statusFilter === "approved") return effective === "approved";
+      if (statusFilter === "closed") return effective === "rejected" || effective === "expired";
       return true;
     });
   }, [requisitions, statusFilter]);
@@ -366,6 +589,11 @@ export function WarehouseRequisitionPanel() {
         part: catalogById.get(partId.toLowerCase()),
       }));
   }, [selectedQtyMap, catalogById]);
+
+  const hasReturnableDraft = useMemo(
+    () => draftEntries.some((e) => (e.part?.returnPolicy ?? "none").toLowerCase() !== "none"),
+    [draftEntries],
+  );
 
   const draftTotalValue = useMemo(
     () => draftEntries.reduce((sum, item) => sum + (item.part?.unitPrice ?? 0) * item.quantity, 0),
@@ -391,11 +619,25 @@ export function WarehouseRequisitionPanel() {
     });
   };
 
+  const resetReqEvidence = () => {
+    if (reqEvidencePreview) URL.revokeObjectURL(reqEvidencePreview);
+    setReqEvidenceKey(null);
+    setReqEvidencePreview(null);
+  };
+
+  const resetRetEvidence = () => {
+    if (retEvidencePreview) URL.revokeObjectURL(retEvidencePreview);
+    setRetEvidenceKey(null);
+    setRetEvidencePreview(null);
+  };
+
   const handleSubmit = async () => {
-    if (draftEntries.length === 0) return;
+    if (draftEntries.length === 0 || reqUploading) return;
     try {
       await createRequisition.mutateAsync({
         lines: draftEntries.map((e) => ({ partId: e.partId, quantity: e.quantity })),
+        expectedReturnDate: expectedReturnDate || undefined,
+        evidenceImagePath: reqEvidenceKey || undefined,
       });
       toast.success(
         lang === "th"
@@ -404,6 +646,8 @@ export function WarehouseRequisitionPanel() {
       );
       setSelectedQtyMap({});
       setQtyDraftText({});
+      setExpectedReturnDate("");
+      resetReqEvidence();
       setSearch("");
       setDrawerOpen(false);
     } catch (err) {
@@ -459,15 +703,19 @@ export function WarehouseRequisitionPanel() {
   );
 
   const handleSubmitReturn = async () => {
-    if (selectedReturnLines.length === 0) return;
+    if (selectedReturnLines.length === 0 || retUploading) return;
     try {
-      await createReturn.mutateAsync({ lines: selectedReturnLines });
+      await createReturn.mutateAsync({
+        lines: selectedReturnLines,
+        evidenceImagePath: retEvidenceKey || undefined,
+      });
       toast.success(
         lang === "th"
           ? "ส่งคำขอคืนอะไหล่ไปยังคลังสินค้าเรียบร้อย รอคลังตรวจสอบรับคืน"
           : "Return request submitted for warehouse approval",
       );
       setReturnQtyMap({});
+      resetRetEvidence();
       setReturnTarget(null);
       setPanelView("returns");
     } catch (err) {
@@ -568,6 +816,7 @@ export function WarehouseRequisitionPanel() {
                   .slice((Math.min(retPage, Math.max(1, Math.ceil(returns.length / LIST_PAGE_SIZE))) - 1) * LIST_PAGE_SIZE, Math.min(retPage, Math.max(1, Math.ceil(returns.length / LIST_PAGE_SIZE))) * LIST_PAGE_SIZE)
                   .map((ret) => {
                 const isExpanded = expandedReturnId === ret.id;
+                const effectiveRetStatus = getEffectiveRequestStatus(ret);
                 return (
                   <div key={ret.id}>
                     <div className="flex w-full items-center justify-between gap-3 px-4 py-3 hover:bg-accent-tint/20 transition">
@@ -583,9 +832,9 @@ export function WarehouseRequisitionPanel() {
                           <span
                             className={cn(
                               "inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10.5px] font-semibold uppercase",
-                              ret.status === "approved"
+                              effectiveRetStatus === "approved"
                                 ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                                : ret.status === "rejected" || ret.status === "expired"
+                                : effectiveRetStatus === "rejected" || effectiveRetStatus === "expired"
                                   ? "border-rose-200 bg-rose-50 text-rose-800"
                                   : "border-amber-200 bg-amber-50 text-amber-800",
                             )}
@@ -593,14 +842,14 @@ export function WarehouseRequisitionPanel() {
                             <span
                               className={cn(
                                 "h-1.5 w-1.5 rounded-full",
-                                ret.status === "approved"
+                                effectiveRetStatus === "approved"
                                   ? "bg-emerald-500"
-                                  : ret.status === "rejected" || ret.status === "expired"
+                                  : effectiveRetStatus === "rejected" || effectiveRetStatus === "expired"
                                     ? "bg-rose-500"
                                     : "bg-amber-500",
                               )}
                             />
-                            {ret.status}
+                            {effectiveRetStatus}
                           </span>
                           {ret.returnedByName && (
                             <span className="text-[12.5px] font-medium text-ink">
@@ -621,7 +870,7 @@ export function WarehouseRequisitionPanel() {
                       </button>
 
                       <div className="flex items-center gap-2 shrink-0">
-                        {ret.status === "pending" &&
+                        {effectiveRetStatus === "pending" &&
                           canCreateRequisition &&
                           (!currentUserId ||
                             !ret.returnedBy ||
@@ -751,6 +1000,8 @@ export function WarehouseRequisitionPanel() {
                 .slice((Math.min(reqPage, Math.max(1, Math.ceil(filteredRequisitions.length / LIST_PAGE_SIZE))) - 1) * LIST_PAGE_SIZE, Math.min(reqPage, Math.max(1, Math.ceil(filteredRequisitions.length / LIST_PAGE_SIZE))) * LIST_PAGE_SIZE)
                 .map((req) => {
               const isExpanded = expandedId === req.id;
+              const effectiveStatus = getEffectiveRequestStatus(req);
+              const isOverdue = effectiveStatus === "approved" && isExpectedReturnOverdue(req.expectedReturnDate);
               return (
                 <div key={req.id}>
                   <div className="flex w-full items-center justify-between gap-3 px-4 py-3 hover:bg-accent-tint/20 transition">
@@ -766,9 +1017,9 @@ export function WarehouseRequisitionPanel() {
                         <span
                           className={cn(
                             "inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10.5px] font-semibold uppercase",
-                            req.status === "approved"
+                            effectiveStatus === "approved"
                               ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                              : req.status === "rejected" || req.status === "expired"
+                              : effectiveStatus === "rejected" || effectiveStatus === "expired"
                                 ? "border-rose-200 bg-rose-50 text-rose-800"
                                 : "border-amber-200 bg-amber-50 text-amber-800",
                           )}
@@ -776,35 +1027,47 @@ export function WarehouseRequisitionPanel() {
                           <span
                             className={cn(
                               "h-1.5 w-1.5 rounded-full",
-                              req.status === "approved"
+                              effectiveStatus === "approved"
                                 ? "bg-emerald-500"
-                                : req.status === "rejected" || req.status === "expired"
+                                : effectiveStatus === "rejected" || effectiveStatus === "expired"
                                   ? "bg-rose-500"
                                   : "bg-amber-500",
                             )}
                           />
-                          {req.status}
+                          {effectiveStatus}
                         </span>
+                        {isOverdue && (
+                          <span className="rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-700">
+                            {lang === "th" ? "เกินกำหนดคืน" : "Overdue"}
+                          </span>
+                        )}
                         {req.requestedByName && (
                           <span className="text-[12.5px] font-medium text-ink">
                             {req.requestedByName}
                           </span>
                         )}
                       </div>
-                      <div className="font-mono text-[11px] text-ink-faint mt-0.5">
-                        {formatDateTime(req.createdAt)}
+                      <div className="font-mono text-[11px] text-ink-faint mt-0.5 flex flex-wrap items-center gap-x-2">
+                        <span>{formatDateTime(req.createdAt)}</span>
+                        {req.expectedReturnDate && (
+                          <span className={cn(isOverdue ? "text-rose-700 font-semibold" : "text-ink-muted")}>
+                            {lang === "th"
+                              ? `· กำหนดคืน ${req.expectedReturnDate.slice(0, 10)}`
+                              : `· Due ${req.expectedReturnDate.slice(0, 10)}`}
+                          </span>
+                        )}
                         {req.reviewedByName &&
                         req.reviewedByName.trim().toLowerCase() !==
                           (req.requestedByName ?? "").trim().toLowerCase()
                           ? lang === "th"
-                            ? ` · ตรวจสอบโดย ${req.reviewedByName}`
-                            : ` · Reviewed by ${req.reviewedByName}`
+                            ? `· ตรวจสอบโดย ${req.reviewedByName}`
+                            : `· Reviewed by ${req.reviewedByName}`
                           : ""}
                       </div>
                     </button>
 
                     <div className="flex items-center gap-2 shrink-0">
-                      {req.status === "pending" &&
+                      {effectiveStatus === "pending" &&
                         canCreateRequisition &&
                         (!currentUserId ||
                           !req.requestedBy ||
@@ -915,7 +1178,13 @@ export function WarehouseRequisitionPanel() {
       {/* Visual Catalog Picker Drawer */}
       <Drawer
         open={drawerOpen}
-        onOpenChange={setDrawerOpen}
+        onOpenChange={(open) => {
+          setDrawerOpen(open);
+          if (!open) {
+            setExpectedReturnDate("");
+            resetReqEvidence();
+          }
+        }}
         width="560px"
         title={lang === "th" ? "ขอเบิกอะไหล่จากคลังสินค้า" : "Request Parts from Warehouse"}
         subtitle={
@@ -944,7 +1213,7 @@ export function WarehouseRequisitionPanel() {
               </Button>
               <Button
                 variant="primary"
-                disabled={draftEntries.length === 0 || createRequisition.isPending}
+                disabled={draftEntries.length === 0 || createRequisition.isPending || reqUploading}
                 onClick={() => void handleSubmit()}
                 className="gap-1.5"
               >
@@ -964,6 +1233,47 @@ export function WarehouseRequisitionPanel() {
         )}
       >
         <div className="space-y-3">
+          {/* Expected Return Date & Evidence Upload */}
+          <div className="rounded-lg border border-line bg-canvas/60 px-3.5 py-2.5 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label
+                htmlFor="req-expected-return-date"
+                className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-ink-muted"
+              >
+                <Calendar className="h-3.5 w-3.5 text-ink-faint" />
+                <span>
+                  {lang === "th" ? "วันกำหนดคืน (ถ้ามี)" : "Expected Return Date (Optional)"}
+                </span>
+                {hasReturnableDraft && (
+                  <span className="rounded bg-amber-100 px-1.5 py-0.2 text-[10px] font-semibold text-amber-800">
+                    {lang === "th" ? "มีรายการต้องคืน" : "Returnable selected"}
+                  </span>
+                )}
+              </label>
+              <input
+                id="req-expected-return-date"
+                type="date"
+                value={expectedReturnDate}
+                onChange={(e) => setExpectedReturnDate(e.target.value)}
+                className="h-7.5 rounded-md border border-line bg-surface px-2 text-[12px] text-ink outline-none focus:border-accent"
+              />
+            </div>
+
+            <EvidencePhotoPicker
+              storageKey={reqEvidenceKey}
+              previewUrl={reqEvidencePreview}
+              uploading={reqUploading}
+              onUploaded={(key, preview) => {
+                if (reqEvidencePreview) URL.revokeObjectURL(reqEvidencePreview);
+                setReqEvidenceKey(key);
+                setReqEvidencePreview(preview);
+              }}
+              onClear={resetReqEvidence}
+              onUploadingChange={setReqUploading}
+              lang={lang}
+            />
+          </div>
+
           {/* Sticky Search & Filter Bar */}
           <div className="sticky top-0 z-10 -mx-1 bg-surface px-1 pb-2.5 pt-0.5 space-y-2.5 border-b border-line/70">
             <div className="relative">
@@ -995,8 +1305,8 @@ export function WarehouseRequisitionPanel() {
                     },
                     {
                       id: "all",
-                      labelTh: `ทั้งหมด (${catalog.length})`,
-                      labelEn: `All (${catalog.length})`,
+                      labelTh: `ทั้งหมด (${activeCatalog.length})`,
+                      labelEn: `All (${activeCatalog.length})`,
                     },
                   ] as const
                 ).map((tab) => (
@@ -1231,6 +1541,7 @@ export function WarehouseRequisitionPanel() {
           if (!open) {
             setReturnTarget(null);
             setReturnQtyMap({});
+            resetRetEvidence();
           }
         }}
         width="520px"
@@ -1265,7 +1576,7 @@ export function WarehouseRequisitionPanel() {
               <Button
                 variant="primary"
                 onClick={handleSubmitReturn}
-                disabled={selectedReturnLines.length === 0 || createReturn.isPending}
+                disabled={selectedReturnLines.length === 0 || createReturn.isPending || retUploading}
                 className="gap-1.5"
               >
                 <RotateCcw className="h-4 w-4" />
@@ -1283,6 +1594,23 @@ export function WarehouseRequisitionPanel() {
           </div>
         )}
       >
+        <div className="space-y-3">
+          <div className="rounded-lg border border-line bg-canvas/60 px-3.5 py-2.5">
+            <EvidencePhotoPicker
+              storageKey={retEvidenceKey}
+              previewUrl={retEvidencePreview}
+              uploading={retUploading}
+              onUploaded={(key, preview) => {
+                if (retEvidencePreview) URL.revokeObjectURL(retEvidencePreview);
+                setRetEvidenceKey(key);
+                setRetEvidencePreview(preview);
+              }}
+              onClear={resetRetEvidence}
+              onUploadingChange={setRetUploading}
+              lang={lang}
+            />
+          </div>
+
         <div className="divide-y divide-line rounded-lg border border-line bg-surface overflow-hidden">
           {returnableRows.length === 0 ? (
             <div className="p-8 text-center text-[13px] text-ink-muted">
@@ -1452,6 +1780,7 @@ export function WarehouseRequisitionPanel() {
               );
             })
           )}
+        </div>
         </div>
       </Drawer>
     </div>

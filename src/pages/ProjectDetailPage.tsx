@@ -28,6 +28,7 @@ import { Panel } from "@/components/ui/Panel.tsx";
 import { EmptyState } from "@/components/ui/EmptyState.tsx";
 import { ConfirmPopover } from "@/components/ui/ConfirmPopover.tsx";
 import { ConfirmDialog, type ConfirmDialogTone } from "@/components/ui/ConfirmDialog.tsx";
+import { formatDeadlineTag, getEffectiveWorkOrderPriority } from "@/lib/priority-escalation.ts";
 import {
   Table,
   TableBody,
@@ -168,8 +169,10 @@ function WorkOrderRow({
   const jobSys = workOrder.jobSystem as JobSystem | undefined;
   const jobSystemLabel = jobSys && JOB_SYSTEM_LABELS[jobSys] ? JOB_SYSTEM_LABELS[jobSys][lang] : null;
 
+  const priorityMeta = useMemo(() => getEffectiveWorkOrderPriority(workOrder), [workOrder]);
+
   const priorityColorClass = useMemo(() => {
-    switch (workOrder.priority) {
+    switch (priorityMeta.priority) {
       case "urgent":
         return "border-l-[3.5px] border-l-red-600 bg-red-500/[0.03]";
       case "high":
@@ -180,7 +183,7 @@ function WorkOrderRow({
       default:
         return "border-l-[3.5px] border-l-slate-300";
     }
-  }, [workOrder.priority]);
+  }, [priorityMeta.priority]);
 
   return (
     <>
@@ -239,13 +242,35 @@ function WorkOrderRow({
       </TableCell>
 
       <TableCell className="hidden md:table-cell">
-        <InlineEnumCell
-          kind="priority"
-          value={workOrder.priority}
-          options={WORK_ORDER_PRIORITIES}
-          onChange={(v) => patch("priority", v)}
-          disabled={!canUpdate || update.isPending}
-        />
+        <div className="flex flex-col items-start gap-1">
+          <InlineEnumCell
+            kind="priority"
+            value={priorityMeta.priority}
+            options={WORK_ORDER_PRIORITIES}
+            onChange={(v) => patch("priority", v)}
+            disabled={!canUpdate || update.isPending}
+          />
+          {priorityMeta.daysLeft !== null && (priorityMeta.escalated || priorityMeta.daysLeft <= 3) && (
+            <span
+              className={cn(
+                "inline-flex items-center rounded-full border px-1.5 py-0.2 font-mono text-[10px] font-semibold",
+                priorityMeta.daysLeft <= 1
+                  ? "border-rose-200 bg-rose-50 text-rose-700"
+                  : "border-amber-200 bg-amber-50 text-amber-700",
+              )}
+              title={
+                priorityMeta.escalated
+                  ? lang === "th"
+                    ? "ระบบปรับความสำคัญขึ้นอัตโนมัติตามกำหนดส่ง"
+                    : "Auto-escalated based on remaining deadline"
+                  : undefined
+              }
+            >
+              {priorityMeta.escalated ? "⚡ " : ""}
+              {formatDeadlineTag(priorityMeta.daysLeft, lang)}
+            </span>
+          )}
+        </div>
       </TableCell>
 
       <TableCell className="hidden lg:table-cell font-mono text-[12px] text-ink-muted">
@@ -438,7 +463,7 @@ export default function ProjectDetailPage() {
     }
 
     if (priorityFilter !== "all") {
-      list = list.filter((w) => w.priority === priorityFilter);
+      list = list.filter((w) => getEffectiveWorkOrderPriority(w).priority === priorityFilter);
     }
 
     const q = woSearch.trim().toLowerCase();
@@ -448,7 +473,7 @@ export default function ProjectDetailPage() {
           (w.title || "").toLowerCase().includes(q) ||
           (w.number || "").toLowerCase().includes(q) ||
           (w.status || "").toLowerCase().includes(q) ||
-          (w.priority || "").toLowerCase().includes(q) ||
+          getEffectiveWorkOrderPriority(w).priority.toLowerCase().includes(q) ||
           (w.jobSystem || "").toLowerCase().includes(q) ||
           (w.technicians || []).some((t) => (t?.name || "").toLowerCase().includes(q)),
       );
@@ -470,8 +495,10 @@ export default function ProjectDetailPage() {
     };
 
     return [...list].sort((a, b) => {
-      const scoreA = (priorityWeight[a.priority] || 0) + (statusWeight[a.status] || 0);
-      const scoreB = (priorityWeight[b.priority] || 0) + (statusWeight[b.status] || 0);
+      const effA = getEffectiveWorkOrderPriority(a).priority;
+      const effB = getEffectiveWorkOrderPriority(b).priority;
+      const scoreA = (priorityWeight[effA] || 0) + (statusWeight[a.status] || 0);
+      const scoreB = (priorityWeight[effB] || 0) + (statusWeight[b.status] || 0);
       if (scoreB !== scoreA) return scoreB - scoreA;
       return (b.number || "").localeCompare(a.number || "");
     });

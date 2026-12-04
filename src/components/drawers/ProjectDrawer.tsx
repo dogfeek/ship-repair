@@ -23,6 +23,7 @@ import { useClients } from "@/api/clients.ts";
 import { ApiError } from "@/api/client.ts";
 import { useCurrentUser } from "@/contexts/current-user.tsx";
 import { useLanguage } from "@/contexts/language.tsx";
+import { CIRRUS_MARINA_GAS_RATES } from "@/lib/cirrus-costing.ts";
 import { PERMISSIONS } from "@/lib/permissions.ts";
 
 const NO_CLIENT = "__none__";
@@ -352,7 +353,16 @@ export function ProjectDrawer({
             </Field>
 
             <Field label={lang === "th" ? "ท่าเรือ / อู่เรือ (Port / Berth)" : "Port / Berth Location"}>
-              <Input placeholder="e.g. Ao Po Grand Marina" {...register("portName")} />
+              <Input
+                list="cirrus-marina-options"
+                placeholder="e.g. Ao Po Grand Marina"
+                {...register("portName")}
+              />
+              <datalist id="cirrus-marina-options">
+                {CIRRUS_MARINA_GAS_RATES.map((m) => (
+                  <option key={m.name} value={m.name} />
+                ))}
+              </datalist>
             </Field>
           </div>
 

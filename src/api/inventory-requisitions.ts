@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ApiError, apiClient } from "./client.ts";
+import { ApiError, apiClient, BASE_URL, getAuthToken } from "./client.ts";
 
 export interface InventoryCatalogPart {
   id: string;
@@ -11,6 +11,7 @@ export interface InventoryCatalogPart {
   reserved: number;
   available: number;
   returnPolicy: string;
+  isActive: boolean;
 }
 
 export interface InventoryRequisition {
@@ -18,6 +19,8 @@ export interface InventoryRequisition {
   requestedBy: string;
   requestedByName: string | null;
   status: "pending" | "approved" | "rejected" | "expired" | string;
+  expectedReturnDate: string | null;
+  evidenceImagePath: string | null;
   createdAt: string;
   expiresAt: string | null;
   reviewedBy: string | null;
@@ -94,6 +97,14 @@ function normalizeRequisition(raw: Record<string, unknown>): InventoryRequisitio
         ? String(raw.requestedByName ?? raw.requested_by_name)
         : null,
     status: String(raw.status ?? "pending").toLowerCase(),
+    expectedReturnDate:
+      raw.expectedReturnDate || raw.expected_return_date
+        ? String(raw.expectedReturnDate ?? raw.expected_return_date)
+        : null,
+    evidenceImagePath:
+      raw.evidenceImagePath || raw.evidence_image_path
+        ? String(raw.evidenceImagePath ?? raw.evidence_image_path)
+        : null,
     createdAt: String(raw.createdAt ?? raw.created_at ?? ""),
     expiresAt: raw.expiresAt || raw.expires_at ? String(raw.expiresAt ?? raw.expires_at) : null,
     reviewedBy: raw.reviewedBy || raw.reviewed_by ? String(raw.reviewedBy ?? raw.reviewed_by) : null,
@@ -103,6 +114,111 @@ function normalizeRequisition(raw: Record<string, unknown>): InventoryRequisitio
         : null,
     reviewedAt: raw.reviewedAt || raw.reviewed_at ? String(raw.reviewedAt ?? raw.reviewed_at) : null,
   };
+}
+
+const REQUEST_EXPIRY_MS = 24 * 60 * 60 * 1000;
+
+export function isInventoryRequestExpired(rec: {
+  status: string;
+  expiresAt?: string | null;
+  createdAt?: string | null;
+}): boolean {
+  const status = rec.status.toLowerCase();
+  if (status === "expired") return true;
+  if (status !== "pending") return false;
+  if (rec.expiresAt) {
+    const expMs = new Date(rec.expiresAt).getTime();
+    if (!Number.isNaN(expMs)) return Date.now() >= expMs;
+  }
+  if (rec.createdAt) {
+    const createdMs = new Date(rec.createdAt).getTime();
+    if (!Number.isNaN(createdMs)) return Date.now() - createdMs >= REQUEST_EXPIRY_MS;
+  }
+  return false;
+}
+
+export function getEffectiveRequestStatus(rec: {
+  status: string;
+  expiresAt?: string | null;
+  createdAt?: string | null;
+}): string {
+  return isInventoryRequestExpired(rec) ? "expired" : rec.status.toLowerCase();
+}
+
+const inventoryImageUrlCache = new Map<string, string>();
+
+export async function uploadInventoryImage(file: File): Promise<{ storageKey: string }> {
+  if (!file.type.startsWith("image/")) {
+    throw new Error("กรุณาเลือกไฟล์รูปภาพเท่านั้น");
+  }
+  if (file.size > 10 * 1024 * 1024) {
+    throw new Error("ขนาดไฟล์รูปภาพต้องไม่เกิน 10 MB");
+  }
+
+  const token = getAuthToken();
+  const formData = new FormData();
+  formData.append("file", file);
+
+  const headers = new Headers();
+  if (token) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+
+  const response = await fetch(`${BASE_URL}/inventory/uploads`, {
+    method: "POST",
+    headers,
+    body: formData,
+  });
+
+  if (!response.ok) {
+    let message = `Upload failed (${response.status})`;
+    try {
+      const err = (await response.json()) as { message?: string | string[] };
+      if (err?.message) {
+        message = Array.isArray(err.message) ? err.message.join(", ") : String(err.message);
+      }
+    } catch {
+      // Ignore non-JSON error responses
+    }
+    throw new ApiError(response.status, message, "Upload Error");
+  }
+
+  const data = (await response.json()) as { storageKey?: string };
+  if (!data?.storageKey) {
+    throw new Error("ไม่พบ storageKey จากการอัปโหลดรูปภาพ");
+  }
+  return { storageKey: data.storageKey };
+}
+
+export async function fetchInventoryImageUrl(storageKey: string): Promise<string> {
+  if (!storageKey) return "";
+  if (/^https?:\/\//i.test(storageKey)) {
+    if (storageKey.startsWith("https://api.cirrusmarine.site/")) return storageKey;
+    throw new Error("Untrusted image URL origin");
+  }
+
+  const cleanKey = storageKey.replace(/^\/+/, "");
+  if (cleanKey.includes("..") || !cleanKey.startsWith("inventory/")) {
+    throw new Error("Invalid inventory image key");
+  }
+
+  const cached = inventoryImageUrlCache.get(cleanKey);
+  if (cached) return cached;
+
+  const token = getAuthToken();
+  const headers = new Headers();
+  if (token) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+
+  const response = await fetch(`${BASE_URL}/inventory/uploads/${cleanKey}`, { headers });
+  if (!response.ok) {
+    throw new ApiError(response.status, `Failed to load image (${response.status})`, "Image Load Error");
+  }
+  const blob = await response.blob();
+  const objectUrl = window.URL.createObjectURL(blob);
+  inventoryImageUrlCache.set(cleanKey, objectUrl);
+  return objectUrl;
 }
 
 function normalizeReturn(raw: Record<string, unknown>): InventoryReturn {
@@ -183,6 +299,7 @@ export function useInventoryCatalog(options?: { enabled?: boolean }) {
             reserved,
             available,
             returnPolicy: String(item.returnPolicy ?? item.return_policy ?? "none"),
+            isActive: item.isActive !== false && item.is_active !== false,
           };
         })
         .filter((x): x is InventoryCatalogPart => x !== null)
@@ -242,7 +359,11 @@ export function useInventoryRequisitionDetail(id: string | undefined) {
 export function useCreateInventoryRequisition() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (input: { lines: { partId: string; quantity: number }[] }) => {
+    mutationFn: async (input: {
+      lines: { partId: string; quantity: number }[];
+      expectedReturnDate?: string;
+      evidenceImagePath?: string;
+    }) => {
       if (!input.lines || input.lines.length === 0) {
         throw new Error("กรุณาเลือกอะไหล่อย่างน้อย 1 รายการ");
       }
@@ -253,6 +374,8 @@ export function useCreateInventoryRequisition() {
       }
       return apiClient.post<unknown>("/inventory/requisitions", {
         lines: input.lines,
+        expectedReturnDate: input.expectedReturnDate || undefined,
+        evidenceImagePath: input.evidenceImagePath || undefined,
       });
     },
     onSuccess: () => {

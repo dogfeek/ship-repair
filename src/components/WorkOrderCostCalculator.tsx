@@ -21,6 +21,13 @@ import {
 } from "@/api/project-work-orders.ts";
 import { ApiError } from "@/api/client.ts";
 import { useLanguage } from "@/contexts/language.tsx";
+import {
+  CIRRUS_LABOR_RATE_PRESETS,
+  CIRRUS_MARINA_GAS_RATES,
+  computeCirrusConsumables,
+  computeCirrusTravelling,
+  findMarinaGasRate,
+} from "@/lib/cirrus-costing.ts";
 import { cn } from "@/lib/utils.ts";
 
 function toNonNeg(val: string): number {
@@ -41,6 +48,9 @@ export function WorkOrderCostCalculator({
   autoLaborHours,
   autoLaborSource,
   autoPartsCost,
+  portName,
+  crewCount = 1,
+  workDays = 1,
   canEdit,
 }: {
   projectId: string;
@@ -48,6 +58,9 @@ export function WorkOrderCostCalculator({
   autoLaborHours: number;
   autoLaborSource: "sessions" | "dispatches" | "none";
   autoPartsCost: number;
+  portName?: string | null;
+  crewCount?: number;
+  workDays?: number;
   canEdit: boolean;
 }) {
   const { lang } = useLanguage();
@@ -60,11 +73,15 @@ export function WorkOrderCostCalculator({
         ? String(Number(autoLaborHours.toFixed(2)))
         : "0";
 
+  const matchedMarina = findMarinaGasRate(portName);
+  const defaultWorkDaysStr = String(Math.max(1, Math.ceil(workDays)));
+  const defaultMarinaGasRateStr = String(matchedMarina?.gasPerDay ?? 0);
+
   const [laborHoursStr, setLaborHoursStr] = useState(initialLaborHours);
   const [laborRateStr, setLaborRateStr] = useState(
     workOrder.laborRate !== undefined && workOrder.laborRate !== null
       ? String(workOrder.laborRate)
-      : "350",
+      : "600",
   );
 
   const [gasMode, setGasMode] = useState<"unit" | "direct">(
@@ -73,12 +90,12 @@ export function WorkOrderCostCalculator({
   const [gasQtyStr, setGasQtyStr] = useState(
     workOrder.gasQty !== undefined && workOrder.gasQty !== null
       ? String(workOrder.gasQty)
-      : "0",
+      : defaultWorkDaysStr,
   );
   const [gasUnitPriceStr, setGasUnitPriceStr] = useState(
     workOrder.gasUnitPrice !== undefined && workOrder.gasUnitPrice !== null
       ? String(workOrder.gasUnitPrice)
-      : "38",
+      : defaultMarinaGasRateStr,
   );
   const [gasDirectStr, setGasDirectStr] = useState(
     workOrder.gasAmount !== undefined && workOrder.gasAmount !== null
@@ -99,6 +116,9 @@ export function WorkOrderCostCalculator({
   const [includeVat, setIncludeVat] = useState<boolean>(
     workOrder.includeVat ?? false,
   );
+  const [selectedMarina, setSelectedMarina] = useState<string>(
+    () => matchedMarina?.name ?? "",
+  );
 
   const laborHours = toNonNeg(laborHoursStr);
   const laborRate = toNonNeg(laborRateStr);
@@ -108,6 +128,21 @@ export function WorkOrderCostCalculator({
   const gasUnitPrice = toNonNeg(gasUnitPriceStr);
   const gasDirect = toNonNeg(gasDirectStr);
   const gasTotal = gasMode === "unit" ? gasQty * gasUnitPrice : gasDirect;
+
+  const effectiveDays = Math.max(
+    1,
+    Math.ceil(gasMode === "unit" && gasQty > 0 ? gasQty : workDays),
+  );
+  const effectiveCrew = Math.max(1, crewCount);
+  const activeMarinaForTravel = selectedMarina || portName || "";
+  const suggestedConsumables = computeCirrusConsumables(effectiveCrew, effectiveDays);
+  const suggestedTravelling = computeCirrusTravelling(
+    activeMarinaForTravel,
+    effectiveCrew,
+    laborRate,
+    effectiveDays,
+  );
+  const suggestedOtherTotal = suggestedConsumables + suggestedTravelling;
 
   const partsExtra = toNonNeg(partsExtraStr);
   const partsTotal = Math.max(0, autoPartsCost) + partsExtra;
@@ -281,6 +316,31 @@ export function WorkOrderCostCalculator({
               </span>
             </div>
           </div>
+
+          <div className="mt-3 flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] font-medium text-ink-faint mr-1">
+              {lang === "th" ? "เรทมาตรฐาน Cirrus:" : "Cirrus Rates:"}
+            </span>
+            {CIRRUS_LABOR_RATE_PRESETS.map((preset) => {
+              const active = laborRate === preset.rate;
+              return (
+                <button
+                  key={preset.rate}
+                  type="button"
+                  disabled={!canEdit}
+                  onClick={() => setLaborRateStr(String(preset.rate))}
+                  className={cn(
+                    "cursor-pointer rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition disabled:opacity-50",
+                    active
+                      ? "border-teal-600 bg-teal-600 text-white"
+                      : "border-line bg-canvas text-ink-muted hover:border-teal-300 hover:text-ink",
+                  )}
+                >
+                  {lang === "th" ? preset.labelTh : preset.labelEn}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {/* 2. Gas / Fuel Card */}
@@ -296,8 +356,8 @@ export function WorkOrderCostCalculator({
                 </h3>
                 <p className="text-[11.5px] text-ink-muted">
                   {lang === "th"
-                    ? "คำนวณตามลิตร/กม. หรือกรอกยอดบิลตรง"
-                    : "Calculate by unit (L / km) or enter direct bill amount"}
+                    ? "คิดค่าน้ำมันตามท่าเรือ × จำนวนวัน (สูตร Quotation) หรือกรอกยอดตรง"
+                    : "Calculate by Marina rate × work days (Quotation formula) or enter direct amount"}
                 </p>
               </div>
             </div>
@@ -310,51 +370,81 @@ export function WorkOrderCostCalculator({
                 if (canEdit) setGasMode(val);
               }}
               options={[
-                { value: "unit", label: lang === "th" ? "คิดตามหน่วย" : "By Unit" },
+                { value: "unit", label: lang === "th" ? "ตามท่าเรือ × วัน" : "Marina × Days" },
                 { value: "direct", label: lang === "th" ? "กรอกยอดตรง" : "Direct ฿" },
               ]}
             />
           </div>
 
           {gasMode === "unit" ? (
-            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div>
-                <label className="mb-1 block text-[11.5px] font-semibold text-ink-muted">
-                  {lang === "th" ? "จำนวน (ลิตร / กม.)" : "Quantity (L / km)"}
+            <div className="mt-4 space-y-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="text-[11.5px] font-semibold text-ink-muted shrink-0">
+                  {lang === "th" ? "ท่าเรือ (Marina):" : "Marina:"}
                 </label>
-                <Input
-                  type="number"
-                  min="0"
-                  step="0.5"
+                <select
                   disabled={!canEdit}
-                  value={gasQtyStr}
-                  onChange={(e) => setGasQtyStr(e.target.value)}
-                  className="font-mono"
-                />
+                  value={selectedMarina}
+                  onChange={(e) => {
+                    const nextMarina = e.target.value;
+                    setSelectedMarina(nextMarina);
+                    const rate = findMarinaGasRate(nextMarina);
+                    if (rate) {
+                      setGasUnitPriceStr(String(rate.gasPerDay));
+                    }
+                  }}
+                  className="h-8 flex-1 min-w-[200px] rounded-md border border-line bg-surface px-2.5 text-[12.5px] text-ink outline-none focus:border-accent disabled:opacity-50"
+                >
+                  <option value="">
+                    {lang === "th" ? "— เลือกท่าเรือตาม Quotation —" : "— Select Marina —"}
+                  </option>
+                  {CIRRUS_MARINA_GAS_RATES.map((m) => (
+                    <option key={m.name} value={m.name}>
+                      {m.name} (฿{m.gasPerDay.toLocaleString()}/{lang === "th" ? "วัน" : "day"})
+                    </option>
+                  ))}
+                </select>
               </div>
 
-              <div>
-                <label className="mb-1 block text-[11.5px] font-semibold text-ink-muted">
-                  {lang === "th" ? "ราคาต่อหน่วย (฿)" : "Unit Price (฿)"}
-                </label>
-                <Input
-                  type="number"
-                  min="0"
-                  step="0.5"
-                  disabled={!canEdit}
-                  value={gasUnitPriceStr}
-                  onChange={(e) => setGasUnitPriceStr(e.target.value)}
-                  className="font-mono"
-                />
-              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div>
+                  <label className="mb-1 block text-[11.5px] font-semibold text-ink-muted">
+                    {lang === "th" ? "จำนวนวันทำงาน (วัน)" : "Work Days"}
+                  </label>
+                  <Input
+                    type="number"
+                    min="0"
+                    step="1"
+                    disabled={!canEdit}
+                    value={gasQtyStr}
+                    onChange={(e) => setGasQtyStr(e.target.value)}
+                    className="font-mono"
+                  />
+                </div>
 
-              <div className="flex flex-col justify-end rounded-lg border border-line bg-chrome/60 px-3 py-2">
-                <span className="text-[10.5px] font-semibold uppercase tracking-wider text-ink-faint">
-                  {lang === "th" ? "รวมค่า Gas" : "Gas Subtotal"}
-                </span>
-                <span className="font-mono text-[16px] font-bold text-ink">
-                  ฿{fmtMoney(gasTotal)}
-                </span>
+                <div>
+                  <label className="mb-1 block text-[11.5px] font-semibold text-ink-muted">
+                    {lang === "th" ? "ค่าน้ำมัน/วัน (฿)" : "Gas Rate / Day (฿)"}
+                  </label>
+                  <Input
+                    type="number"
+                    min="0"
+                    step="50"
+                    disabled={!canEdit}
+                    value={gasUnitPriceStr}
+                    onChange={(e) => setGasUnitPriceStr(e.target.value)}
+                    className="font-mono"
+                  />
+                </div>
+
+                <div className="flex flex-col justify-end rounded-lg border border-line bg-chrome/60 px-3 py-2">
+                  <span className="text-[10.5px] font-semibold uppercase tracking-wider text-ink-faint">
+                    {lang === "th" ? "รวมค่าน้ำมัน" : "Gas Subtotal"}
+                  </span>
+                  <span className="font-mono text-[16px] font-bold text-ink">
+                    ฿{fmtMoney(gasTotal)}
+                  </span>
+                </div>
               </div>
             </div>
           ) : (
@@ -444,6 +534,28 @@ export function WorkOrderCostCalculator({
               />
             </div>
           </div>
+
+          {canEdit && (
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-sky-200/70 bg-sky-50/40 px-3 py-2 text-[11.5px]">
+              <div className="text-ink-muted">
+                <span className="font-semibold text-sky-900">
+                  {lang === "th" ? "สูตรประเมิน Cirrus:" : "Cirrus Formula:"}
+                </span>{" "}
+                {lang === "th"
+                  ? `วัสดุสิ้นเปลือง ฿${suggestedConsumables.toLocaleString()} (฿300×${effectiveCrew}คน×${effectiveDays}วัน) + ค่าเดินทาง ฿${suggestedTravelling.toLocaleString()}`
+                  : `Consumables ฿${suggestedConsumables.toLocaleString()} (฿300×${effectiveCrew}×${effectiveDays}d) + Travel ฿${suggestedTravelling.toLocaleString()}`}
+              </div>
+              <button
+                type="button"
+                onClick={() => setOtherCostStr(String(suggestedOtherTotal))}
+                className="cursor-pointer shrink-0 rounded-md border border-sky-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-sky-900 hover:bg-sky-100/70 transition"
+              >
+                {lang === "th"
+                  ? `ใส่ยอดแนะนำ ฿${suggestedOtherTotal.toLocaleString()}`
+                  : `Fill Suggested ฿${suggestedOtherTotal.toLocaleString()}`}
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
@@ -471,18 +583,19 @@ export function WorkOrderCostCalculator({
                   setLaborRateStr(
                     workOrder.laborRate !== undefined && workOrder.laborRate !== null
                       ? String(workOrder.laborRate)
-                      : "350",
+                      : "600",
                   );
+                  setSelectedMarina(matchedMarina?.name ?? "");
                   setGasMode(workOrder.gasMode ?? "unit");
                   setGasQtyStr(
                     workOrder.gasQty !== undefined && workOrder.gasQty !== null
                       ? String(workOrder.gasQty)
-                      : "0",
+                      : defaultWorkDaysStr,
                   );
                   setGasUnitPriceStr(
                     workOrder.gasUnitPrice !== undefined && workOrder.gasUnitPrice !== null
                       ? String(workOrder.gasUnitPrice)
-                      : "38",
+                      : defaultMarinaGasRateStr,
                   );
                   setGasDirectStr(
                     workOrder.gasAmount !== undefined && workOrder.gasAmount !== null

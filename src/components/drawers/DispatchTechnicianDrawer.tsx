@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/Button.tsx";
 import { Field } from "@/components/ui/Field.tsx";
 import { Input } from "@/components/ui/Input.tsx";
 import { Select, SelectOption } from "@/components/ui/Select.tsx";
+import { SegmentedControl } from "@/components/ui/SegmentedControl.tsx";
 import { toast } from "sonner";
 import { useLanguage } from "@/contexts/language.tsx";
 import { useTechnicians } from "@/api/team-members.ts";
@@ -18,8 +19,6 @@ import {
   getTechnicianDayDispatches,
   getAvailableTimeRanges,
   type TechnicianDispatch,
-  DISPATCH_ROLES,
-  DISPATCH_ROLE_LABELS,
   DISPATCH_LOCATIONS,
   TASK_INSTRUCTION_TEMPLATES,
   TIME_SLOT_OPTIONS,
@@ -31,8 +30,38 @@ import {
   Wrench,
   AlertTriangle,
   Check,
+  ChevronDown,
+  SlidersHorizontal,
 } from "lucide-react";
 import { cn } from "@/lib/utils.ts";
+
+function inferRoleFromTechnician(tech?: {
+  profile?: {
+    roleTitle?: { th?: string; en?: string };
+    specialization?: { th?: string; en?: string };
+    skills?: string[];
+  };
+}): DispatchRole {
+  const haystack = [
+    tech?.profile?.roleTitle?.th,
+    tech?.profile?.roleTitle?.en,
+    tech?.profile?.specialization?.th,
+    tech?.profile?.specialization?.en,
+    ...(tech?.profile?.skills ?? []),
+  ]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+
+  if (!haystack) return "mechanical";
+  if (/(lead|หัวหน้า|supervisor|foreman)/.test(haystack)) return "lead";
+  if (/(electr|ไฟ|อิเล็กทรอนิก|switchboard|generator|navigation|เรดาร์)/.test(haystack)) return "electrical";
+  if (/(hydraul|steering|ไฮดรอลิก|หางเสือ)/.test(haystack)) return "hydraulic";
+  if (/(hull|weld|เชื่อม|ตัวเรือ|drydock|ดรายด็อก|paint|ทาสี)/.test(haystack)) return "hull_welder";
+  if (/(inspect|qc|quality|ตรวจสอบคุณภาพ)/.test(haystack)) return "inspector";
+  if (/(assist|ผู้ช่วย|helper|junior)/.test(haystack)) return "assistant";
+  return "mechanical";
+}
 
 export function DispatchTechnicianDrawer({
   open,
@@ -101,8 +130,8 @@ export function DispatchTechnicianDrawer({
   const [slotType, setSlotType] = useState<"morning" | "afternoon" | "full_day" | "custom">("full_day");
   const [startTime, setStartTime] = useState<string>(WORKING_HOURS.START);
   const [endTime, setEndTime] = useState<string>(WORKING_HOURS.END);
-  const [role, setRole] = useState<DispatchRole>("mechanical");
   const [location, setLocation] = useState("main_engine_room");
+  const [customLocation, setCustomLocation] = useState("");
   const [taskDescription, setTaskDescription] = useState("");
   const [taskError, setTaskError] = useState(false);
   const [status, setStatus] = useState<DispatchStatus>("scheduled");
@@ -111,6 +140,7 @@ export function DispatchTechnicianDrawer({
   const [requiredSkillsRaw, setRequiredSkillsRaw] = useState("");
   const [requiredEquipmentRaw, setRequiredEquipmentRaw] = useState("");
   const [completionNotes, setCompletionNotes] = useState("");
+  const [showAdvanced, setShowAdvanced] = useState(false);
   const userTouchedTechsRef = useRef(false);
 
   const toggleTechId = (id: string) => {
@@ -134,8 +164,15 @@ export function DispatchTechnicianDrawer({
       setSlotType(editTarget.slotType);
       setStartTime(editTarget.startTime);
       setEndTime(editTarget.endTime);
-      setRole((editTarget.role as DispatchRole) || "mechanical");
-      setLocation(editTarget.location ?? "main_engine_room");
+      const rawLoc = editTarget.location ?? "main_engine_room";
+      const isPreset = DISPATCH_LOCATIONS.some((l) => l.value === rawLoc);
+      if (rawLoc && !isPreset) {
+        setLocation("__custom__");
+        setCustomLocation(rawLoc);
+      } else {
+        setLocation(rawLoc || "main_engine_room");
+        setCustomLocation("");
+      }
       setTaskDescription(editTarget.taskDescription);
       setStatus(editTarget.status);
       setPriority(editTarget.priority ?? workOrderPriority ?? "medium");
@@ -143,6 +180,14 @@ export function DispatchTechnicianDrawer({
       setRequiredSkillsRaw((editTarget.requiredSkills || []).join(", "));
       setRequiredEquipmentRaw((editTarget.requiredEquipment || []).join(", "));
       setCompletionNotes(editTarget.completionNotes ?? "");
+      setShowAdvanced(
+        Boolean(
+          editTarget.scheduledJobNumber ||
+            (editTarget.requiredSkills && editTarget.requiredSkills.length > 0) ||
+            (editTarget.requiredEquipment && editTarget.requiredEquipment.length > 0) ||
+            editTarget.completionNotes,
+        ),
+      );
     } else {
       const targetDate = prefillDate || clampedDefaultDate;
       // Intelligently select the first available technician who isn't on approved leave or double-booked (unless prefilled)
@@ -211,8 +256,8 @@ export function DispatchTechnicianDrawer({
           setEndTime(WORKING_HOURS.END);
         }
       }
-      setRole("mechanical");
       setLocation("main_engine_room");
+      setCustomLocation("");
       setTaskDescription("");
       setStatus("scheduled");
       setPriority(workOrderPriority ?? "medium");
@@ -220,6 +265,7 @@ export function DispatchTechnicianDrawer({
       setRequiredSkillsRaw("");
       setRequiredEquipmentRaw("");
       setCompletionNotes("");
+      setShowAdvanced(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editTarget, open]);
@@ -508,8 +554,9 @@ export function DispatchTechnicianDrawer({
       return;
     }
 
-    if (!location.trim()) {
-      toast.error(lang === "th" ? "กรุณาเลือกจุดหน้างานบนเรือ (Work Location)" : "Please select work location");
+    const effectiveLocation = location === "__custom__" ? customLocation.trim() : location.trim();
+    if (!effectiveLocation) {
+      toast.error(lang === "th" ? "กรุณาระบุตำแหน่งหน้างานบนเรือ" : "Please specify work location");
       return;
     }
 
@@ -579,6 +626,10 @@ export function DispatchTechnicianDrawer({
         const targetId = selectedTechIds[0];
         const techObj = activeTechnicians.find((t) => t.id === targetId);
         const techName = techObj?.name ?? editTarget.technicianName ?? "Technician";
+        const resolvedRole: DispatchRole =
+          targetId === editTarget.technicianId && editTarget.role
+            ? (editTarget.role as DispatchRole)
+            : inferRoleFromTechnician(techObj);
         await updateDispatch.mutateAsync({
           id: editTarget.id,
           technicianId: targetId,
@@ -591,8 +642,8 @@ export function DispatchTechnicianDrawer({
           startTime,
           endTime,
           slotType,
-          role,
-          location,
+          role: resolvedRole,
+          location: effectiveLocation,
           taskDescription: taskDescription.trim(),
           status,
           priority,
@@ -627,8 +678,8 @@ export function DispatchTechnicianDrawer({
             startTime,
             endTime,
             slotType,
-            role,
-            location,
+            role: inferRoleFromTechnician(techObj),
+            location: effectiveLocation,
             taskDescription: taskDescription.trim(),
             status,
             priority,
@@ -1080,24 +1131,11 @@ export function DispatchTechnicianDrawer({
           </div>
         </div>
 
-        {/* Assignment & Scheduled Job Details (Unified 4-Row Grid) */}
+        {/* Assignment & Scheduled Job Details (Ordered by Operational Importance) */}
         <div className="border-t border-line/70 pt-4 space-y-3.5">
-          {/* Row 1: Role & Location */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <Field label={lang === "th" ? "บทบาทในงาน" : "Role"} required>
-              <select
-                value={role}
-                onChange={(e) => setRole(e.target.value as DispatchRole)}
-                className="flex h-10 w-full rounded-lg border border-line-strong bg-surface px-3 text-[13px] text-ink outline-none focus:border-accent focus:ring-2 focus:ring-focus-ring/30"
-              >
-                {DISPATCH_ROLES.map((r) => (
-                  <option key={r} value={r}>
-                    {DISPATCH_ROLE_LABELS[r][lang]}
-                  </option>
-                ))}
-              </select>
-            </Field>
-
+          {/* Tier 1: Essential Dispatch Details */}
+          <div className="rounded-xl border border-line bg-canvas/50 p-4 space-y-4">
+            {/* 1. Location */}
             <Field label={lang === "th" ? "ตำแหน่งบนเรือ" : "Location"} required>
               <select
                 value={location}
@@ -1109,75 +1147,184 @@ export function DispatchTechnicianDrawer({
                     {loc[lang]}
                   </option>
                 ))}
+                <option value="__custom__">
+                  {lang === "th" ? "อื่นๆ (ระบุเอง…)" : "Other (Custom…)"}
+                </option>
               </select>
-            </Field>
-          </div>
-
-          {/* Row 2: Assignment Status, Priority, Scheduled Job Number */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-            <Field label={lang === "th" ? "สถานะการมอบหมาย" : "Assignment Status"}>
-              <select
-                value={status}
-                onChange={(e) => setStatus(e.target.value as DispatchStatus)}
-                className="flex h-10 w-full rounded-lg border border-line-strong bg-surface px-3 text-[13px] text-ink outline-none focus:border-accent focus:ring-2 focus:ring-focus-ring/30"
-              >
-                <option value="scheduled">{lang === "th" ? "ตามกำหนดการ" : "Scheduled"}</option>
-                <option value="in_progress">{lang === "th" ? "กำลังปฏิบัติงาน" : "In Progress"}</option>
-                <option value="completed">{lang === "th" ? "เสร็จสิ้น" : "Completed"}</option>
-                <option value="cancelled">{lang === "th" ? "ยกเลิก" : "Cancelled"}</option>
-              </select>
+              {location === "__custom__" && (
+                <Input
+                  autoFocus
+                  value={customLocation}
+                  onChange={(e) => setCustomLocation(e.target.value)}
+                  placeholder={
+                    lang === "th"
+                      ? "เช่น ห้องพักลูกเรือ, ดาดฟ้าท้ายเรือ, ท่าเรือ B..."
+                      : "e.g. Crew Cabin, Aft Deck, Berth B..."
+                  }
+                  className="mt-2 h-9 text-[13px] bg-surface"
+                />
+              )}
             </Field>
 
+            {/* 2. Priority Pills */}
             <Field label={lang === "th" ? "ความสำคัญ (Priority)" : "Priority"}>
-              <select
-                value={priority}
-                onChange={(e) => setPriority(e.target.value as "low" | "medium" | "high" | "urgent")}
-                className="flex h-10 w-full rounded-lg border border-line-strong bg-surface px-3 text-[13px] text-ink outline-none focus:border-accent focus:ring-2 focus:ring-focus-ring/30"
-              >
-                <option value="low">{lang === "th" ? "ต่ำ (Low)" : "Low"}</option>
-                <option value="medium">{lang === "th" ? "ปานกลาง (Medium)" : "Medium"}</option>
-                <option value="high">{lang === "th" ? "สูง (High)" : "High"}</option>
-                <option value="urgent">{lang === "th" ? "เร่งด่วน (Urgent)" : "Urgent"}</option>
-              </select>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {(
+                  [
+                    {
+                      id: "low",
+                      th: "ต่ำ (Low)",
+                      en: "Low",
+                      activeCls: "border-slate-400 bg-slate-100 text-slate-800 shadow-2xs",
+                      dotCls: "bg-slate-400",
+                    },
+                    {
+                      id: "medium",
+                      th: "ปานกลาง (Medium)",
+                      en: "Medium",
+                      activeCls: "border-sky-400 bg-sky-50 text-sky-800 shadow-2xs",
+                      dotCls: "bg-sky-500",
+                    },
+                    {
+                      id: "high",
+                      th: "สูง (High)",
+                      en: "High",
+                      activeCls: "border-amber-400 bg-amber-50 text-amber-800 shadow-2xs",
+                      dotCls: "bg-amber-500",
+                    },
+                    {
+                      id: "urgent",
+                      th: "เร่งด่วน (Urgent)",
+                      en: "Urgent",
+                      activeCls: "border-rose-400 bg-rose-50 text-rose-700 shadow-2xs",
+                      dotCls: "bg-rose-500",
+                    },
+                  ] as const
+                ).map((opt) => {
+                  const selected = priority === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setPriority(opt.id)}
+                      className={cn(
+                        "flex items-center justify-center gap-1.5 rounded-lg border px-2.5 py-2 text-[12px] font-semibold transition cursor-pointer",
+                        selected
+                          ? opt.activeCls
+                          : "border-line bg-surface text-ink-muted hover:border-line-strong hover:text-ink",
+                      )}
+                    >
+                      <span className={cn("h-2 w-2 rounded-full shrink-0", opt.dotCls)} />
+                      <span className="truncate">{lang === "th" ? opt.th : opt.en}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </Field>
 
-            <Field label={lang === "th" ? "เลขที่ Scheduled Job (ถ้ากำหนดเอง)" : "Scheduled Job Number"}>
-              <Input
-                value={customJobNumber}
-                onChange={(e) => setCustomJobNumber(e.target.value)}
-                placeholder={lang === "th" ? `อัตโนมัติ: ${workOrderNumber || "WO"}-...` : `Auto: ${workOrderNumber || "WO"}-...`}
-                className="font-mono text-[12.5px]"
+            {/* 3. Assignment Status SegmentedControl */}
+            <Field label={lang === "th" ? "สถานะการมอบหมาย" : "Assignment Status"}>
+              <SegmentedControl
+                size="sm"
+                ariaLabel={lang === "th" ? "สถานะการมอบหมาย" : "Assignment Status"}
+                value={status}
+                onChange={setStatus}
+                className="w-full justify-between"
+                options={[
+                  { value: "scheduled", label: lang === "th" ? "ตามกำหนดการ" : "Scheduled" },
+                  { value: "in_progress", label: lang === "th" ? "กำลังปฏิบัติงาน" : "In Progress" },
+                  { value: "completed", label: lang === "th" ? "เสร็จสิ้น" : "Completed" },
+                  { value: "cancelled", label: lang === "th" ? "ยกเลิก" : "Cancelled" },
+                ]}
               />
             </Field>
           </div>
 
-          {/* Row 3: Required Skills & Required Equipment */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <Field label={lang === "th" ? "ทักษะที่ต้องการ (คั่นด้วยจุลภาค)" : "Required Skills"}>
-              <Input
-                value={requiredSkillsRaw}
-                onChange={(e) => setRequiredSkillsRaw(e.target.value)}
-                placeholder={lang === "th" ? "เช่น Shaft Alignment, Welding" : "e.g. Shaft Alignment, Welding"}
-              />
-            </Field>
+          {/* Tier 2: Collapsible Additional Details */}
+          {(() => {
+            const filledExtrasCount = [
+              requiredEquipmentRaw.trim(),
+              requiredSkillsRaw.trim(),
+              completionNotes.trim(),
+              customJobNumber.trim(),
+            ].filter(Boolean).length;
 
-            <Field label={lang === "th" ? "อุปกรณ์ที่ต้องใช้ (คั่นด้วยจุลภาค)" : "Required Equipment"}>
-              <Input
-                value={requiredEquipmentRaw}
-                onChange={(e) => setRequiredEquipmentRaw(e.target.value)}
-                placeholder={lang === "th" ? "เช่น Torque Wrench, Megger" : "e.g. Torque Wrench, Megger"}
-              />
-            </Field>
-          </div>
+            return (
+              <div className="rounded-xl border border-line bg-surface overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setShowAdvanced((v) => !v)}
+                  className="flex w-full items-center justify-between gap-2 px-4 py-2.5 text-left hover:bg-chrome/40 transition cursor-pointer"
+                >
+                  <span className="inline-flex items-center gap-2 text-[12.5px] font-semibold text-ink">
+                    <SlidersHorizontal className="h-3.5 w-3.5 text-accent" />
+                    <span>
+                      {lang === "th"
+                        ? "รายละเอียดเพิ่มเติม (อุปกรณ์, ทักษะ, หมายเหตุ)"
+                        : "Additional Details (Equipment, Skills, Notes)"}
+                    </span>
+                    {filledExtrasCount > 0 && (
+                      <span className="rounded-full bg-accent/15 px-1.5 py-0.2 font-mono text-[10.5px] font-semibold text-accent">
+                        {filledExtrasCount}
+                      </span>
+                    )}
+                  </span>
+                  <ChevronDown
+                    className={cn(
+                      "h-4 w-4 text-ink-faint transition-transform duration-150",
+                      showAdvanced && "rotate-180",
+                    )}
+                  />
+                </button>
 
-          {/* Row 4: Completion Notes */}
-          <Field label={lang === "th" ? "หมายเหตุสรุปงาน (ถ้ามี)" : "Completion Notes (Optional)"}>
-            <Input
-              value={completionNotes}
-              onChange={(e) => setCompletionNotes(e.target.value)}
-              placeholder={lang === "th" ? "บันทึกเพิ่มเติมหลังปฏิบัติงาน" : "Post-work notes or remarks"}
-            />
-          </Field>
+                {showAdvanced && (
+                  <div className="border-t border-line/70 p-4 space-y-3.5 bg-canvas/30">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                      <Field label={lang === "th" ? "อุปกรณ์ที่ต้องใช้ (คั่นด้วยจุลภาค)" : "Required Equipment"}>
+                        <Input
+                          value={requiredEquipmentRaw}
+                          onChange={(e) => setRequiredEquipmentRaw(e.target.value)}
+                          placeholder={lang === "th" ? "เช่น Torque Wrench, Megger" : "e.g. Torque Wrench, Megger"}
+                          className="bg-surface"
+                        />
+                      </Field>
+
+                      <Field label={lang === "th" ? "ทักษะที่ต้องการ (คั่นด้วยจุลภาค)" : "Required Skills"}>
+                        <Input
+                          value={requiredSkillsRaw}
+                          onChange={(e) => setRequiredSkillsRaw(e.target.value)}
+                          placeholder={lang === "th" ? "เช่น Shaft Alignment, Welding" : "e.g. Shaft Alignment, Welding"}
+                          className="bg-surface"
+                        />
+                      </Field>
+                    </div>
+
+                    <Field label={lang === "th" ? "หมายเหตุสรุปงาน (ถ้ามี)" : "Completion Notes (Optional)"}>
+                      <Input
+                        value={completionNotes}
+                        onChange={(e) => setCompletionNotes(e.target.value)}
+                        placeholder={lang === "th" ? "บันทึกเพิ่มเติมหลังปฏิบัติงาน" : "Post-work notes or remarks"}
+                        className="bg-surface"
+                      />
+                    </Field>
+
+                    <Field label={lang === "th" ? "เลขที่ Scheduled Job (ถ้ากำหนดเอง · ค่าเริ่มต้นอัตโนมัติ)" : "Scheduled Job Number (Optional · Auto-generated)"}>
+                      <Input
+                        value={customJobNumber}
+                        onChange={(e) => setCustomJobNumber(e.target.value)}
+                        placeholder={
+                          lang === "th"
+                            ? `อัตโนมัติ: ${workOrderNumber || "WO"}-...`
+                            : `Auto: ${workOrderNumber || "WO"}-...`
+                        }
+                        className="bg-surface font-mono text-[12.5px]"
+                      />
+                    </Field>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
         </div>
       </form>
     </Drawer>

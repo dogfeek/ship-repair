@@ -15,6 +15,7 @@ import {
   Fingerprint,
   Lightbulb,
   MapPin,
+  Printer,
   RotateCcw,
   Trash2,
   Wrench,
@@ -25,6 +26,7 @@ import { Button } from "@/components/ui/Button.tsx";
 import { ConfirmPopover } from "@/components/ui/ConfirmPopover.tsx";
 import { Input } from "@/components/ui/Input.tsx";
 import { openAuthenticatedFile } from "@/lib/authenticated-file.ts";
+import { openFieldReportPrint } from "@/lib/export-field-report.ts";
 import { useLanguage } from "@/contexts/language.tsx";
 import { useCurrentUser } from "@/contexts/current-user.tsx";
 import { PERMISSIONS } from "@/lib/permissions.ts";
@@ -66,6 +68,7 @@ export default function FieldReportDetailPage() {
 
   const [previewPhotoUrl, setPreviewPhotoUrl] = useState<string | null>(null);
   const [revisionOpen, setRevisionOpen] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [revisionNote, setRevisionNote] = useState("");
 
   const matchedDispatch = useMemo(() => {
@@ -226,17 +229,64 @@ export default function FieldReportDetailPage() {
           <span>{lang === "th" ? "ย้อนกลับ" : "Back"}</span>
         </button>
 
-        {woUrl && matchedWorkOrder && (
-          <Link
-            to={woUrl}
-            className="inline-flex items-center gap-1.5 rounded-[6px] border border-line bg-surface px-3 py-1.5 text-[12.5px] font-semibold text-accent hover:bg-accent-tint/40 transition"
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={exporting}
+            onClick={async () => {
+              setExporting(true);
+              try {
+                const ok = await openFieldReportPrint({
+                  lang,
+                  report,
+                  technicianName,
+                  jobCode,
+                  vesselName: matchedWorkOrder?.vesselName,
+                  projectName: matchedWorkOrder?.projectName,
+                  workOrderNumber: matchedWorkOrder?.number,
+                  workOrderTitle: matchedWorkOrder?.title,
+                  location: report.location || matchedDispatch?.location,
+                  checkoutProgress,
+                  statusLabel: statusBadge.label,
+                });
+                if (!ok) {
+                  toast.error(
+                    lang === "th"
+                      ? "เบราว์เซอร์บล็อกหน้าต่างป๊อปอัป กรุณาอนุญาต Pop-up เพื่อพิมพ์รายงาน"
+                      : "Pop-up blocked. Please allow pop-ups to print the report.",
+                  );
+                }
+              } finally {
+                setExporting(false);
+              }
+            }}
+            className="gap-1.5"
           >
+            <Printer className="h-3.5 w-3.5 text-accent" />
             <span>
-              #{matchedWorkOrder.number} · {matchedWorkOrder.title}
+              {exporting
+                ? lang === "th"
+                  ? "กำลังเตรียมเอกสาร…"
+                  : "Preparing…"
+                : lang === "th"
+                  ? "ส่งออก PDF / พิมพ์"
+                  : "Export PDF / Print"}
             </span>
-            <ArrowRight className="h-3.5 w-3.5" />
-          </Link>
-        )}
+          </Button>
+
+          {woUrl && matchedWorkOrder && (
+            <Link
+              to={woUrl}
+              className="inline-flex items-center gap-1.5 rounded-[6px] border border-line bg-surface px-3 py-1.5 text-[12.5px] font-semibold text-accent hover:bg-accent-tint/40 transition"
+            >
+              <span>
+                #{matchedWorkOrder.number} · {matchedWorkOrder.title}
+              </span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          )}
+        </div>
       </div>
 
       {/* Header Card */}

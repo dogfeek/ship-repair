@@ -45,7 +45,7 @@ const queryClient = new QueryClient({
         ) {
           return false;
         }
-        return 10_000;
+        return 30_000;
       },
     },
   },

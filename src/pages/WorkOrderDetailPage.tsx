@@ -45,6 +45,7 @@ import { Breadcrumb } from "@/components/Breadcrumb.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { SegmentedControl } from "@/components/ui/SegmentedControl.tsx";
 import { WorkOrderCostCalculator } from "@/components/WorkOrderCostCalculator.tsx";
+import { formatDeadlineTag, getEffectiveWorkOrderPriority } from "@/lib/priority-escalation.ts";
 import { ConfirmPopover } from "@/components/ui/ConfirmPopover.tsx";
 import { ConfirmDialog, type ConfirmDialogTone } from "@/components/ui/ConfirmDialog.tsx";
 import { InlineEnumCell } from "@/components/InlineEnumCell.tsx";
@@ -104,7 +105,6 @@ import { Drawer } from "@/components/ui/Drawer.tsx";
 import { Field } from "@/components/ui/Field.tsx";
 import { Input, Textarea } from "@/components/ui/Input.tsx";
 import { useLanguage } from "@/contexts/language.tsx";
-import { openWorkOrderHandoverPrint } from "@/lib/print-handover.ts";
 import { openPartsRequisitionPrint } from "@/lib/print-parts-slip.ts";
 import { cn } from "@/lib/utils.ts";
 import { toast } from "sonner";
@@ -759,6 +759,7 @@ export default function WorkOrderDetailPage() {
 
   // Parts filtered strictly for this specific work order
   const relatedParts = (jobParts as JobPart[]).filter((p: JobPart) => p.workOrderId === workOrderId);
+  const priorityMeta = getEffectiveWorkOrderPriority(workOrder);
 
   return (
     <div className="min-h-full pb-16">
@@ -829,48 +830,6 @@ export default function WorkOrderDetailPage() {
                 </Button>
               )}
 
-              <Button
-                variant="secondary"
-                onClick={async () => {
-                  const opened = await openWorkOrderHandoverPrint({
-                    lang,
-                    vesselName: vessel?.name || "—",
-                    projectName: project?.name || "—",
-                    portName: project?.portName,
-                    workOrderNumber: workOrder.number,
-                    workOrderTitle: workOrder.title,
-                    workOrderDescription: workOrder.description,
-                    status: workOrder.status,
-                    priority: workOrder.priority,
-                    scheduleStart: workOrder.scheduleStart,
-                    scheduleEnd: workOrder.scheduleEnd,
-                    crew: rosterCrew.map((s) => ({
-                      technicianName: s.technicianName,
-                      employeeCode: s.employeeCode,
-                      roleTitle: s.roleTitle,
-                      jobCode: s.jobCode,
-                      date: s.date,
-                      startTime: s.startTime,
-                      endTime: s.endTime,
-                      hours: s.hours,
-                      hasReport: Boolean(s.report),
-                    })),
-                    reports: techReports,
-                  });
-                  if (!opened) {
-                    toast.error(
-                      lang === "th"
-                        ? "เบราว์เซอร์บล็อกหน้าต่างพิมพ์ กรุณาอนุญาต Pop-up"
-                        : "Pop-up blocked — please allow pop-ups to print",
-                    );
-                  }
-                }}
-                className="gap-1.5 border-white/20 bg-white/10 text-white hover:bg-white/20 hover:text-white h-9.5"
-              >
-                <Printer className="h-3.5 w-3.5" />
-                <span>{lang === "th" ? "พิมพ์ใบสรุป (PDF)" : "Print / PDF"}</span>
-              </Button>
-
               {canUpdateWorkOrder && (
                 <Button
                   variant="secondary"
@@ -899,11 +858,28 @@ export default function WorkOrderDetailPage() {
                 />
                 <InlineEnumCell
                   kind="priority"
-                  value={workOrder.priority}
+                  value={priorityMeta.priority}
                   options={WORK_ORDER_PRIORITIES}
                   onChange={(v) => patchWorkOrder("priority", v)}
                   disabled={!canUpdateWorkOrder || updateWorkOrder.isPending}
                 />
+                {priorityMeta.escalated && priorityMeta.daysLeft !== null && (
+                  <span
+                    className={cn(
+                      "rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold",
+                      priorityMeta.daysLeft <= 1
+                        ? "border-rose-300/50 bg-rose-500/20 text-rose-200"
+                        : "border-amber-300/50 bg-amber-500/20 text-amber-200",
+                    )}
+                    title={
+                      lang === "th"
+                        ? "ระบบปรับระดับความสำคัญขึ้นอัตโนมัติตามกำหนดส่ง"
+                        : "Auto-escalated based on remaining deadline"
+                    }
+                  >
+                    ⚡ {lang === "th" ? "อัตโนมัติ" : "Auto"} · {formatDeadlineTag(priorityMeta.daysLeft, lang)}
+                  </span>
+                )}
               </div>
             </div>
 
@@ -2591,6 +2567,20 @@ export default function WorkOrderDetailPage() {
           const autoLaborHours = sessionHours > 0 ? sessionHours : dispatchHours;
           const autoLaborSource = sessionHours > 0 ? "sessions" : dispatchHours > 0 ? "dispatches" : "none";
           const autoPartsCost = relatedParts.reduce((sum, p) => sum + (p.totalCost || 0), 0);
+          const uniqueDispatchDays = new Set(
+            dispatches
+              .filter((d) => d.status !== "cancelled" && d.date)
+              .map((d) => d.date.slice(0, 10)),
+          ).size;
+          const scheduleDays = (() => {
+            if (!workOrder.scheduleStart || !workOrder.scheduleEnd) return 1;
+            const s = new Date(workOrder.scheduleStart).getTime();
+            const e = new Date(workOrder.scheduleEnd).getTime();
+            if (!Number.isFinite(s) || !Number.isFinite(e) || e < s) return 1;
+            return Math.max(1, Math.round((e - s) / 86_400_000) + 1);
+          })();
+          const workDays = uniqueDispatchDays > 0 ? uniqueDispatchDays : scheduleDays;
+          const crewCount = Math.max(1, rosterCrew.length);
 
           return (
             <WorkOrderCostCalculator
@@ -2599,6 +2589,9 @@ export default function WorkOrderDetailPage() {
               autoLaborHours={autoLaborHours}
               autoLaborSource={autoLaborSource}
               autoPartsCost={autoPartsCost}
+              portName={project?.portName}
+              crewCount={crewCount}
+              workDays={workDays}
               canEdit={canUpdateWorkOrder}
             />
           );
@@ -2617,7 +2610,7 @@ export default function WorkOrderDetailPage() {
         workOrderTitle={workOrder.title}
         workOrderStartDate={workOrder.scheduleStart}
         workOrderEndDate={workOrder.scheduleEnd}
-        workOrderPriority={workOrder.priority}
+        workOrderPriority={priorityMeta.priority}
         clientId={project?.clientId}
         clientName={project?.ownerName}
         currentTechnicianIds={(workOrder.technicians || []).map((t) => t.id)}

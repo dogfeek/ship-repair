@@ -25,6 +25,7 @@ import { SegmentedControl } from "@/components/ui/SegmentedControl.tsx";
 import { StatusTag, PriorityTag } from "@/components/ui/Tag.tsx";
 import { useLanguage } from "@/contexts/language.tsx";
 import { useOperationsOverview } from "@/api/operations-overview.ts";
+import { getEffectiveWorkOrderPriority } from "@/lib/priority-escalation.ts";
 import { cn } from "@/lib/utils.ts";
 
 type ViewMode = "overview" | "board" | "crew";
@@ -103,7 +104,11 @@ export default function DashboardPage() {
   }, [activeWorkOrders, dispatchCountByWo]);
 
   const urgentActiveWorkOrders = useMemo(
-    () => activeWorkOrders.filter((wo) => wo.priority === "urgent" || wo.priority === "high"),
+    () =>
+      activeWorkOrders.filter((wo) => {
+        const eff = getEffectiveWorkOrderPriority(wo).priority;
+        return eff === "urgent" || eff === "high";
+      }),
     [activeWorkOrders],
   );
 
