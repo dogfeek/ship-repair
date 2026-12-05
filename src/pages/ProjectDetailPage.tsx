@@ -42,7 +42,7 @@ import { TechnicianCell } from "@/components/TechnicianCell.tsx";
 import { Pagination } from "@/components/ui/Pagination.tsx";
 import { ProjectDrawer } from "@/components/drawers/ProjectDrawer.tsx";
 import { WorkOrderDrawer } from "@/components/drawers/WorkOrderDrawer.tsx";
-import { useVesselProject, useDeleteVesselProject } from "@/api/vessel-projects.ts";
+import { useVesselProject } from "@/api/vessel-projects.ts";
 import { useVessel } from "@/api/vessels.ts";
 import {
   useProjectWorkOrders,
@@ -359,7 +359,6 @@ export default function ProjectDetailPage() {
   const canUpdateOrder = hasPermission(PERMISSIONS.WORK_ORDERS_UPDATE);
   const canDeleteOrder = hasPermission(PERMISSIONS.WORK_ORDERS_DELETE);
   const canUpdateProject = hasPermission(PERMISSIONS.PROJECTS_UPDATE);
-  const canDeleteProject = hasPermission(PERMISSIONS.PROJECTS_DELETE);
   const { vesselId, projectId } = useParams<{ vesselId: string; projectId: string }>();
   const navigate = useNavigate();
   const { data: vessel } = useVessel(vesselId);
@@ -376,7 +375,6 @@ export default function ProjectDetailPage() {
     refetch: refetchWorkOrders,
   } = useProjectWorkOrders(projectId);
   const { data: jobParts } = useProjectJobParts(projectId);
-  const deleteProject = useDeleteVesselProject(vesselId ?? "");
 
   const [woSearch, setWoSearch] = useState("");
   const [woPage, setWoPage] = useState(1);
@@ -512,37 +510,6 @@ export default function ProjectDetailPage() {
     return filteredWorkOrders.slice(start, start + PAGE_SIZE);
   }, [filteredWorkOrders, safeWoPage]);
 
-  const handleDeleteProject = async () => {
-    if (!project) return;
-    try {
-      await deleteProject.mutateAsync(project.id);
-      toast.success(lang === "th" ? `ลบโครงการ ${project.name} เรียบร้อย` : `Deleted ${project.name}`);
-      navigate(`/vessels/${vesselId}`);
-    } catch (err) {
-      const errMsg = err instanceof Error ? err.message : String(err);
-      if (
-        (err instanceof ApiError && err.statusCode === 409) ||
-        errMsg.includes("fk_work_orders_project") ||
-        errMsg.includes("foreign key") ||
-        errMsg.includes("violates RESTRICT")
-      ) {
-        toast.error(
-          lang === "th"
-            ? "ไม่สามารถลบโครงการได้ เนื่องจากยังมีใบสั่งงานผูกอยู่ในโครงการนี้"
-            : "Cannot delete project while work orders are still attached",
-        );
-      } else {
-        toast.error(
-          err instanceof ApiError
-            ? err.message
-            : lang === "th"
-              ? "ไม่สามารถลบโครงการได้"
-              : "Failed to delete project",
-        );
-      }
-    }
-  };
-
   if (isLoading) return <div className="h-40 animate-pulse bg-chrome" />;
   if (isError && !project) {
     return (
@@ -642,32 +609,6 @@ export default function ProjectDetailPage() {
                   <Pencil className="h-3.5 w-3.5" />
                   <span className="hidden sm:inline">{t.common.edit}</span>
                 </Button>
-              )}
-
-              {canDeleteProject && (
-                <ConfirmPopover
-                  trigger={
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      className="border-white/20 bg-white/10 text-rose-300 hover:bg-rose-500/20 hover:text-rose-200 h-9"
-                      title={t.common.delete}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
-                  }
-                  title={`${t.common.delete} ${project.name}?`}
-                  description={
-                    workOrders && workOrders.length > 0
-                      ? lang === "th"
-                        ? `ไม่สามารถลบโครงการได้เนื่องจากยังมีใบสั่งงานค้างอยู่ ${workOrders.length} รายการ กรุณาลบใบสั่งงานออกก่อน`
-                        : `Cannot delete project: It still has ${workOrders.length} work order(s) attached. Please delete them first.`
-                      : "A project with work orders still attached can't be deleted."
-                  }
-                  confirmDisabled={Boolean(workOrders && workOrders.length > 0)}
-                  loading={deleteProject.isPending}
-                  onConfirm={handleDeleteProject}
-                />
               )}
             </div>
           </div>

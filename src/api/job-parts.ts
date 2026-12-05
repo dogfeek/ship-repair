@@ -1,6 +1,7 @@
 // Maps to operations.job_parts in ems-backend / database schema
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient, ApiError } from "./client.ts";
+import { useCurrentUser } from "@/contexts/current-user.tsx";
 
 export const JOB_PART_STATUSES = [
   "planned",
@@ -323,10 +324,14 @@ export function useProjectJobParts(projectId: string | undefined, workOrderId?: 
 
 export function useCreateJobPart(projectId: string) {
   const queryClient = useQueryClient();
+  const { currentUserId } = useCurrentUser();
   return useMutation({
     mutationFn: async (input: CreateJobPartInput) => {
+      if (!currentUserId) {
+        throw new Error("ไม่พบรหัสผู้ใช้งาน (createdBy) กรุณาเข้าสู่ระบบใหม่");
+      }
       const normalizedSource = normalizeJobPartSource(input.source);
-      // Strictly match CreateJobPartDto in ems-backend (status is derived server-side from source)
+      // Strictly match CreateJobPartDto in cirrus_backend (status is derived server-side from source)
       const backendPayload = {
         ...(input.workOrderId ? { workOrderId: input.workOrderId } : {}),
         ...(input.itemId ? { itemId: input.itemId } : {}),
@@ -339,7 +344,7 @@ export function useCreateJobPart(projectId: string) {
         quantityRequested: input.quantityRequested,
         unitCost: input.unitCost,
         unitSellPrice: input.unitSellPrice ?? input.unitCost,
-        ...(input.notes ? { notes: input.notes } : {}),
+        createdBy: currentUserId,
       };
       const created = await apiClient.post<JobPart>("/job-parts", backendPayload);
       return normalizeJobPart(created);

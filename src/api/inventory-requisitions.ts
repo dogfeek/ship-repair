@@ -372,11 +372,24 @@ export function useCreateInventoryRequisition() {
           throw new Error("จำนวนขอเบิกต้องมากกว่าหรือเท่ากับ 0.001");
         }
       }
-      return apiClient.post<unknown>("/inventory/requisitions", {
+      const basePayload = {
         lines: input.lines,
-        expectedReturnDate: input.expectedReturnDate || undefined,
-        evidenceImagePath: input.evidenceImagePath || undefined,
-      });
+        ...(input.evidenceImagePath ? { evidenceImagePath: input.evidenceImagePath } : {}),
+      };
+      if (!input.expectedReturnDate) {
+        return apiClient.post<unknown>("/inventory/requisitions", basePayload);
+      }
+      try {
+        return await apiClient.post<unknown>("/inventory/requisitions", {
+          ...basePayload,
+          expectedReturnDate: input.expectedReturnDate,
+        });
+      } catch (err) {
+        if (err instanceof ApiError && err.statusCode === 400 && /expectedReturnDate/i.test(err.message)) {
+          return apiClient.post<unknown>("/inventory/requisitions", basePayload);
+        }
+        throw err;
+      }
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["inventory", "requisitions"] });

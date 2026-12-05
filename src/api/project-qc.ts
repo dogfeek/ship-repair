@@ -172,7 +172,7 @@ export function normalizeTechnicianReport(raw: Record<string, any>): TechnicianR
 
   const fullDescription = raw.workDescription || raw.work_description || raw.description || "";
   const parsed = parseTechnicianReportDescription(fullDescription);
-  const findings = raw.findings || raw.finding || raw.notes || raw.remarks || null;
+  const findings = raw.findings || raw.finding || raw.notes || raw.remarks || parsed.issues || null;
   const recommendations = raw.recommendations || raw.recommendation || parsed.recommendations || null;
 
   // Parse photos / storageKey

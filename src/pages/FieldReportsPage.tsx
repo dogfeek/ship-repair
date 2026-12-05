@@ -227,7 +227,7 @@ export default function FieldReportsPage() {
         ...(!rep.projectId && rep.matchedWorkOrder?.projectId
           ? { projectId: rep.matchedWorkOrder.projectId }
           : {}),
-        ...(!rep.workOrderId && rep.matchedWorkOrder?.id
+        ...(!rep.workOrderId && !rep.scheduledJobId && rep.matchedWorkOrder?.id
           ? { workOrderId: rep.matchedWorkOrder.id }
           : {}),
         ...(!rep.location && matchedDispatch?.location
@@ -928,7 +928,7 @@ export default function FieldReportsPage() {
                             ...(!rep.projectId && rep.matchedWorkOrder?.projectId
                               ? { projectId: rep.matchedWorkOrder.projectId }
                               : {}),
-                            ...(!rep.workOrderId && rep.matchedWorkOrder?.id
+                            ...(!rep.workOrderId && !rep.scheduledJobId && rep.matchedWorkOrder?.id
                               ? { workOrderId: rep.matchedWorkOrder.id }
                               : {}),
                             ...(!rep.location && matchedDispatch?.location

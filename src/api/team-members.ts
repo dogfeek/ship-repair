@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient, ApiError } from "./client.ts";
+import { useCurrentUser } from "@/contexts/current-user.tsx";
 
 function isEndpointNotMounted(err: unknown): boolean {
   return err instanceof ApiError && (err.statusCode === 404 || err.statusCode === 405);
@@ -28,6 +29,7 @@ export type TeamMember = {
   employeeCode?: string | number | null;
   phone?: string | null;
   email?: string | null;
+  photoUrl?: string | null;
   isActive: boolean;
   isTechnician: boolean;
   profile?: TechnicianProfile;
@@ -111,6 +113,7 @@ function normalizeTeamMember(value: unknown): TeamMember | null {
     employeeCode: (raw.employeeCode ?? raw.employee_code ?? null) as string | number | null,
     phone: typeof raw.phone === "string" ? raw.phone : null,
     email: typeof raw.email === "string" ? raw.email : null,
+    photoUrl: typeof raw.profile === "string" && raw.profile.trim() ? raw.profile.trim() : null,
     isActive: typeof raw.isActive === "boolean" ? raw.isActive : typeof raw.is_active === "boolean" ? raw.is_active : true,
     isTechnician:
       typeof raw.isTechnician === "boolean"
@@ -124,15 +127,13 @@ function normalizeTeamMember(value: unknown): TeamMember | null {
 
 export type CreateTechnicianInput = {
   name: string;
-  employeeCode?: string;
-  roleTitleTh: string;
-  roleTitleEn?: string;
-  specializationTh: string;
-  specializationEn?: string;
-  skills?: string[];
+  username: string;
+  password: string;
+  employeeCode?: number;
+  department?: string;
   phone?: string;
   email?: string;
-  yearsOfExperience?: number;
+  roleId?: string;
 };
 
 export function useTeamMembers(options?: { enabled?: boolean }) {
@@ -164,20 +165,40 @@ export function useTechnicians(options?: { enabled?: boolean }) {
 
 export function useCreateTechnician() {
   const queryClient = useQueryClient();
+  const { currentUserId } = useCurrentUser();
   return useMutation({
     mutationFn: async (input: CreateTechnicianInput) => {
+      if (!currentUserId) {
+        throw new Error("ไม่พบรหัสผู้ใช้งาน (createdBy) กรุณาเข้าสู่ระบบใหม่");
+      }
+
+      let resolvedRoleId = input.roleId;
+      if (!resolvedRoleId) {
+        const rolesRes = await apiClient.get<unknown>("/settings/roles").catch(() => null);
+        const roleList = Array.isArray(rolesRes)
+          ? rolesRes
+          : rolesRes && typeof rolesRes === "object"
+            ? ((rolesRes as Record<string, unknown>).data as unknown[]) ?? []
+            : [];
+        const techRole = roleList.find(
+          (r): r is Record<string, unknown> =>
+            Boolean(r && typeof r === "object" && String((r as Record<string, unknown>).name ?? "").toLowerCase() === "technician"),
+        );
+        if (techRole?.id) {
+          resolvedRoleId = String(techRole.id);
+        }
+      }
+
       const corePayload = {
         name: input.name,
-        ...(input.employeeCode ? { employeeCode: input.employeeCode } : {}),
-        roleTitleTh: input.roleTitleTh,
-        ...(input.roleTitleEn ? { roleTitleEn: input.roleTitleEn } : {}),
-        specializationTh: input.specializationTh,
-        ...(input.specializationEn ? { specializationEn: input.specializationEn } : {}),
-        ...(input.skills ? { skills: input.skills } : {}),
-        ...(input.yearsOfExperience !== undefined ? { yearsOfExperience: input.yearsOfExperience } : {}),
+        username: input.username,
+        password: input.password,
+        createdBy: currentUserId,
+        ...(input.employeeCode !== undefined ? { employeeCode: input.employeeCode } : {}),
+        ...(input.department ? { department: input.department } : {}),
         ...(input.phone ? { phone: input.phone } : {}),
         ...(input.email ? { email: input.email } : {}),
-        isTechnician: true,
+        ...(resolvedRoleId ? { roleId: resolvedRoleId } : {}),
       };
       let createdResponse: unknown;
       try {

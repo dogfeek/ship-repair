@@ -212,7 +212,9 @@ export default function FieldReportDetailPage() {
     ...(!report.projectId && matchedWorkOrder?.projectId
       ? { projectId: matchedWorkOrder.projectId }
       : {}),
-    ...(!report.workOrderId && matchedWorkOrder?.id ? { workOrderId: matchedWorkOrder.id } : {}),
+    ...(!report.workOrderId && !report.scheduledJobId && matchedWorkOrder?.id
+      ? { workOrderId: matchedWorkOrder.id }
+      : {}),
     ...(!report.location && matchedDispatch?.location ? { location: matchedDispatch.location } : {}),
   };
 

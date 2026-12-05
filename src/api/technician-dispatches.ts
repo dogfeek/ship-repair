@@ -286,12 +286,13 @@ export const TIME_SLOT_OPTIONS = [
   "24:00",
 ] as const;
 
-export const DISPATCH_STATUSES = ["scheduled", "in_progress", "completed", "cancelled"] as const;
+export const DISPATCH_STATUSES = ["scheduled", "in_progress", "on_hold", "completed", "cancelled"] as const;
 export type DispatchStatus = (typeof DISPATCH_STATUSES)[number];
 
 export const DISPATCH_STATUS_LABELS: Record<DispatchStatus, { th: string; en: string; color: string }> = {
   scheduled: { th: "ตามกำหนดการ", en: "Scheduled", color: "bg-blue-500/10 text-blue-700 border-blue-300/40" },
   in_progress: { th: "กำลังปฏิบัติงาน", en: "In Progress", color: "bg-amber-500/10 text-amber-800 border-amber-300/40" },
+  on_hold: { th: "พักงานชั่วคราว", en: "On Hold", color: "bg-slate-500/10 text-slate-700 border-slate-300/40" },
   completed: { th: "เสร็จสิ้น", en: "Completed", color: "bg-emerald-500/10 text-emerald-700 border-emerald-300/40" },
   cancelled: { th: "ยกเลิก", en: "Cancelled", color: "bg-rose-500/10 text-rose-700 border-rose-300/40" },
 };
@@ -763,9 +764,10 @@ function buildScheduledJobPayload(
       : isUuidLike(input.technicianId)
         ? input.technicianId.trim()
         : undefined;
-    if (resolvedCreatedBy) {
-      payload.createdBy = resolvedCreatedBy;
+    if (!resolvedCreatedBy) {
+      throw new Error("ไม่พบรหัสผู้ใช้งาน (createdBy) กรุณาเข้าสู่ระบบใหม่");
     }
+    payload.createdBy = resolvedCreatedBy;
   }
 
   return payload;
@@ -840,7 +842,11 @@ export function useCreateDispatch() {
         const woNotes = formatAssignmentNotes(input.taskDescription, sjId);
         return {
           teamMemberId: input.technicianId,
-          ...(input.workOrderId ? { workOrderId: input.workOrderId } : { projectId: input.projectId }),
+          ...(isUuidLike(input.workOrderId)
+            ? { workOrderId: input.workOrderId }
+            : isUuidLike(input.projectId)
+              ? { projectId: input.projectId }
+              : {}),
           assignmentRole: input.role ?? "mechanical",
           isPrimary: input.role === "lead",
           ...(woNotes ? { notes: woNotes } : {}),
@@ -945,9 +951,11 @@ export function useUpdateDispatch() {
           teamMemberId: patch.technicianId,
           ...(useSjTarget && nextSjId
             ? { scheduledJobId: nextSjId }
-            : current.workOrderId
+            : isUuidLike(current.workOrderId)
               ? { workOrderId: current.workOrderId }
-              : { projectId: current.projectId }),
+              : isUuidLike(current.projectId)
+                ? { projectId: current.projectId }
+                : {}),
           assignmentRole: merged.role,
           isPrimary: merged.role === "lead",
           ...((useSjTarget ? sjTargetNotes : nextNotes) ? { notes: useSjTarget ? sjTargetNotes : nextNotes } : {}),

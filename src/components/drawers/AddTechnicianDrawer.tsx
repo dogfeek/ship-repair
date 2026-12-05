@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/Input.tsx";
 import { toast } from "sonner";
 import { useLanguage } from "@/contexts/language.tsx";
 import { useCreateTechnician, useTeamMembers } from "@/api/team-members.ts";
-import { UserPlus, Clock, Sparkles } from "lucide-react";
+import { UserPlus, Clock } from "lucide-react";
 
 export function AddTechnicianDrawer({
   open,
@@ -20,23 +20,21 @@ export function AddTechnicianDrawer({
   const { data: teamMembers = [] } = useTeamMembers();
 
   const [name, setName] = useState("");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
   const [employeeCode, setEmployeeCode] = useState("");
-  const [roleTitleTh, setRoleTitleTh] = useState("");
-  const [specializationTh, setSpecializationTh] = useState("");
+  const [department, setDepartment] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
-  const [skillsRaw, setSkillsRaw] = useState("");
-  const [years, setYears] = useState("");
 
   const resetForm = () => {
     setName("");
+    setUsername("");
+    setPassword("");
     setEmployeeCode("");
-    setRoleTitleTh("");
-    setSpecializationTh("");
+    setDepartment("");
     setPhone("");
     setEmail("");
-    setSkillsRaw("");
-    setYears("");
   };
 
   useEffect(() => {
@@ -52,54 +50,51 @@ export function AddTechnicianDrawer({
       toast.error(lang === "th" ? "กรุณากรอกชื่อช่าง (Technician Name is required)" : "Please enter technician name");
       return;
     }
-    if (!employeeCode.trim()) {
-      toast.error(lang === "th" ? "กรุณาระบุรหัสพนักงานช่าง (Employee Code is required)" : "Please enter employee code");
+    if (!username.trim()) {
+      toast.error(lang === "th" ? "กรุณากรอกชื่อผู้ใช้ (Username is required)" : "Please enter username");
       return;
     }
-    const normalizedCode = employeeCode.trim().toLowerCase();
-    if (teamMembers.some((m) => (m.profile?.employeeCode ?? "").trim().toLowerCase() === normalizedCode)) {
-      toast.error(
-        lang === "th"
-          ? `รหัสพนักงาน "${employeeCode.trim()}" มีอยู่ในระบบแล้ว`
-          : `Employee code "${employeeCode.trim()}" already exists`,
-      );
+    if (password.length < 8) {
+      toast.error(lang === "th" ? "รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร" : "Password must be at least 8 characters");
       return;
     }
-    if (!roleTitleTh.trim() && !specializationTh.trim()) {
-      toast.error(lang === "th" ? "กรุณาระบุตำแหน่งหรือความชำนาญการของช่าง" : "Please specify technician role or specialization");
-      return;
+
+    let parsedEmployeeCode: number | undefined;
+    const trimmedCode = employeeCode.trim();
+    if (trimmedCode) {
+      if (!/^\d+$/.test(trimmedCode) || Number(trimmedCode) < 1) {
+        toast.error(
+          lang === "th"
+            ? "รหัสพนักงานต้องเป็นตัวเลขจำนวนเต็มบวกเท่านั้น (เช่น 261101)"
+            : "Employee code must be a positive integer",
+        );
+        return;
+      }
+      parsedEmployeeCode = Number(trimmedCode);
+      if (teamMembers.some((m) => String(m.employeeCode ?? m.profile?.employeeCode ?? "").trim() === trimmedCode)) {
+        toast.error(
+          lang === "th"
+            ? `รหัสพนักงาน "${trimmedCode}" มีอยู่ในระบบแล้ว`
+            : `Employee code "${trimmedCode}" already exists`,
+        );
+        return;
+      }
     }
+
     if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim())) {
       toast.error(lang === "th" ? "รูปแบบอีเมลไม่ถูกต้อง" : "Please enter a valid email address");
       return;
     }
-    let parsedYears: number | undefined;
-    if (years.trim() !== "") {
-      const yNum = Number(years.trim());
-      if (!Number.isFinite(yNum) || yNum < 0) {
-        toast.error(
-          lang === "th" ? "ประสบการณ์ (ปี) ต้องเป็นตัวเลขที่ไม่ติดลบ" : "Years of experience must be a valid non-negative number",
-        );
-        return;
-      }
-      parsedYears = yNum;
-    }
-
-    const skills = skillsRaw
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
 
     try {
       await createTechnician.mutateAsync({
         name: name.trim(),
-        employeeCode: employeeCode.trim() || undefined,
-        roleTitleTh: roleTitleTh.trim(),
-        specializationTh: specializationTh.trim(),
-        skills: skills.length > 0 ? skills : undefined,
+        username: username.trim(),
+        password,
+        employeeCode: parsedEmployeeCode,
+        department: department.trim() || undefined,
         phone: phone.trim() || undefined,
         email: email.trim() || undefined,
-        yearsOfExperience: parsedYears,
       });
 
       toast.success(
@@ -126,8 +121,8 @@ export function AddTechnicianDrawer({
       title={lang === "th" ? "👷 เพิ่มช่างเทคนิคใหม่" : "👷 Add New Technician"}
       subtitle={
         lang === "th"
-          ? "บันทึกข้อมูลช่างใหม่เข้าสู่ทีมปฏิบัติงาน พร้อมจัดสรรกะงาน 08:00 - 17:00 น."
-          : "Register a new technician to crew roster with 08:00 - 17:00 shift availability"
+          ? "บันทึกข้อมูลช่างใหม่เข้าสู่ทีมปฏิบัติงาน พร้อมบัญชีเข้าใช้งานแอปช่าง"
+          : "Register a new technician with mobile app login credentials"
       }
       footer={({ requestClose }) => (
         <div className="flex w-full items-center justify-between">
@@ -165,50 +160,55 @@ export function AddTechnicianDrawer({
       )}
     >
       <form id="add-technician-form" onSubmit={handleSubmit} className="space-y-4">
-        <Field label={lang === "th" ? "ชื่อ - นามสกุล ช่างเทคนิค *" : "Technician Name *"}>
+        <Field label={lang === "th" ? "ชื่อ - นามสกุล ช่างเทคนิค *" : "Technician Name *"} required>
           <Input
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder={lang === "th" ? "เช่น ช่างเอก ชัยชนะ หรือ ช่างโต้ง" : "e.g. John Miller"}
+            placeholder={lang === "th" ? "เช่น ช่างเอก ชัยชนะ" : "e.g. John Miller"}
             required
             autoFocus
           />
         </Field>
 
         <div className="grid grid-cols-2 gap-3">
-          <Field label={lang === "th" ? "รหัสพนักงาน *" : "Employee Code *"} required hint={lang === "th" ? "เช่น 261101 (ใช้สร้าง Job Code)" : "Used for Job Codes"}>
+          <Field label={lang === "th" ? "ชื่อผู้ใช้ (Username) *" : "Username *"} required>
             <Input
-              value={employeeCode}
-              onChange={(e) => setEmployeeCode(e.target.value)}
-              placeholder="261101"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              placeholder="e.g. tech.aek"
               required
             />
           </Field>
 
-          <Field label={lang === "th" ? "ประสบการณ์ (ปี)" : "Years of Experience"}>
+          <Field label={lang === "th" ? "รหัสผ่าน (อย่างน้อย 8 ตัว) *" : "Password (min 8 chars) *"} required>
             <Input
-              type="number"
-              min="0"
-              value={years}
-              onChange={(e) => setYears(e.target.value)}
+              type="password"
+              minLength={8}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="••••••••"
+              required
             />
           </Field>
         </div>
 
         <div className="grid grid-cols-2 gap-3">
-          <Field label={lang === "th" ? "ตำแหน่ง / บทบาท" : "Role / Position"}>
+          <Field label={lang === "th" ? "รหัสพนักงาน (ตัวเลข)" : "Employee Code (Number)"} hint={lang === "th" ? "เช่น 261101 (ใช้สร้าง Job Code)" : "Used for Job Codes"}>
             <Input
-              value={roleTitleTh}
-              onChange={(e) => setRoleTitleTh(e.target.value)}
-              placeholder={lang === "th" ? "เช่น ช่างเครื่องกลเรือ, ช่างไฟฟ้าเรือ" : "e.g. Marine Mechanical Tech"}
+              type="number"
+              min="1"
+              step="1"
+              value={employeeCode}
+              onChange={(e) => setEmployeeCode(e.target.value)}
+              placeholder="261101"
             />
           </Field>
 
-          <Field label={lang === "th" ? "ความเชี่ยวชาญเฉพาะทาง" : "Specialization"}>
+          <Field label={lang === "th" ? "แผนก (Department)" : "Department"}>
             <Input
-              value={specializationTh}
-              onChange={(e) => setSpecializationTh(e.target.value)}
-              placeholder={lang === "th" ? "เช่น ซ่อมโอเวอร์ฮอลเครื่องยนต์หลัก" : "e.g. Engine Overhaul"}
+              value={department}
+              onChange={(e) => setDepartment(e.target.value)}
+              placeholder={lang === "th" ? "เช่น Marine Mechanical" : "e.g. Marine Mechanical"}
             />
           </Field>
         </div>
@@ -231,14 +231,6 @@ export function AddTechnicianDrawer({
             />
           </Field>
         </div>
-
-        <Field label={lang === "th" ? "ทักษะความสามารถ (คั่นด้วยจุลภาค , )" : "Skills (comma separated)"}>
-          <Input
-            value={skillsRaw}
-            onChange={(e) => setSkillsRaw(e.target.value)}
-            placeholder={lang === "th" ? "เช่น Shaft Alignment, Valve Reseal, SMAW Welding" : "Shaft Alignment, Valve Reseal"}
-          />
-        </Field>
       </form>
     </Drawer>
   );

@@ -44,7 +44,6 @@ import { useVesselQuotations } from "@/api/quotations.ts";
 import {
   useVesselProjects,
   useUpdateVesselProject,
-  useDeleteVesselProject,
   PROJECT_STATUSES,
   PROJECT_PRIORITIES,
   type VesselProject,
@@ -65,18 +64,15 @@ function ProjectRow({
   clients,
   actualCost = 0,
   canUpdate,
-  canDelete,
 }: {
   vesselId: string;
   project: VesselProject;
   clients?: Client[];
   actualCost?: number;
   canUpdate: boolean;
-  canDelete: boolean;
 }) {
   const { lang } = useLanguage();
   const update = useUpdateVesselProject(vesselId, project.id);
-  const del = useDeleteVesselProject(vesselId);
   const navigate = useNavigate();
   const [editOpen, setEditOpen] = useState(false);
 
@@ -88,35 +84,6 @@ function ProjectRow({
       toast.success(`Updated ${field}`);
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Failed to update");
-    }
-  };
-
-  const handleDelete = async () => {
-    try {
-      await del.mutateAsync(project.id);
-      toast.success(`Deleted ${project.name}`);
-    } catch (err) {
-      const errMsg = err instanceof Error ? err.message : String(err);
-      if (
-        (err instanceof ApiError && err.statusCode === 409) ||
-        errMsg.includes("fk_work_orders_project") ||
-        errMsg.includes("foreign key") ||
-        errMsg.includes("violates RESTRICT")
-      ) {
-        toast.error(
-          lang === "th"
-            ? "ไม่สามารถลบโครงการได้ เนื่องจากยังมีใบสั่งงานผูกอยู่ในโครงการนี้"
-            : "Cannot delete project while work orders are still attached",
-        );
-      } else {
-        toast.error(
-          err instanceof ApiError
-            ? err.message
-            : lang === "th"
-              ? "ไม่สามารถลบโครงการได้"
-              : "Failed to delete project",
-        );
-      }
     }
   };
 
@@ -229,23 +196,6 @@ function ProjectRow({
             >
               <Pencil className="h-3.5 w-3.5" />
             </button>
-          )}
-          {canDelete && (
-            <ConfirmPopover
-              trigger={
-                <button
-                  className="flex h-8 w-8 items-center justify-center rounded-(--radius-sm) border border-line bg-surface text-ink-muted transition hover:border-danger/30 hover:bg-danger-tint hover:text-danger active:scale-90 cursor-pointer"
-                  aria-label="Delete project"
-                  title="Delete project"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
-              }
-              title={`Delete ${project.name}?`}
-              description="A project with work orders still attached can't be deleted."
-              loading={del.isPending}
-              onConfirm={handleDelete}
-            />
           )}
         </div>
       </TableCell>
@@ -754,7 +704,6 @@ export default function VesselDetailPage() {
                     clients={clients}
                     actualCost={projectCostMap.get(p.id)?.actualCost ?? 0}
                     canUpdate={canUpdateProject}
-                    canDelete={canDeleteProject}
                   />
                 ))}
               </TableBody>

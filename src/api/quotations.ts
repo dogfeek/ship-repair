@@ -95,6 +95,7 @@ export interface QuotationLineItem {
   unitPrice: number;
   total: number;
   partCode: string | null;
+  lineType?: string | null;
 }
 
 export interface QuotationDetail {
@@ -105,6 +106,10 @@ export interface QuotationDetail {
   validUntil: string | null;
   currency: string;
   subtotal: number;
+  partsSubtotal?: number;
+  shippingTotal?: number;
+  importTaxTotal?: number;
+  ctlTotal?: number;
   discountAmount: number;
   taxAmount: number;
   total: number;
@@ -169,10 +174,12 @@ function normalizeQuotationDetail(res: unknown): QuotationDetail | null {
         r.part_no || r.partNo || r.part_code || r.partCode || r.sku
           ? String(r.part_no ?? r.partNo ?? r.part_code ?? r.partCode ?? r.sku)
           : null,
+      lineType: r.line_type || r.lineType ? String(r.line_type ?? r.lineType) : null,
     });
   }
 
   const num = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+  const rawCustomerName = q.customer_name ?? q.customerName ?? customer.name;
 
   return {
     id,
@@ -182,6 +189,10 @@ function normalizeQuotationDetail(res: unknown): QuotationDetail | null {
     validUntil: q.valid_until || q.validUntil ? String(q.valid_until ?? q.validUntil).slice(0, 10) : null,
     currency: String(q.currency ?? "THB").trim() || "THB",
     subtotal: num(q.subtotal),
+    partsSubtotal: num(q.parts_subtotal ?? q.partsSubtotal ?? q.subtotal),
+    shippingTotal: num(q.shipping_total ?? q.shippingTotal),
+    importTaxTotal: num(q.import_tax_total ?? q.importTaxTotal),
+    ctlTotal: num(q.ctl_total ?? q.ctlTotal),
     discountAmount: num(q.discount_amount ?? q.discountAmount),
     taxAmount: num(q.tax_amount ?? q.taxAmount),
     total: num(q.total ?? q.subtotal),
@@ -189,7 +200,7 @@ function normalizeQuotationDetail(res: unknown): QuotationDetail | null {
     notes: q.notes ? String(q.notes) : null,
     terms: q.terms ? String(q.terms) : null,
     location: q.location ? String(q.location) : null,
-    customerName: customer.name ? String(customer.name) : null,
+    customerName: rawCustomerName ? String(rawCustomerName) : null,
     customerCompany: customer.company_name || customer.companyName ? String(customer.company_name ?? customer.companyName) : null,
     customerEmail: customer.email ? String(customer.email) : null,
     customerPhone: customer.phone ? String(customer.phone) : null,

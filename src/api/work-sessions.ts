@@ -10,6 +10,7 @@ export type WorkSession = {
   scheduledJobId: string | null;
   taskId: string | null;
   status: string;
+  currentSegmentType?: string | null;
   checkInAt: string;
   startedAt: string | null;
   checkOutAt: string | null;
@@ -47,6 +48,7 @@ function normalizeWorkSessions(response: unknown): WorkSession[] {
         scheduledJobId: String(raw.scheduledJobId ?? raw.scheduled_job_id ?? "") || null,
         taskId: String(raw.taskId ?? raw.task_id ?? "") || null,
         status: String(raw.status ?? ""),
+        currentSegmentType: String(raw.currentSegmentType ?? raw.current_segment_type ?? "") || null,
         startedAt: String(raw.startedAt ?? raw.started_at ?? "") || null,
         checkOutAt: String(raw.checkOutAt ?? raw.check_out_at ?? "") || null,
         checkoutType: String(raw.checkoutType ?? raw.checkout_type ?? ""),
