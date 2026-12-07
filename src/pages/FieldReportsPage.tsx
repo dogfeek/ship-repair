@@ -42,6 +42,7 @@ import {
   TableRow,
 } from "@/components/ui/table.tsx";
 import { AuthenticatedImage } from "@/components/AuthenticatedImage.tsx";
+import { ReportPhotoGallery } from "@/components/ReportPhotoGallery.tsx";
 import { Input } from "@/components/ui/Input.tsx";
 import { Select, SelectOption } from "@/components/ui/Select.tsx";
 import { useLanguage } from "@/contexts/language.tsx";
@@ -850,29 +851,12 @@ export default function FieldReportsPage() {
                 </div>
               )}
 
-              {rep.photoUrls && rep.photoUrls.length > 0 && (
-                <div className="space-y-1.5">
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-faint">
-                    {lang === "th" ? `รูปถ่ายหน้างาน (${rep.photoUrls.length})` : `Site Photos (${rep.photoUrls.length})`}
-                  </p>
-                  <div className="flex flex-wrap gap-2">
-                    {rep.photoUrls.map((url, idx) => (
-                      <button
-                        key={`${rep.id}-photo-${idx}`}
-                        type="button"
-                        onClick={() => setPreviewPhotoUrl(url)}
-                        className="group relative h-20 w-24 cursor-pointer overflow-hidden rounded-(--radius-md) border border-line bg-chrome"
-                      >
-                        <AuthenticatedImage
-                          src={url}
-                          alt={`Report photo ${idx + 1}`}
-                          className="h-full w-full object-cover transition-transform group-hover:scale-105"
-                        />
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
+              <ReportPhotoGallery
+                reportPhotoUrls={rep.photoUrls}
+                session={rep.matchedSession}
+                onPreview={setPreviewPhotoUrl}
+                compact
+              />
 
               {revisionTarget?.id === rep.id && (
                 <div className="space-y-2 rounded-(--radius-md) border border-amber-200 bg-amber-50/70 p-3">

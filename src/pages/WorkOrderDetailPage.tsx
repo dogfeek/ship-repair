@@ -94,7 +94,7 @@ import {
   parseTechnicianReportDescription,
 } from "@/api/project-qc.ts";
 import { useTeamMembers } from "@/api/team-members.ts";
-import { useWorkOrderSessions } from "@/api/work-sessions.ts";
+import { mergeReportAndSessionPhotos, useWorkOrderSessions } from "@/api/work-sessions.ts";
 import { useWorkOrderProgress, useCreateWorkProgress } from "@/api/work-progress.ts";
 import { DispatchTechnicianDrawer } from "@/components/drawers/DispatchTechnicianDrawer.tsx";
 import { useInventoryRequisitions } from "@/api/inventory-requisitions.ts";
@@ -2428,10 +2428,10 @@ export default function WorkOrderDetailPage() {
                           (lang === "th" ? "ไม่มีบันทึกข้อตรวจพบเพิ่มเติม" : "No additional findings recorded");
                         const issuesText = parsed.issues;
                         const lateMinutes = parsed.lateMinutes ?? report.lateMinutes ?? null;
-                        const photos = report.photoUrls || [];
                         const reportSession = report.workSessionId
                           ? workSessions.find((session) => session.id.toLowerCase() === report.workSessionId?.toLowerCase())
                           : undefined;
+                        const photos = mergeReportAndSessionPhotos(report.photoUrls, reportSession);
                         const checkoutStatus = (
                           report.jobStatusAtCheckout ||
                           reportSession?.jobStatusAtCheckout ||

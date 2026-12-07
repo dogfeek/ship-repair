@@ -6,7 +6,6 @@ import {
   ArrowLeft,
   ArrowRight,
   Calendar,
-  Camera,
   CheckCircle2,
   Clock,
   Download,
@@ -22,6 +21,7 @@ import {
   X,
 } from "lucide-react";
 import { AuthenticatedImage } from "@/components/AuthenticatedImage.tsx";
+import { ReportPhotoGallery } from "@/components/ReportPhotoGallery.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { ConfirmPopover } from "@/components/ui/ConfirmPopover.tsx";
 import { Input } from "@/components/ui/Input.tsx";
@@ -39,6 +39,7 @@ import {
   useTechnicianReport,
 } from "@/api/project-qc.ts";
 import { useUpdateDispatch } from "@/api/technician-dispatches.ts";
+import { mergeReportAndSessionPhotos } from "@/api/work-sessions.ts";
 import { cn } from "@/lib/utils.ts";
 
 function formatDateTime(iso?: string | null): string {
@@ -203,7 +204,7 @@ export default function FieldReportDetailPage() {
     ? `/vessels/${matchedWorkOrder.vesselId}/projects/${matchedWorkOrder.projectId}/work-orders/${matchedWorkOrder.id}?tab=qc`
     : null;
 
-  const photos = report.photoUrls ?? [];
+  const photos = mergeReportAndSessionPhotos(report.photoUrls, matchedSession);
 
   const backfillFields = {
     ...(!report.rawWorkType && report.reportKind !== "office"
@@ -241,7 +242,7 @@ export default function FieldReportDetailPage() {
               try {
                 const ok = await openFieldReportPrint({
                   lang,
-                  report,
+                  report: { ...report, photoUrls: photos },
                   technicianName,
                   jobCode,
                   vesselName: matchedWorkOrder?.vesselName,
@@ -425,33 +426,12 @@ export default function FieldReportDetailPage() {
           </div>
         )}
 
-        {/* Site Photos */}
-        {photos.length > 0 && (
-          <div>
-            <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-ink-muted mb-2">
-              <Camera className="h-3.5 w-3.5 text-accent" />
-              <span>
-                {lang === "th" ? `รูปถ่ายหน้างาน (${photos.length})` : `Site Photos (${photos.length})`}
-              </span>
-            </div>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              {photos.map((url, idx) => (
-                <button
-                  key={`${report.id}-photo-${idx}`}
-                  type="button"
-                  onClick={() => setPreviewPhotoUrl(url)}
-                  className="cursor-pointer group relative aspect-4/3 overflow-hidden rounded-lg border border-line bg-chrome"
-                >
-                  <AuthenticatedImage
-                    src={url}
-                    alt={`Report photo ${idx + 1}`}
-                    className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
-                  />
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
+        {/* Organized Attendance & Site Photos */}
+        <ReportPhotoGallery
+          reportPhotoUrls={report.photoUrls}
+          session={matchedSession}
+          onPreview={setPreviewPhotoUrl}
+        />
 
         {/* PDF Attachment */}
         {report.pdfUrl && (

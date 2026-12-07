@@ -1,6 +1,6 @@
 // Maps to GET /work-sessions in ems-backend (hr.work_sessions)
 import { useQuery } from "@tanstack/react-query";
-import { apiClient } from "./client.ts";
+import { apiClient, BASE_URL } from "./client.ts";
 
 export type WorkSession = {
   id: string;
@@ -15,10 +15,66 @@ export type WorkSession = {
   startedAt: string | null;
   checkOutAt: string | null;
   checkoutType: string;
+  checkInSelfieStorageKey?: string | null;
+  checkOutSelfieStorageKey?: string | null;
   jobStatusAtCheckout?: string | null;
   notes?: string | null;
   createdAt: string;
 };
+
+export function toStorageFileUrl(storageKey?: string | null): string | null {
+  if (!storageKey) return null;
+  const trimmed = storageKey.trim();
+  if (!trimmed) return null;
+  const storageMatch = trimmed.match(/\/storage\/(?:files|download)\/(.+)$/i);
+  if (storageMatch?.[1]) {
+    const cleanKey = storageMatch[1].replace(/^\/+/, "");
+    return `${BASE_URL}/storage/files/${cleanKey}`;
+  }
+  if (
+    trimmed.startsWith("http") ||
+    trimmed.startsWith("data:") ||
+    trimmed.startsWith("blob:")
+  ) {
+    return trimmed;
+  }
+  const cleanKey = trimmed.replace(/^\/+/, "");
+  return `${BASE_URL}/storage/files/${cleanKey}`;
+}
+
+export function mergeReportAndSessionPhotos(
+  reportPhotoUrls: readonly string[] | undefined,
+  session?: WorkSession | null,
+): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  const push = (url: string | null | undefined) => {
+    if (!url) return;
+    const trimmed = url.trim();
+    if (!trimmed || seen.has(trimmed)) return;
+    seen.add(trimmed);
+    out.push(trimmed);
+  };
+
+  for (const url of reportPhotoUrls ?? []) {
+    push(url);
+  }
+  push(toStorageFileUrl(session?.checkInSelfieStorageKey));
+  push(toStorageFileUrl(session?.checkOutSelfieStorageKey));
+  return out;
+}
+
+export function getSessionPhotoKind(
+  url: string,
+  session?: WorkSession | null,
+): "checkin" | "checkout" | null {
+  if (!session) return null;
+  const checkInUrl = toStorageFileUrl(session.checkInSelfieStorageKey);
+  if (checkInUrl && url === checkInUrl) return "checkin";
+  const checkOutUrl = toStorageFileUrl(session.checkOutSelfieStorageKey);
+  if (checkOutUrl && url === checkOutUrl) return "checkout";
+  return null;
+}
 
 function normalizeWorkSessions(response: unknown): WorkSession[] {
   let rows: unknown[];
@@ -52,6 +108,10 @@ function normalizeWorkSessions(response: unknown): WorkSession[] {
         startedAt: String(raw.startedAt ?? raw.started_at ?? "") || null,
         checkOutAt: String(raw.checkOutAt ?? raw.check_out_at ?? "") || null,
         checkoutType: String(raw.checkoutType ?? raw.checkout_type ?? ""),
+        checkInSelfieStorageKey:
+          String(raw.checkInSelfieStorageKey ?? raw.check_in_selfie_storage_key ?? "") || null,
+        checkOutSelfieStorageKey:
+          String(raw.checkOutSelfieStorageKey ?? raw.check_out_selfie_storage_key ?? "") || null,
         jobStatusAtCheckout: String(raw.jobStatusAtCheckout ?? raw.job_status_at_checkout ?? "") || null,
         notes: String(raw.notes ?? "") || null,
         checkInAt: String(raw.checkInAt ?? raw.check_in_at ?? ""),

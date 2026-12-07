@@ -6,7 +6,11 @@ import { type VesselProject } from "./vessel-projects.ts";
 import { normalizeProjectWorkOrder, type ProjectWorkOrder } from "./project-work-orders.ts";
 import { useAllDispatches } from "./technician-dispatches.ts";
 import { useTeamMembers } from "./team-members.ts";
-import { useAllWorkSessions, type WorkSession } from "./work-sessions.ts";
+import {
+  mergeReportAndSessionPhotos,
+  useAllWorkSessions,
+  type WorkSession,
+} from "./work-sessions.ts";
 import {
   useProjectTechnicianReports,
   parseTechnicianReportDescription,
@@ -181,6 +185,7 @@ export function useOperationsOverview() {
 
         return {
           ...r,
+          photoUrls: mergeReportAndSessionPhotos(r.photoUrls, matchedSession),
           resolvedTechnicianName,
           parsed,
           matchedWorkOrder,
