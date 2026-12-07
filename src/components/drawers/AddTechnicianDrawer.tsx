@@ -173,9 +173,13 @@ export function AddTechnicianDrawer({
         <div className="grid grid-cols-2 gap-3">
           <Field label={lang === "th" ? "ชื่อผู้ใช้ (Username) *" : "Username *"} required>
             <Input
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               placeholder="e.g. tech.aek"
+              className="font-[Arial,Helvetica,sans-serif] normal-case tracking-normal"
               required
             />
           </Field>
@@ -183,10 +187,14 @@ export function AddTechnicianDrawer({
           <Field label={lang === "th" ? "รหัสผ่าน (อย่างน้อย 8 ตัว) *" : "Password (min 8 chars) *"} required>
             <Input
               type="password"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
               minLength={8}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
+              className="font-[Arial,Helvetica,sans-serif] normal-case tracking-normal"
               required
             />
           </Field>

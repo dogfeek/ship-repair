@@ -144,10 +144,13 @@ export default function LoginPage() {
                     />
                     <Input
                       autoComplete="username"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
                       autoFocus
                       aria-label="Username"
                       aria-invalid={Boolean(formState.errors.username)}
-                      className="h-11 rounded-[6px] border-line-strong bg-canvas/40 pl-10 pr-4 focus:border-ink focus:bg-surface focus:ring-ink/10"
+                      className="h-11 rounded-[6px] border-line-strong bg-canvas/40 pl-10 pr-4 font-[Arial,Helvetica,sans-serif] normal-case tracking-normal focus:border-ink focus:bg-surface focus:ring-ink/10"
                       placeholder={lang === "th" ? "กรอกชื่อผู้ใช้งาน" : "Your username"}
                       {...register("username")}
                     />
@@ -163,11 +166,14 @@ export default function LoginPage() {
                     <Input
                       type={showPassword ? "text" : "password"}
                       autoComplete="current-password"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
                       aria-label="Password"
                       aria-invalid={Boolean(formState.errors.password)}
                       onKeyDown={handlePasswordKeyEvent}
                       onKeyUp={handlePasswordKeyEvent}
-                      className="h-11 rounded-[6px] border-line-strong bg-canvas/40 pl-10 pr-24 focus:border-ink focus:bg-surface focus:ring-ink/10"
+                      className="h-11 rounded-[6px] border-line-strong bg-canvas/40 pl-10 pr-24 font-[Arial,Helvetica,sans-serif] normal-case tracking-normal focus:border-ink focus:bg-surface focus:ring-ink/10"
                       placeholder={lang === "th" ? "กรอกรหัสผ่าน" : "Your password"}
                       {...register("password")}
                     />
