@@ -738,6 +738,12 @@ export function WarehouseRequisitionPanel({
     });
   };
 
+  const openRequisitionDrawer = () => {
+    setBorrowerName(defaultBorrowerName);
+    setReqNote(defaultNote);
+    setDrawerOpen(true);
+  };
+
   const resetReqEvidence = () => {
     if (reqEvidencePreview) URL.revokeObjectURL(reqEvidencePreview);
     setReqEvidenceKey(null);
@@ -891,7 +897,7 @@ export function WarehouseRequisitionPanel({
           <Button
             size="sm"
             variant="primary"
-            onClick={() => setDrawerOpen(true)}
+            onClick={openRequisitionDrawer}
             className="gap-1.5 shrink-0"
           >
             <Plus className="h-4 w-4" />
@@ -1156,7 +1162,7 @@ export function WarehouseRequisitionPanel({
             </p>
             {canCreateRequisition && statusFilter === "all" && (
               <div className="pt-1">
-                <Button size="sm" variant="primary" onClick={() => setDrawerOpen(true)} className="gap-1.5">
+                <Button size="sm" variant="primary" onClick={openRequisitionDrawer} className="gap-1.5">
                   <Plus className="h-4 w-4" />
                   <span>{lang === "th" ? "ขอเบิกอะไหล่" : "Request Parts"}</span>
                 </Button>
@@ -1366,6 +1372,9 @@ export function WarehouseRequisitionPanel({
             setBorrowerName(defaultBorrowerName);
             setReqNote(defaultNote);
           } else {
+            setSelectedQtyMap({});
+            setQtyDraftText({});
+            setSearch("");
             setExpectedReturnDate("");
             setBorrowerName(defaultBorrowerName);
             setReqNote(defaultNote);
@@ -1760,6 +1769,7 @@ export function WarehouseRequisitionPanel({
           if (!open) {
             setReturnTarget(null);
             setReturnQtyMap({});
+            setReturnDraftText({});
             setReturnConditionMap({});
             setReturnRemarkMap({});
             setReturnerName("");

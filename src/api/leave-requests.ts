@@ -36,7 +36,10 @@ function parseHalfDayOption(
       cleanReason: trimmed.replace(/^\[Half-day Afternoon\]\s*/i, "").trim() || null,
     };
   }
-  if (days === 0.5 && startDate === endDate) {
+  if (days > 0 && days <= 0.5 && startDate === endDate) {
+    if (/afternoon/i.test(trimmed) || trimmed.includes("บ่าย")) {
+      return { dayOption: "half_afternoon", cleanReason: trimmed || null };
+    }
     return { dayOption: "half_morning", cleanReason: trimmed || null };
   }
   return { dayOption: "full", cleanReason: trimmed || null };

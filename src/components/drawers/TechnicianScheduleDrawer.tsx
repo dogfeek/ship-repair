@@ -41,7 +41,7 @@ import { type TeamMember } from "@/api/team-members.ts";
 import { useOperationsOverview } from "@/api/operations-overview.ts";
 import { useLanguage } from "@/contexts/language.tsx";
 import { useCurrentUser } from "@/contexts/current-user.tsx";
-import { PERMISSIONS } from "@/lib/permissions.ts";
+import { isTechnicianOnlyUser, PERMISSIONS } from "@/lib/permissions.ts";
 import { parseAndFormatWorkDate } from "@/lib/date-utils.ts";
 import { cn } from "@/lib/utils.ts";
 
@@ -57,7 +57,8 @@ export function TechnicianScheduleDrawer({
   dispatches: TechnicianDispatch[];
 }) {
   const { lang, t } = useLanguage();
-  const { hasPermission } = useCurrentUser();
+  const { permissions, roles, hasPermission } = useCurrentUser();
+  const isTechOnly = isTechnicianOnlyUser(permissions, roles);
   const canDeleteDispatch = hasPermission(PERMISSIONS.WORK_ASSIGNMENTS_DELETE);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
@@ -491,6 +492,7 @@ export function TechnicianScheduleDrawer({
                             </div>
 
                             {(() => {
+                              if (isTechOnly) return null;
                               const matchedWo = shift.workOrderId
                                 ? workOrderById.get(shift.workOrderId)
                                 : undefined;

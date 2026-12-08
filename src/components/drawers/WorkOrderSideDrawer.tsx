@@ -21,7 +21,7 @@ import { ConfirmPopover } from "@/components/ui/ConfirmPopover.tsx";
 import { StatusTag, PriorityTag } from "@/components/ui/Tag.tsx";
 import { useLanguage } from "@/contexts/language.tsx";
 import { useCurrentUser } from "@/contexts/current-user.tsx";
-import { PERMISSIONS } from "@/lib/permissions.ts";
+import { isTechnicianOnlyUser, PERMISSIONS } from "@/lib/permissions.ts";
 import type { OverviewWorkOrder } from "@/api/operations-overview.ts";
 import {
   useWorkOrderDispatches,
@@ -62,7 +62,8 @@ export function WorkOrderSideDrawer({
   onEditDispatch?: (wo: OverviewWorkOrder, dispatch: TechnicianDispatch) => void;
 }) {
   const { lang } = useLanguage();
-  const { hasPermission } = useCurrentUser();
+  const { permissions, roles, hasPermission } = useCurrentUser();
+  const isTechOnly = isTechnicianOnlyUser(permissions, roles);
   const canCreateDispatch = hasPermission(PERMISSIONS.WORK_ASSIGNMENTS_CREATE);
   const canUpdateDispatch = hasPermission(PERMISSIONS.WORK_ASSIGNMENTS_UPDATE);
   const canDeleteDispatch = hasPermission(PERMISSIONS.WORK_ASSIGNMENTS_DELETE);
@@ -197,12 +198,14 @@ export function WorkOrderSideDrawer({
                         <span>{lang === "th" ? "จ่ายงานให้ช่าง" : "Dispatch Technician"}</span>
                       </Button>
                     )}
-                    <Link to={detailUrl} onClick={() => onOpenChange(false)}>
-                      <Button size="sm" variant="secondary" className="gap-1.5">
-                        <ExternalLink className="h-3.5 w-3.5" />
-                        <span>{lang === "th" ? "เปิดหน้าใบสั่งงานเต็ม" : "Open Full Page"}</span>
-                      </Button>
-                    </Link>
+                    {!isTechOnly && (
+                      <Link to={detailUrl} onClick={() => onOpenChange(false)}>
+                        <Button size="sm" variant="secondary" className="gap-1.5">
+                          <ExternalLink className="h-3.5 w-3.5" />
+                          <span>{lang === "th" ? "เปิดหน้าใบสั่งงานเต็ม" : "Open Full Page"}</span>
+                        </Button>
+                      </Link>
+                    )}
                   </div>
                 </div>
 
@@ -400,7 +403,7 @@ export function WorkOrderSideDrawer({
                         {visibleReports.length}
                       </span>
                     </div>
-                    {visibleReports.length > 0 && (
+                    {!isTechOnly && visibleReports.length > 0 && (
                       <Link
                         to={`${detailUrl}?tab=qc`}
                         onClick={() => onOpenChange(false)}

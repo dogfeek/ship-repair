@@ -3,6 +3,8 @@ import { useNavigate } from "react-router-dom";
 import { ArrowUpRight, Calendar, Check, ChevronLeft, ChevronRight, ClipboardList, Clock, Eye, EyeOff, GripVertical, LayoutList, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { toast } from "sonner";
 import { useLanguage } from "@/contexts/language.tsx";
+import { useCurrentUser } from "@/contexts/current-user.tsx";
+import { isTechnicianOnlyUser } from "@/lib/permissions.ts";
 import type { TeamMember } from "@/api/team-members.ts";
 import {
   DISPATCH_LOCATIONS,
@@ -115,6 +117,8 @@ export function TechnicianTimelineBoard({
   canDispatch?: boolean;
 }) {
   const { lang } = useLanguage();
+  const { permissions, roles } = useCurrentUser();
+  const isTechOnly = isTechnicianOnlyUser(permissions, roles);
   const navigate = useNavigate();
   const todayStr = toYmd(new Date());
 
@@ -298,16 +302,21 @@ export function TechnicianTimelineBoard({
       dispatches: realDispatches,
     });
     const leavesToday = getLeavesOnDate(leaveRequests, tech.id, ymd);
-    if (leavesToday.length === 1 && leavesToday[0].dayOption !== "full") {
-      const openHalf =
-        leavesToday[0].dayOption === "half_morning"
-          ? { startTime: WORKING_HOURS.AFTERNOON_START, endTime: WORKING_HOURS.AFTERNOON_END }
-          : { startTime: WORKING_HOURS.MORNING_START, endTime: WORKING_HOURS.MORNING_END };
+    const hasAmLeave = leavesToday.some((l) => l.dayOption === "half_morning");
+    const hasPmLeave = leavesToday.some((l) => l.dayOption === "half_afternoon");
+    if (hasAmLeave || hasPmLeave) {
+      const openHalf = hasAmLeave
+        ? { startTime: WORKING_HOURS.AFTERNOON_START, endTime: WORKING_HOURS.AFTERNOON_END }
+        : { startTime: WORKING_HOURS.MORNING_START, endTime: WORKING_HOURS.MORNING_END };
       const halfOverlaps = booked.some(
         (d) => d.startTime < openHalf.endTime && d.endTime > openHalf.startTime,
       );
       if (halfOverlaps) {
-        return { status: "full" as const, freeSlot: null, bookedCount: booked.length };
+        return {
+          status: "full_with_leave" as const,
+          freeSlot: null,
+          bookedCount: booked.length,
+        };
       }
       return { status: "partial" as const, freeSlot: openHalf, bookedCount: booked.length };
     }
@@ -370,6 +379,14 @@ export function TechnicianTimelineBoard({
         lang === "th"
           ? `วันที่ ${ymd} อยู่นอกช่วงใบสั่งงาน #${wo.number} (${startLabel} → ${endLabel})`
           : `${ymd} is outside Work Order #${wo.number} schedule (${startLabel} → ${endLabel})`,
+      );
+      return;
+    }
+    if (evalRes.status === "full_with_leave") {
+      toast.error(
+        lang === "th"
+          ? `${tech.name} ลางานครึ่งวันและมีคิวงานเต็มช่วงเวลาที่เหลือในวันที่ ${ymd}`
+          : `${tech.name} is on half-day leave and already booked for the remaining shift on ${ymd}`,
       );
       return;
     }
@@ -507,7 +524,13 @@ export function TechnicianTimelineBoard({
                       setDraggedWoId(null);
                       setDropTarget(null);
                     }}
-                    onClick={() => navigate(`/vessels/${wo.vesselId}/projects/${wo.projectId}/work-orders/${wo.id}`)}
+                    onClick={() => {
+                      if (!isTechOnly) {
+                        navigate(`/vessels/${wo.vesselId}/projects/${wo.projectId}/work-orders/${wo.id}`);
+                      } else {
+                        onInspectWorkOrder?.(wo);
+                      }
+                    }}
                     className={cn(
                       "group rounded-[6px] border border-line bg-surface p-2.5 transition-all duration-150 cursor-pointer hover:border-[#0D9488] hover:bg-accent-tint/40",
                       canDispatch && "active:cursor-grabbing",
@@ -986,7 +1009,7 @@ export function TechnicianTimelineBoard({
                               "bg-[#F0FDFA] outline-[1.5px] -outline-offset-2 outline-dashed outline-[#0D9488]",
                             cellEval?.status === "partial" &&
                               "bg-[#FFFBEB] outline-[1.5px] -outline-offset-2 outline-dashed outline-[#D97706]",
-                            cellEval?.status === "full" &&
+                            (cellEval?.status === "full" || cellEval?.status === "full_with_leave") &&
                               "bg-[#FEF2F2] outline-[1.5px] -outline-offset-2 outline-dashed outline-[#DC2626]",
                             (cellEval?.status === "inactive" || cellEval?.status === "out_of_range" || cellEval?.status === "on_leave") &&
                               "bg-[#FEF2F2]/80 outline-[1.5px] -outline-offset-2 outline-dashed outline-[#94A3B8]",

@@ -240,8 +240,19 @@ export function DispatchTechnicianDrawer({
               dispatches: allDispatches,
             })
           : null;
+        const fullDayLeaveConf = chosenTechId
+          ? getConflictingLeave(approvedLeaves, chosenTechId, targetDate, WORKING_HOURS.START, WORKING_HOURS.END)
+          : undefined;
 
-        if (fullDayConf) {
+        if (fullDayLeaveConf && fullDayLeaveConf.dayOption !== "full") {
+          const openHalf =
+            fullDayLeaveConf.dayOption === "half_morning"
+              ? { slot: "afternoon" as const, s: WORKING_HOURS.AFTERNOON_START, e: WORKING_HOURS.AFTERNOON_END }
+              : { slot: "morning" as const, s: WORKING_HOURS.MORNING_START, e: WORKING_HOURS.MORNING_END };
+          setSlotType(openHalf.slot);
+          setStartTime(openHalf.s);
+          setEndTime(openHalf.e);
+        } else if (fullDayConf) {
           const freeSlots = getAvailableTimeRanges({
             technicianId: chosenTechId,
             date: targetDate,
@@ -433,14 +444,14 @@ export function DispatchTechnicianDrawer({
             excludeDispatchId: editTarget?.id,
             dispatches: allDispatches,
           }),
-        ),
+        ) || Boolean(getConflictingLeave(approvedLeaves, id, date, s, e)),
       );
     return {
       morning: anyConflict(WORKING_HOURS.MORNING_START, WORKING_HOURS.MORNING_END),
       afternoon: anyConflict(WORKING_HOURS.AFTERNOON_START, WORKING_HOURS.AFTERNOON_END),
       full_day: anyConflict(WORKING_HOURS.START, WORKING_HOURS.END),
     };
-  }, [selectedTechIds, date, editTarget?.id, allDispatches]);
+  }, [selectedTechIds, date, editTarget?.id, allDispatches, approvedLeaves]);
 
   const techDayCountMap = useMemo(() => {
     const map = new Map<string, number>();

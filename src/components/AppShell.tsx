@@ -208,7 +208,7 @@ export function AppShell() {
           )}
         >
           {!collapsed && (
-            <Link to="/dashboard" className="flex items-center text-white overflow-hidden">
+            <Link to={isTechOnly ? "/technicians" : "/dashboard"} className="flex items-center text-white overflow-hidden">
               <BrandLogo theme="dark" size="sm" />
             </Link>
           )}
@@ -280,7 +280,7 @@ export function AppShell() {
 
       {/* Mobile Top Header (md:hidden) */}
       <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between border-b border-white/10 bg-navbar px-4 md:hidden print:hidden">
-        <Link to="/dashboard" className="flex items-center text-white">
+        <Link to={isTechOnly ? "/technicians" : "/dashboard"} className="flex items-center text-white">
           <BrandLogo theme="dark" size="sm" />
         </Link>
         <div className="flex items-center gap-2">
@@ -309,7 +309,7 @@ export function AppShell() {
               <ActiveIcon className="h-3.5 w-3.5" />
             </span>
             <span className="font-display text-[15px] font-semibold tracking-tight text-ink truncate">
-              {activeNav.label}
+              {activeNav?.label ?? t.nav.appTitle}
             </span>
           </div>
 

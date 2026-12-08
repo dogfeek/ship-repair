@@ -112,7 +112,7 @@ function ProjectRow({
             </span>
             <div className="flex sm:hidden items-center gap-1.5 text-[11px] text-ink-muted mt-0.5">
               {client && <span className="truncate text-accent font-medium">{client.name}</span>}
-              {project.budget && <span>· ฿{Number(project.budget).toLocaleString()}</span>}
+              {Number(project.budget) > 0 && <span>· ฿{Number(project.budget).toLocaleString()}</span>}
             </div>
             {project.portName && (
               <span className="block text-[11px] text-ink-muted truncate font-mono">
@@ -164,19 +164,26 @@ function ProjectRow({
       </TableCell>
 
       <TableCell className="hidden sm:table-cell font-mono text-[13px] text-ink">
-        <div>{project.budget ? `฿${Number(project.budget).toLocaleString()}` : "—"}</div>
-        {actualCost > 0 && (
-          <div
-            className={cn(
-              "text-[11px] font-semibold",
-              project.budget && actualCost > Number(project.budget)
-                ? "text-rose-600"
-                : "text-emerald-700",
-            )}
-          >
-            {lang === "th" ? "ใช้จริง" : "Actual"}: ฿{actualCost.toLocaleString()}
-          </div>
-        )}
+        {(() => {
+          const budgetNum = Number(project.budget) || 0;
+          return (
+            <>
+              <div>{budgetNum > 0 ? `฿${budgetNum.toLocaleString()}` : "—"}</div>
+              {actualCost > 0 && (
+                <div
+                  className={cn(
+                    "text-[11px] font-semibold",
+                    budgetNum > 0 && actualCost > budgetNum
+                      ? "text-rose-600"
+                      : "text-emerald-700",
+                  )}
+                >
+                  {lang === "th" ? "ใช้จริง" : "Actual"}: ฿{actualCost.toLocaleString()}
+                </div>
+              )}
+            </>
+          );
+        })()}
       </TableCell>
 
       <TableCell className="pr-4 text-right">
@@ -282,7 +289,7 @@ export default function VesselDetailPage() {
       cur.actualCost = Math.round((cur.actualCost + auto.totalCost) * 100) / 100;
       cur.gasCost = Math.round((cur.gasCost + auto.gasCost) * 100) / 100;
       cur.partsCost = Math.round((cur.partsCost + auto.partsCost) * 100) / 100;
-      cur.techHours = Math.round((cur.techHours + auto.techHours) * 10) / 10;
+      cur.techHours += auto.rawTechHours;
       map.set(wo.projectId, cur);
     }
     return map;
@@ -546,7 +553,9 @@ export default function VesselDetailPage() {
           <div className="rounded-(--radius-lg) border border-line bg-surface p-3.5 shadow-xs">
             <div className="flex items-center justify-between gap-2 text-ink-muted">
               <div className="flex items-center gap-2 min-w-0">
-                {profitStats.grossProfit >= 0 ? (
+                {profitStats.effectiveRevenue === 0 ? (
+                  <TrendingUp className="h-4 w-4 text-ink-faint shrink-0" />
+                ) : profitStats.grossProfit >= 0 ? (
                   <TrendingUp className="h-4 w-4 text-emerald-600 shrink-0" />
                 ) : (
                   <TrendingDown className="h-4 w-4 text-rose-600 shrink-0" />

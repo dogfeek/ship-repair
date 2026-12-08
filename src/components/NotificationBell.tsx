@@ -16,7 +16,7 @@ import { useOperationsOverview } from "@/api/operations-overview.ts";
 import { useInventoryRequisitions } from "@/api/inventory-requisitions.ts";
 import { useLanguage } from "@/contexts/language.tsx";
 import { useCurrentUser } from "@/contexts/current-user.tsx";
-import { hasAnyPermission, PERMISSIONS } from "@/lib/permissions.ts";
+import { hasAnyPermission, isTechnicianOnlyUser, PERMISSIONS } from "@/lib/permissions.ts";
 import { cn } from "@/lib/utils.ts";
 
 type AlertCategory = "all" | "urgent" | "parts" | "reports";
@@ -66,12 +66,16 @@ const SEVERITY_STYLES: Record<
 
 export function NotificationBell() {
   const { lang } = useLanguage();
-  const { permissions } = useCurrentUser();
+  const { permissions, roles } = useCurrentUser();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState<AlertCategory>("all");
 
-  const canReadRequisitions = hasAnyPermission(permissions, [PERMISSIONS.REQUISITIONS_READ]);
+  const isTechOnly = isTechnicianOnlyUser(permissions, roles);
+  const canReadOfficeOps =
+    !isTechOnly && hasAnyPermission(permissions, [PERMISSIONS.PROJECTS_READ, PERMISSIONS.WORK_ORDERS_READ]);
+  const canReadRequisitions =
+    !isTechOnly && hasAnyPermission(permissions, [PERMISSIONS.REQUISITIONS_READ]);
   const { projects, workOrders, dispatches, reports } = useOperationsOverview();
 
   const { data: requisitions = [] } = useInventoryRequisitions({
@@ -84,7 +88,8 @@ export function NotificationBell() {
     today.setHours(0, 0, 0, 0);
 
     // 1. Projects near/past berth departure with unfinished work orders
-    for (const p of projects) {
+    if (canReadOfficeOps) {
+      for (const p of projects) {
       if (p.status === "completed" || p.status === "cancelled" || !p.berthDepartureDate) continue;
       const dep = new Date(`${p.berthDepartureDate.slice(0, 10)}T00:00:00`);
       if (Number.isNaN(dep.getTime())) continue;
@@ -117,50 +122,53 @@ export function NotificationBell() {
           });
         }
       }
-    }
+      }
 
-    // 2. Urgent work orders with no technician assigned/dispatched
-    const activeDispatchWoIds = new Set(
-      dispatches.filter((d) => d.status !== "cancelled" && d.workOrderId).map((d) => d.workOrderId),
-    );
-    for (const wo of workOrders) {
-      if (wo.status === "completed" || wo.status === "cancelled") continue;
-      const hasTech = wo.technicians.length > 0 || Boolean(wo.assignedTo) || activeDispatchWoIds.has(wo.id);
-      if (wo.priority === "urgent" && !hasTech) {
-        out.push({
-          id: `urgent-wo-${wo.id}`,
-          category: "urgent",
-          severity: "critical",
-          tag: lang === "th" ? "ด่วน · ยังไม่มีช่าง" : "Urgent · Unassigned",
-          title: `#${wo.number} ${wo.title}`,
-          context: wo.vesselName,
-          to: `/vessels/${wo.vesselId}/projects/${wo.projectId}/work-orders/${wo.id}`,
-          icon: AlertTriangle,
-        });
+      // 2. Urgent work orders with no technician assigned/dispatched
+      const activeDispatchWoIds = new Set(
+        dispatches.filter((d) => d.status !== "cancelled" && d.workOrderId).map((d) => d.workOrderId),
+      );
+      for (const wo of workOrders) {
+        if (wo.status === "completed" || wo.status === "cancelled") continue;
+        const hasTech = wo.technicians.length > 0 || Boolean(wo.assignedTo) || activeDispatchWoIds.has(wo.id);
+        if (wo.priority === "urgent" && !hasTech) {
+          out.push({
+            id: `urgent-wo-${wo.id}`,
+            category: "urgent",
+            severity: "critical",
+            tag: lang === "th" ? "ด่วน · ยังไม่มีช่าง" : "Urgent · Unassigned",
+            title: `#${wo.number} ${wo.title}`,
+            context: wo.vesselName,
+            to: `/vessels/${wo.vesselId}/projects/${wo.projectId}/work-orders/${wo.id}`,
+            icon: AlertTriangle,
+          });
+        }
       }
     }
 
     // 3. Pending warehouse requisitions awaiting approval
-    const firstActiveWo = workOrders.find(
-      (w) => w.status !== "completed" && w.status !== "cancelled",
-    );
-    for (const req of requisitions) {
-      if (req.status === "pending") {
-        const code = `REQ-${req.id.slice(0, 8).toUpperCase()}`;
-        out.push({
-          id: `req-${req.id}`,
-          category: "parts",
-          severity: "warning",
-          tag: lang === "th" ? "รออนุมัติเบิกอะไหล่" : "Parts Approval",
-          title: code,
-          actor: req.requestedByName || undefined,
-          context: lang === "th" ? "รอฝ่ายคลังอนุมัติจ่ายของ" : "Awaiting warehouse approval",
-          date: req.createdAt ? req.createdAt.slice(0, 10) : undefined,
-          to: firstActiveWo
-            ? `/vessels/${firstActiveWo.vesselId}/projects/${firstActiveWo.projectId}/work-orders/${firstActiveWo.id}?tab=parts`
-            : "/dashboard",
-          icon: Package,
-        });
+    if (canReadRequisitions) {
+      const firstActiveWo = workOrders.find(
+        (w) => w.status !== "completed" && w.status !== "cancelled",
+      );
+      for (const req of requisitions) {
+        if (req.status === "pending") {
+          const code = `REQ-${req.id.slice(0, 8).toUpperCase()}`;
+          out.push({
+            id: `req-${req.id}`,
+            category: "parts",
+            severity: "warning",
+            tag: lang === "th" ? "รออนุมัติเบิกอะไหล่" : "Parts Approval",
+            title: code,
+            actor: req.requestedByName || undefined,
+            context: lang === "th" ? "รอฝ่ายคลังอนุมัติจ่ายของ" : "Awaiting warehouse approval",
+            date: req.createdAt ? req.createdAt.slice(0, 10) : undefined,
+            to: firstActiveWo
+              ? `/vessels/${firstActiveWo.vesselId}/projects/${firstActiveWo.projectId}/work-orders/${firstActiveWo.id}?tab=parts`
+              : "/dashboard",
+            icon: Package,
+          });
+        }
       }
     }
 
@@ -181,16 +189,16 @@ export function NotificationBell() {
           context: wo?.vesselName || undefined,
           date: rep.date ? rep.date.slice(0, 10) : undefined,
           preview: rep.parsed?.summary || undefined,
-          to: wo
+          to: !isTechOnly && wo
             ? `/vessels/${wo.vesselId}/projects/${wo.projectId}/work-orders/${wo.id}?tab=qc`
-            : "/reports",
+            : `/reports/${rep.id}`,
           icon: FileText,
         });
       }
     }
 
     return out;
-  }, [projects, workOrders, dispatches, requisitions, reports, lang]);
+  }, [canReadOfficeOps, canReadRequisitions, isTechOnly, projects, workOrders, dispatches, requisitions, reports, lang]);
 
   const urgentCount = useMemo(() => alerts.filter((a) => a.category === "urgent").length, [alerts]);
   const partsCount = useMemo(() => alerts.filter((a) => a.category === "parts").length, [alerts]);

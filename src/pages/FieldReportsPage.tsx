@@ -16,14 +16,12 @@ import {
   Ship,
   Eye,
   X,
-  Printer,
   Download,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button.tsx";
 import { PageHeader } from "@/components/ui/PageHeader.tsx";
 import {
   downloadFieldReportsCsv,
-  openFieldReportsSummaryPrint,
   type FieldReportSummaryRow,
 } from "@/lib/export-field-report.ts";
 import { Panel } from "@/components/ui/Panel.tsx";
@@ -264,37 +262,6 @@ export default function FieldReportsPage() {
         className="mb-0"
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={filteredReports.length === 0}
-              onClick={() => {
-                const rows: FieldReportSummaryRow[] = filteredReports.map((r) => ({
-                  date: (r.date || r.createdAt || "").slice(0, 10),
-                  jobCode: r.jobCode || r.matchedWorkOrder?.number || "—",
-                  technicianName: r.resolvedTechnicianName,
-                  vesselName: r.matchedWorkOrder?.vesselName || "—",
-                  workOrderTitle: r.matchedWorkOrder?.title || "",
-                  workType: formatWorkTypeLabel(r.rawWorkType || r.workType, lang),
-                  hoursWorked: r.hoursWorked != null ? String(r.hoursWorked) : "",
-                  status: r.status,
-                  summary: r.parsed?.summary || "",
-                  issues: r.parsed?.issues || "",
-                  recommendations: r.parsed?.recommendations || "",
-                }));
-                const ok = openFieldReportsSummaryPrint(rows, lang);
-                if (!ok) {
-                  toast.error(
-                    lang === "th"
-                      ? "เบราว์เซอร์บล็อกหน้าต่างป๊อปอัป กรุณาอนุญาต Pop-up เพื่อพิมพ์สรุป"
-                      : "Pop-up blocked. Please allow pop-ups to print summary.",
-                  );
-                }
-              }}
-            >
-              <Printer className="h-3.5 w-3.5 text-accent" />
-              <span>{lang === "th" ? "พิมพ์สรุป / PDF" : "Print / PDF"}</span>
-            </Button>
             <Button
               variant="secondary"
               size="sm"

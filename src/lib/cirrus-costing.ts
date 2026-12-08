@@ -109,7 +109,28 @@ export interface AutoWorkOrderCostResult {
   techHours: number;
   dispatchedHours: number;
   workedHours: number;
+  rawTechHours: number;
+  rawDispatchedHours: number;
+  rawWorkedHours: number;
   workDays: number;
+}
+
+const BANGKOK_YMD_FORMATTER = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Bangkok",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+function toBangkokDateYmd(isoOrDate?: string | null): string | null {
+  if (!isoOrDate) return null;
+  const trimmed = isoOrDate.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+  const parsed = new Date(trimmed);
+  if (Number.isNaN(parsed.getTime())) {
+    return trimmed.length >= 10 ? trimmed.slice(0, 10) : null;
+  }
+  return BANGKOK_YMD_FORMATTER.format(parsed);
 }
 
 /**
@@ -139,10 +160,12 @@ export function computeAutoWorkOrderDirectCost(
 
   const uniqueDates = new Set<string>();
   for (const d of activeDispatches) {
-    if (d.date && d.date.length >= 10) uniqueDates.add(d.date.slice(0, 10));
+    const ymd = toBangkokDateYmd(d.date);
+    if (ymd) uniqueDates.add(ymd);
   }
   for (const ws of matchingSessions) {
-    if (ws.checkInAt && ws.checkInAt.length >= 10) uniqueDates.add(ws.checkInAt.slice(0, 10));
+    const ymd = toBangkokDateYmd(ws.checkInAt);
+    if (ymd) uniqueDates.add(ymd);
   }
 
   let workDays = uniqueDates.size;
@@ -184,6 +207,9 @@ export function computeAutoWorkOrderDirectCost(
     techHours,
     dispatchedHours,
     workedHours,
+    rawTechHours: rawHours,
+    rawDispatchedHours: dispatchHours,
+    rawWorkedHours: sessionHours,
     workDays,
   };
 }

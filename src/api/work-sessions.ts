@@ -86,18 +86,29 @@ function toNullableCoord(v: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+function isValidCoordPair(lat: number, lng: number): boolean {
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return false;
+  if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return false;
+  if (lat === 0 && lng === 0) return false;
+  return true;
+}
+
 export function getSessionGpsLink(
   lat?: number | null,
   lng?: number | null,
   fallbackNotes?: string | null,
 ): string | null {
-  if (typeof lat === "number" && Number.isFinite(lat) && typeof lng === "number" && Number.isFinite(lng)) {
+  if (typeof lat === "number" && typeof lng === "number" && isValidCoordPair(lat, lng)) {
     return `https://www.google.com/maps?q=${lat},${lng}`;
   }
   if (fallbackNotes) {
     const match = /GPS:\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/i.exec(fallbackNotes);
     if (match) {
-      return `https://www.google.com/maps?q=${match[1]},${match[2]}`;
+      const parsedLat = Number(match[1]);
+      const parsedLng = Number(match[2]);
+      if (isValidCoordPair(parsedLat, parsedLng)) {
+        return `https://www.google.com/maps?q=${parsedLat},${parsedLng}`;
+      }
     }
   }
   return null;

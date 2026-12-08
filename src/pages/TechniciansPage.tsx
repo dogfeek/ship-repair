@@ -38,7 +38,7 @@ import { useAllWorkSessions } from "@/api/work-sessions.ts";
 import { useAllDispatches, useSyncDispatches, type TechnicianDispatch } from "@/api/technician-dispatches.ts";
 import {
   formatLeaveSummary,
-  getLeaveOnDate,
+  getLeavesOnDate,
   isFullDayLeaveOnDate,
   useApprovedLeaveRequests,
 } from "@/api/leave-requests.ts";
@@ -365,7 +365,9 @@ export default function TechniciansPage() {
                 );
                 const uniqueDates = Array.from(new Set(activeJobs.map((j) => j.date))).sort();
                 const isBusy = activeJobs.length > 0;
-                const todayLeave = getLeaveOnDate(approvedLeaves, tech.id, todayStr);
+                const todayLeaves = getLeavesOnDate(approvedLeaves, tech.id, todayStr);
+                const todayLeave = todayLeaves[0];
+                const isFullDayTodayLeave = isFullDayLeaveOnDate(approvedLeaves, tech.id, todayStr);
                 const empCode = profile?.employeeCode ? `#${profile.employeeCode}` : `TECH-${tech.id.slice(0, 4).toUpperCase()}`;
                 const roleTitle =
                   profile?.roleTitle?.[lang] ?? (lang === "th" ? "ช่างเทคนิคซ่อมเรือ" : "Marine Technician");
@@ -436,7 +438,13 @@ export default function TechniciansPage() {
                     {!tech.isActive
                       ? lang === "th" ? "พักงาน / ลา" : "Inactive"
                       : todayLeave
-                        ? `${lang === "th" ? "ลางาน" : "On Leave"} · ${formatLeaveSummary(todayLeave, lang)}`
+                        ? `${lang === "th" ? "ลางาน" : "On Leave"} · ${
+                            isFullDayTodayLeave && todayLeaves.length > 1
+                              ? lang === "th"
+                                ? "เต็มวัน"
+                                : "Full Day"
+                              : formatLeaveSummary(todayLeave, lang)
+                          }`
                         : isBusy
                           ? lang === "th" ? "มีคิวงาน" : "On Task"
                           : lang === "th" ? "พร้อมรับงาน" : "Available"}
@@ -535,23 +543,27 @@ export default function TechniciansPage() {
                         <div className="flex items-center gap-1.5 text-[12.5px] font-semibold text-purple-900">
                           <Calendar className="h-4 w-4 shrink-0 text-purple-700" />
                           <span className="truncate">
-                            {lang === "th"
-                              ? `ลางาน (${formatLeaveSummary(todayLeave, lang)})`
-                              : `On Leave (${formatLeaveSummary(todayLeave, lang)})`}
+                            {isFullDayTodayLeave && todayLeaves.length > 1
+                              ? lang === "th"
+                                ? "ลางาน (เต็มวัน)"
+                                : "On Leave (Full Day)"
+                              : lang === "th"
+                                ? `ลางาน (${formatLeaveSummary(todayLeave, lang)})`
+                                : `On Leave (${formatLeaveSummary(todayLeave, lang)})`}
                           </span>
                         </div>
                         <p className="mt-0.5 pl-5.5 text-[11px] text-purple-800/80">
-                          {todayLeave.dayOption === "half_morning"
+                          {isFullDayTodayLeave
                             ? lang === "th"
-                              ? "ลาครึ่งวันเช้า · ว่างช่วงบ่าย 13:00–17:00"
-                              : "Morning leave · Available PM 13:00–17:00"
-                            : todayLeave.dayOption === "half_afternoon"
+                              ? "งดจ่ายงานวันนี้ · ลาที่อนุมัติแล้ว"
+                              : "Approved leave · Unavailable today"
+                            : todayLeave.dayOption === "half_morning"
                               ? lang === "th"
-                                ? "ลาครึ่งวันบ่าย · ว่างช่วงเช้า 08:00–12:00"
-                                : "Afternoon leave · Available AM 08:00–12:00"
+                                ? "ลาครึ่งวันเช้า · ว่างช่วงบ่าย 13:00–17:00"
+                                : "Morning leave · Available PM 13:00–17:00"
                               : lang === "th"
-                                ? "งดจ่ายงานวันนี้ · ลาที่อนุมัติแล้ว"
-                                : "Approved leave · Unavailable today"}
+                                ? "ลาครึ่งวันบ่าย · ว่างช่วงเช้า 08:00–12:00"
+                                : "Afternoon leave · Available AM 08:00–12:00"}
                         </p>
                       </div>
                       <span className="shrink-0 rounded border border-purple-200 bg-white px-2 py-0.5 font-mono text-[11px] font-semibold text-purple-800">

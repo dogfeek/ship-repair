@@ -63,10 +63,12 @@ import { useVessel } from "@/api/vessels.ts";
 import { useVesselProject } from "@/api/vessel-projects.ts";
 import { useWorkTypes } from "@/api/work-types.ts";
 import {
+  useAllDispatches,
   useWorkOrderDispatches,
   useCreateDispatch,
   useUpdateDispatch,
   useDeleteDispatch,
+  checkTechnicianScheduleConflict,
   DISPATCH_STATUS_LABELS,
   DISPATCH_ROLE_LABELS,
   DISPATCH_LOCATIONS,
@@ -93,6 +95,11 @@ import {
   parseTechnicianReportDescription,
 } from "@/api/project-qc.ts";
 import { useTeamMembers } from "@/api/team-members.ts";
+import {
+  useApprovedLeaveRequests,
+  getConflictingLeave,
+  formatLeaveSummary,
+} from "@/api/leave-requests.ts";
 import { getSessionGpsLink, mergeReportAndSessionPhotos, useWorkOrderSessions } from "@/api/work-sessions.ts";
 import { useWorkOrderProgress, useCreateWorkProgress } from "@/api/work-progress.ts";
 import { DispatchTechnicianDrawer } from "@/components/drawers/DispatchTechnicianDrawer.tsx";
@@ -153,6 +160,10 @@ export default function WorkOrderDetailPage() {
   const canCreateDispatch = hasPermission(PERMISSIONS.WORK_ASSIGNMENTS_CREATE);
   const canUpdateDispatch = hasPermission(PERMISSIONS.WORK_ASSIGNMENTS_UPDATE);
   const canDeleteDispatch = hasPermission(PERMISSIONS.WORK_ASSIGNMENTS_DELETE);
+  const { data: allDispatches = [] } = useAllDispatches({ enabled: canCreateDispatch });
+  const { data: approvedLeaves = [] } = useApprovedLeaveRequests({
+    enabled: canCreateDispatch && hasPermission(PERMISSIONS.LEAVE_READ),
+  });
   const canCreateParts = hasPermission(PERMISSIONS.INVENTORY_CREATE);
   const canManageParts = canCreateParts || hasPermission(PERMISSIONS.INVENTORY_UPDATE);
   const canCancelParts = hasPermission(PERMISSIONS.INVENTORY_UPDATE) || hasPermission(PERMISSIONS.INVENTORY_DELETE);
@@ -669,19 +680,45 @@ export default function WorkOrderDetailPage() {
     const pad = (n: number) => String(n).padStart(2, "0");
     const nextDate = `${baseDate.getFullYear()}-${pad(baseDate.getMonth() + 1)}-${pad(baseDate.getDate())}`;
 
-    const alreadyAssigned = dispatches.some(
-      (d) =>
-        d.status !== "cancelled" &&
-        d.technicianId === disp.technicianId &&
-        d.date === nextDate &&
-        d.startTime < disp.endTime &&
-        d.endTime > disp.startTime,
-    );
-    if (alreadyAssigned) {
+    const woMaxDate = workOrder.scheduleEnd?.slice(0, 10) || "";
+    if (woMaxDate && nextDate > woMaxDate) {
       toast.error(
         lang === "th"
-          ? `ช่างคนนี้มีคิวงานในวัน ${nextDate} ช่วงเวลาเดียวกันอยู่แล้ว`
-          : `Already dispatched on ${nextDate} for overlapping hours`,
+          ? `ไม่สามารถจ่ายงานซ้ำ: วันที่ ${nextDate} เกินกำหนดสิ้นสุดใบสั่งงาน (${woMaxDate})`
+          : `Cannot repeat: ${nextDate} exceeds work order end date (${woMaxDate})`,
+      );
+      return;
+    }
+
+    const leaveConflict = getConflictingLeave(
+      approvedLeaves,
+      disp.technicianId,
+      nextDate,
+      disp.startTime,
+      disp.endTime,
+    );
+    if (leaveConflict) {
+      toast.error(
+        lang === "th"
+          ? `ไม่สามารถจ่ายงานซ้ำ: ช่าง ${disp.technicianName} ลางานวันที่ ${nextDate} (${formatLeaveSummary(leaveConflict, lang)})`
+          : `Cannot repeat: ${disp.technicianName} is on leave on ${nextDate} (${formatLeaveSummary(leaveConflict, lang)})`,
+      );
+      return;
+    }
+
+    const schedulePool = allDispatches.length > 0 ? allDispatches : dispatches;
+    const conflict = checkTechnicianScheduleConflict({
+      technicianId: disp.technicianId,
+      date: nextDate,
+      startTime: disp.startTime,
+      endTime: disp.endTime,
+      dispatches: schedulePool,
+    });
+    if (conflict) {
+      toast.error(
+        lang === "th"
+          ? `ช่าง ${disp.technicianName} ติดงาน${conflict.vesselName ? ` ที่เรือ "${conflict.vesselName}"` : ""} ในวันที่ ${nextDate} (${conflict.startTime}-${conflict.endTime} น.)`
+          : `${disp.technicianName} is already scheduled on ${nextDate} (${conflict.startTime}-${conflict.endTime})`,
       );
       return;
     }

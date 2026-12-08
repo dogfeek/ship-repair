@@ -437,9 +437,9 @@ export default function ProjectDetailPage() {
       totalPartsCost += auto.partsCost;
       totalGasCost += auto.gasCost;
       totalActualCost += auto.totalCost;
-      totalTechHours += auto.techHours;
-      rawDispatchedHours += auto.dispatchedHours;
-      rawWorkedHours += auto.workedHours;
+      totalTechHours += auto.rawTechHours;
+      rawDispatchedHours += auto.rawDispatchedHours;
+      rawWorkedHours += auto.rawWorkedHours;
     }
     const totalActHours = Math.round(totalTechHours * 10) / 10;
     const totalDispatchedHours = Math.round(rawDispatchedHours * 10) / 10;
@@ -734,7 +734,7 @@ export default function ProjectDetailPage() {
                 <div className="flex items-center gap-1.5 min-w-0">
                   <DollarSign className="h-4 w-4 text-[#40E0D0] shrink-0" />
                   <span className="text-[10.5px] font-bold uppercase tracking-wider truncate">
-                    {project.budget
+                    {Number(project.budget) > 0
                       ? (lang === "th" ? "งบ / ต้นทุนจริง" : "Budget / Actual")
                       : (lang === "th" ? "ต้นทุนรวม" : "Total Cost")}
                   </span>
@@ -745,7 +745,7 @@ export default function ProjectDetailPage() {
                     onClick={() => setEditProjectOpen(true)}
                     className="text-[10px] font-semibold text-[#40E0D0] hover:underline shrink-0 cursor-pointer ml-1"
                   >
-                    {project.budget ? (lang === "th" ? "แก้" : "Edit") : (lang === "th" ? "+ ตั้งงบ" : "+ Set")}
+                    {Number(project.budget) > 0 ? (lang === "th" ? "แก้" : "Edit") : (lang === "th" ? "+ ตั้งงบ" : "+ Set")}
                   </button>
                 )}
               </div>

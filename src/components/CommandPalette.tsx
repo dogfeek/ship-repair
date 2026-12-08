@@ -237,7 +237,15 @@ export function CommandPalette({
       : [];
 
     if (!q) {
-      const recentEntries: CommandEntry[] = recentRoutes.map((r) => ({
+      const visibleRecents = recentRoutes.filter((r) => {
+        if (r.to.startsWith("/vessels")) return canReadVessels;
+        if (r.to.startsWith("/clients")) return canReadClients;
+        if (r.to.startsWith("/technicians")) return canReadTechs;
+        if (r.to.startsWith("/reports")) return hasAnyPermission(permissions, [PERMISSIONS.TECHNICIAN_REPORTS_READ]);
+        if (r.to.startsWith("/dashboard") || r.to.startsWith("/settings")) return !isTechOnly;
+        return !isTechOnly;
+      });
+      const recentEntries: CommandEntry[] = visibleRecents.map((r) => ({
         id: `recent-${r.id}`,
         label: r.label,
         meta: r.meta,

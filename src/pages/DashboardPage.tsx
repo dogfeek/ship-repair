@@ -135,7 +135,8 @@ export default function DashboardPage() {
       if (woFilter === "unassigned") {
         if (wo.technicians.length > 0 || (dispatchCountByWo.get(wo.id) ?? 0) > 0) return false;
       } else if (woFilter === "urgent") {
-        if (wo.priority !== "urgent" && wo.priority !== "high") return false;
+        const eff = getEffectiveWorkOrderPriority(wo).priority;
+        if (eff !== "urgent" && eff !== "high") return false;
       } else if (woFilter === "in_progress") {
         if (wo.status !== "in_progress") return false;
       } else if (woFilter === "open") {
@@ -150,7 +151,11 @@ export default function DashboardPage() {
       );
     });
     const weight: Record<string, number> = { urgent: 4, high: 3, medium: 2, low: 1 };
-    return [...base].sort((a, b) => (weight[b.priority] ?? 0) - (weight[a.priority] ?? 0));
+    return [...base].sort(
+      (a, b) =>
+        (weight[getEffectiveWorkOrderPriority(b).priority] ?? 0) -
+        (weight[getEffectiveWorkOrderPriority(a).priority] ?? 0),
+    );
   }, [activeWorkOrders, woFilter, woSearch, dispatchCountByWo]);
 
   const statusBreakdown = useMemo(() => {
@@ -554,7 +559,7 @@ export default function DashboardPage() {
                               <div className="text-[11.5px] truncate max-w-[180px]">{wo.projectName}</div>
                             </td>
                             <td className="py-2.5 px-2 align-top">
-                              <PriorityTag value={wo.priority} />
+                              <PriorityTag value={getEffectiveWorkOrderPriority(wo).priority} />
                             </td>
                             <td className="py-2.5 px-2 align-top">
                               <StatusTag value={wo.status} />
@@ -889,7 +894,7 @@ export default function DashboardPage() {
                           <span className="font-mono text-[11px] font-bold text-teal-800 bg-teal-50 border border-teal-200 px-1.5 py-0.5 rounded">
                             #{wo.number}
                           </span>
-                          <PriorityTag value={wo.priority} />
+                          <PriorityTag value={getEffectiveWorkOrderPriority(wo).priority} />
                         </div>
                         <div className="mt-2 font-semibold text-[13px] text-ink line-clamp-2">{wo.title}</div>
                         <div className="mt-1.5 text-[11.5px] text-ink-muted truncate">
@@ -900,11 +905,16 @@ export default function DashboardPage() {
                             {formatShortDate(wo.scheduleStart)} → {formatShortDate(wo.scheduleEnd)}
                           </span>
                           <span className="font-semibold text-ink">
-                            {wo.technicians.length > 0
-                              ? `${wo.technicians.length} ${lang === "th" ? "ช่าง" : "tech"}`
-                              : lang === "th"
-                                ? "รอช่าง"
-                                : "Unassigned"}
+                            {(() => {
+                              const dispatchCnt = dispatchCountByWo.get(wo.id) ?? 0;
+                              if (wo.technicians.length > 0) {
+                                return `${wo.technicians.length} ${lang === "th" ? "ช่าง" : "tech"}`;
+                              }
+                              if (dispatchCnt > 0) {
+                                return `${dispatchCnt} ${lang === "th" ? "คิว" : "slots"}`;
+                              }
+                              return lang === "th" ? "รอช่าง" : "Unassigned";
+                            })()}
                           </span>
                         </div>
                       </Link>
