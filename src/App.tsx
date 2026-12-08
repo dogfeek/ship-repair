@@ -43,11 +43,18 @@ export default function App() {
                 </RequireAuth>
               }
             >
-              <Route path="dashboard" element={<DashboardPage />} />
+              <Route
+                path="dashboard"
+                element={
+                  <RequirePermission anyOf={[]} hideFromTechnicianOnly>
+                    <DashboardPage />
+                  </RequirePermission>
+                }
+              />
               <Route
                 path="vessels"
                 element={
-                  <RequirePermission anyOf={[PERMISSIONS.PROJECTS_READ, PERMISSIONS.WORK_ORDERS_READ]}>
+                  <RequirePermission anyOf={[PERMISSIONS.PROJECTS_READ, PERMISSIONS.WORK_ORDERS_READ]} hideFromTechnicianOnly>
                     <VesselsPage />
                   </RequirePermission>
                 }
@@ -55,7 +62,7 @@ export default function App() {
               <Route
                 path="vessels/:vesselId"
                 element={
-                  <RequirePermission anyOf={[PERMISSIONS.PROJECTS_READ, PERMISSIONS.WORK_ORDERS_READ]}>
+                  <RequirePermission anyOf={[PERMISSIONS.PROJECTS_READ, PERMISSIONS.WORK_ORDERS_READ]} hideFromTechnicianOnly>
                     <VesselDetailPage />
                   </RequirePermission>
                 }
@@ -63,7 +70,7 @@ export default function App() {
               <Route
                 path="vessels/:vesselId/projects/:projectId"
                 element={
-                  <RequirePermission anyOf={[PERMISSIONS.PROJECTS_READ, PERMISSIONS.WORK_ORDERS_READ]}>
+                  <RequirePermission anyOf={[PERMISSIONS.PROJECTS_READ, PERMISSIONS.WORK_ORDERS_READ]} hideFromTechnicianOnly>
                     <ProjectDetailPage />
                   </RequirePermission>
                 }
@@ -71,7 +78,7 @@ export default function App() {
               <Route
                 path="vessels/:vesselId/projects/:projectId/work-orders/:workOrderId"
                 element={
-                  <RequirePermission anyOf={[PERMISSIONS.WORK_ORDERS_READ, PERMISSIONS.PROJECTS_READ]}>
+                  <RequirePermission anyOf={[PERMISSIONS.WORK_ORDERS_READ, PERMISSIONS.PROJECTS_READ]} hideFromTechnicianOnly>
                     <WorkOrderDetailPage />
                   </RequirePermission>
                 }
@@ -79,7 +86,7 @@ export default function App() {
               <Route
                 path="clients"
                 element={
-                  <RequirePermission anyOf={[PERMISSIONS.CRM_READ]}>
+                  <RequirePermission anyOf={[PERMISSIONS.CRM_READ]} hideFromTechnicianOnly>
                     <ClientsPage />
                   </RequirePermission>
                 }

@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { useForm, Controller, type FieldErrors } from "react-hook-form";
+import { useEffect, useRef, useState } from "react";
+import { useForm, type FieldErrors } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
@@ -8,16 +8,11 @@ import { Button } from "@/components/ui/Button.tsx";
 import { Input, Textarea } from "@/components/ui/Input.tsx";
 import { Field } from "@/components/ui/Field.tsx";
 import { FormAlert } from "@/components/ui/FormAlert.tsx";
-import { Select, SelectOption } from "@/components/ui/Select.tsx";
-import { TagInput } from "@/components/ui/TagInput.tsx";
 import { applyServerFieldErrors } from "@/lib/form-errors.ts";
 import { useCreateClient, useUpdateClient, CLIENT_STATUSES, PIPELINE_STAGES, type Client } from "@/api/clients.ts";
-import { useTeamMembers } from "@/api/team-members.ts";
 import { ApiError } from "@/api/client.ts";
-import { useCurrentUser } from "@/contexts/current-user.tsx";
 import { useLanguage } from "@/contexts/language.tsx";
-import { PERMISSIONS } from "@/lib/permissions.ts";
-import { Building2, Briefcase, FileText } from "lucide-react";
+import { Building2, FileText } from "lucide-react";
 
 const NO_ONE = "__none__";
 
@@ -100,18 +95,13 @@ const DEFAULTS: FormValues = {
 
 export function ClientDrawer({ open, onOpenChange, client }: { open: boolean; onOpenChange: (open: boolean) => void; client?: Client | null }) {
   const { lang, t } = useLanguage();
-  const { hasPermission } = useCurrentUser();
-  const canReadTeamMembers = hasPermission(PERMISSIONS.TEAM_MEMBERS_READ);
-  const { data: teamMembers } = useTeamMembers({ enabled: canReadTeamMembers });
   const createClient = useCreateClient();
   const updateClient = useUpdateClient(client?.id ?? "");
   const isEditing = !!client;
 
   const [formError, setFormError] = useState<string | null>(null);
 
-  const people = useMemo(() => (teamMembers ?? []).filter((m) => m.isActive), [teamMembers]);
-
-  const { register, handleSubmit, reset, control, setError, formState } = useForm<FormValues>({
+  const { register, handleSubmit, reset, setError, formState } = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: DEFAULTS,
   });
@@ -310,96 +300,18 @@ export function ClientDrawer({ open, onOpenChange, client }: { open: boolean; on
           </div>
         </div>
 
-        {/* Section 2: สถานะและการขาย */}
-        <div className="space-y-3 rounded-(--radius-lg) border border-line/70 bg-surface-subtle/30 p-4">
-          <div className="flex items-center gap-2 pb-1 border-b border-line/50">
-            <Briefcase className="h-4 w-4 text-accent" />
-            <h3 className="text-[13px] font-bold text-ink">
-              {lang === "th" ? "สถานะการขาย & ผู้ดูแลบัญชี" : "Sales Pipeline & Account"}
-            </h3>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <Field label={lang === "th" ? "สถานะลูกค้า" : "Client Status"}>
-              <Controller
-                control={control}
-                name="status"
-                render={({ field }) => (
-                  <Select value={field.value} onValueChange={field.onChange}>
-                    {CLIENT_STATUSES.map((s) => (
-                      <SelectOption key={s} value={s}>
-                        {s}
-                      </SelectOption>
-                    ))}
-                  </Select>
-                )}
-              />
-            </Field>
-
-            <Field label={lang === "th" ? "ขั้นตอนในกระบวนการขาย" : "Pipeline Stage"}>
-              <Controller
-                control={control}
-                name="pipelineStage"
-                render={({ field }) => (
-                  <Select value={field.value} onValueChange={field.onChange}>
-                    {PIPELINE_STAGES.map((s) => (
-                      <SelectOption key={s} value={s}>
-                        {s}
-                      </SelectOption>
-                    ))}
-                  </Select>
-                )}
-              />
-            </Field>
-
-            <Field label={lang === "th" ? "ผู้ดูแลบัญชีลูกค้า" : "Assigned To"}>
-              <Controller
-                control={control}
-                name="assignedTo"
-                render={({ field }) => (
-                  <Select value={field.value} onValueChange={field.onChange} placeholder={lang === "th" ? "ยังไม่ระบุ" : "Unassigned"}>
-                    <SelectOption value={NO_ONE}>{lang === "th" ? "ยังไม่ระบุ" : "Unassigned"}</SelectOption>
-                    {people.map((m) => (
-                      <SelectOption key={m.id} value={m.id}>
-                        {m.name}
-                      </SelectOption>
-                    ))}
-                  </Select>
-                )}
-              />
-            </Field>
-
-            <Field
-              label={lang === "th" ? "มูลค่าสัญญาคาดการณ์ (บาท)" : "Deal Value (THB)"}
-              error={formState.errors.dealValue?.message}
-            >
-              <Input type="number" min={0} step="0.01" placeholder="0.00" {...register("dealValue")} />
-            </Field>
-          </div>
-        </div>
-
-        {/* Section 3: แท็กและบันทึกเพิ่มเติม */}
+        {/* Section 2: บันทึกเพิ่มเติม */}
         <div className="space-y-3 rounded-(--radius-lg) border border-line/70 bg-surface-subtle/30 p-4">
           <div className="flex items-center gap-2 pb-1 border-b border-line/50">
             <FileText className="h-4 w-4 text-accent" />
             <h3 className="text-[13px] font-bold text-ink">
-              {lang === "th" ? "แท็ก & บันทึกเพิ่มเติม" : "Tags & Remarks"}
+              {lang === "th" ? "บันทึกเพิ่มเติม" : "Remarks & Notes"}
             </h3>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <Field label={lang === "th" ? "แหล่งที่มาลูกค้า" : "Source"}>
-              <Input placeholder={lang === "th" ? "เช่น ลูกค้าเก่าแนะนำ, งานจัดแสดง" : "e.g. Referral"} {...register("source")} />
-            </Field>
-
-            <Field label={lang === "th" ? "แท็ก / ป้ายกำกับ" : "Tags"}>
-              <Controller control={control} name="tags" render={({ field }) => <TagInput value={field.value} onChange={field.onChange} />} />
-            </Field>
-
-            <Field label={lang === "th" ? "บันทึกเพิ่มเติม" : "Notes"} className="col-span-2">
-              <Textarea rows={2} placeholder={lang === "th" ? "ระบุรายละเอียดข้อกำหนดเฉพาะของลูกค้า..." : "Notes..."} {...register("notes")} />
-            </Field>
-          </div>
+          <Field label={lang === "th" ? "บันทึกเพิ่มเติม" : "Notes"}>
+            <Textarea rows={2} placeholder={lang === "th" ? "ระบุรายละเอียดข้อกำหนดเฉพาะของลูกค้า..." : "Notes..."} {...register("notes")} />
+          </Field>
         </div>
       </form>
     </Drawer>

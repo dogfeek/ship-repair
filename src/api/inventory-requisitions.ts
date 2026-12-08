@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, apiClient, BASE_URL, getAuthToken } from "./client.ts";
 
@@ -6,6 +7,7 @@ export interface InventoryCatalogPart {
   partCode: string;
   description: string;
   unit: string;
+  unitCost: number;
   unitPrice: number;
   balance: number;
   reserved: number;
@@ -14,10 +16,14 @@ export interface InventoryCatalogPart {
   isActive: boolean;
 }
 
+export type ReturnCondition = "good" | "damaged" | "lost";
+
 export interface InventoryRequisition {
   id: string;
   requestedBy: string;
   requestedByName: string | null;
+  borrowerName: string | null;
+  note: string | null;
   status: "pending" | "approved" | "rejected" | "expired" | string;
   expectedReturnDate: string | null;
   evidenceImagePath: string | null;
@@ -44,6 +50,9 @@ export interface InventoryReturn {
   id: string;
   returnedBy: string;
   returnedByName: string | null;
+  returnerName: string | null;
+  actualReturnDate: string | null;
+  note: string | null;
   status: "pending" | "approved" | "rejected" | "expired" | string;
   evidenceImagePath: string | null;
   createdAt: string;
@@ -58,6 +67,8 @@ export interface InventoryReturnLine {
   returnId: string;
   requisitionLineId: string;
   quantity: number;
+  condition: ReturnCondition | string;
+  remark: string | null;
 }
 
 export interface InventoryReturnDetail extends InventoryReturn {
@@ -96,6 +107,11 @@ function normalizeRequisition(raw: Record<string, unknown>): InventoryRequisitio
       raw.requestedByName || raw.requested_by_name
         ? String(raw.requestedByName ?? raw.requested_by_name)
         : null,
+    borrowerName:
+      raw.borrowerName || raw.borrower_name
+        ? String(raw.borrowerName ?? raw.borrower_name)
+        : null,
+    note: raw.note ? String(raw.note) : null,
     status: String(raw.status ?? "pending").toLowerCase(),
     expectedReturnDate:
       raw.expectedReturnDate || raw.expected_return_date
@@ -229,6 +245,15 @@ function normalizeReturn(raw: Record<string, unknown>): InventoryReturn {
       raw.returnedByName || raw.returned_by_name
         ? String(raw.returnedByName ?? raw.returned_by_name)
         : null,
+    returnerName:
+      raw.returnerName || raw.returner_name
+        ? String(raw.returnerName ?? raw.returner_name)
+        : null,
+    actualReturnDate:
+      raw.actualReturnDate || raw.actual_return_date
+        ? String(raw.actualReturnDate ?? raw.actual_return_date).slice(0, 10)
+        : null,
+    note: raw.note ? String(raw.note) : null,
     status: String(raw.status ?? "pending").toLowerCase(),
     evidenceImagePath:
       raw.evidenceImagePath || raw.evidence_image_path
@@ -246,11 +271,16 @@ function normalizeReturn(raw: Record<string, unknown>): InventoryReturn {
 }
 
 function normalizeReturnLine(raw: Record<string, unknown>, fallbackReturnId: string): InventoryReturnLine {
+  const rawCond = String(raw.condition ?? "good").toLowerCase();
+  const condition: ReturnCondition | string =
+    rawCond === "damaged" || rawCond === "lost" || rawCond === "good" ? rawCond : rawCond || "good";
   return {
     id: String(raw.id ?? ""),
     returnId: String(raw.returnId ?? raw.return_id ?? fallbackReturnId),
     requisitionLineId: String(raw.requisitionLineId ?? raw.requisition_line_id ?? ""),
     quantity: num(raw.quantity),
+    condition,
+    remark: raw.remark ? String(raw.remark) : null,
   };
 }
 
@@ -294,6 +324,7 @@ export function useInventoryCatalog(options?: { enabled?: boolean }) {
             partCode: String(item.partCode ?? item.part_code ?? item.stockCode ?? item.partNo ?? ""),
             description: String(item.description ?? item.partName ?? item.name ?? id),
             unit: unitName,
+            unitCost: num(item.unitCost ?? item.unit_cost ?? 0),
             unitPrice: num(item.unitPrice ?? item.unit_price ?? item.unitSellPrice ?? 0),
             balance,
             reserved,
@@ -363,6 +394,8 @@ export function useCreateInventoryRequisition() {
       lines: { partId: string; quantity: number }[];
       expectedReturnDate?: string;
       evidenceImagePath?: string;
+      borrowerName?: string;
+      note?: string;
     }) => {
       if (!input.lines || input.lines.length === 0) {
         throw new Error("กรุณาเลือกอะไหล่อย่างน้อย 1 รายการ");
@@ -375,6 +408,8 @@ export function useCreateInventoryRequisition() {
       const basePayload = {
         lines: input.lines,
         ...(input.evidenceImagePath ? { evidenceImagePath: input.evidenceImagePath } : {}),
+        ...(input.borrowerName?.trim() ? { borrowerName: input.borrowerName.trim() } : {}),
+        ...(input.note?.trim() ? { note: input.note.trim() } : {}),
       };
       if (!input.expectedReturnDate) {
         return apiClient.post<unknown>("/inventory/requisitions", basePayload);
@@ -503,18 +538,49 @@ export function useCreateInventoryReturn() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (input: {
-      lines: { requisitionLineId: string; quantity: number }[];
+      lines: {
+        requisitionLineId: string;
+        quantity: number;
+        condition?: ReturnCondition;
+        remark?: string;
+      }[];
       evidenceImagePath?: string;
+      returnerName?: string;
+      actualReturnDate?: string;
+      note?: string;
     }) => {
       if (!input.lines || input.lines.length === 0) {
         throw new Error("กรุณาเลือกรายการอะไหล่ที่ต้องการคืนอย่างน้อย 1 รายการ");
       }
-      for (const l of input.lines) {
+      const cleanLines = input.lines.map((l) => {
         if (!Number.isFinite(l.quantity) || l.quantity < 0.001) {
           throw new Error("จำนวนส่งคืนต้องมากกว่าหรือเท่ากับ 0.001");
         }
+        const condition: ReturnCondition = l.condition ?? "good";
+        const trimmedRemark = l.remark?.trim();
+        if (condition === "damaged" && !trimmedRemark) {
+          throw new Error("กรุณาระบุหมายเหตุอาการชำรุดสำหรับรายการที่เลือกสถานะ 'ชำรุด'");
+        }
+        return {
+          requisitionLineId: l.requisitionLineId,
+          quantity: l.quantity,
+          condition,
+          ...(trimmedRemark ? { remark: trimmedRemark } : {}),
+        };
+      });
+
+      const cleanDate = input.actualReturnDate?.trim().slice(0, 10);
+      if (cleanDate && !/^\d{4}-\d{2}-\d{2}$/.test(cleanDate)) {
+        throw new Error("รูปแบบวันที่คืนจริงต้องเป็น YYYY-MM-DD");
       }
-      return apiClient.post<unknown>("/inventory/returns", input);
+
+      return apiClient.post<unknown>("/inventory/returns", {
+        lines: cleanLines,
+        ...(input.evidenceImagePath ? { evidenceImagePath: input.evidenceImagePath } : {}),
+        ...(input.returnerName?.trim() ? { returnerName: input.returnerName.trim() } : {}),
+        ...(cleanDate ? { actualReturnDate: cleanDate } : {}),
+        ...(input.note?.trim() ? { note: input.note.trim() } : {}),
+      });
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["inventory", "returns"] });
@@ -536,4 +602,106 @@ export function useCancelInventoryReturn() {
       qc.invalidateQueries({ queryKey: ["inventory", "catalog"] });
     },
   });
+}
+
+function extractWorkOrderNumberFromNote(note: string | null | undefined): string | null {
+  if (!note) return null;
+  const match = /\b(WO-\d+)\b/i.exec(note);
+  return match ? match[1].toUpperCase() : null;
+}
+
+/**
+ * Computes net approved requisition parts cost (at catalog unitCost, falling back to snapshot price)
+ * grouped by uppercase Work Order number (e.g. "WO-000018") matched from requisition `note`.
+ */
+export function useApprovedRequisitionCostByWorkOrder(
+  workOrderNumbers: string[],
+  options?: { enabled?: boolean },
+): Record<string, number> {
+  const enabled = options?.enabled ?? true;
+  const woNumberSet = useMemo(() => {
+    const set = new Set<string>();
+    for (const numStr of workOrderNumbers) {
+      const trimmed = numStr.trim().toUpperCase();
+      if (trimmed) set.add(trimmed);
+    }
+    return set;
+  }, [workOrderNumbers]);
+
+  const { data: catalog = [] } = useInventoryCatalog({ enabled: enabled && woNumberSet.size > 0 });
+  const { data: requisitions = [] } = useInventoryRequisitions({ enabled: enabled && woNumberSet.size > 0 });
+  const { data: returns = [] } = useInventoryReturns({ enabled: enabled && woNumberSet.size > 0 });
+  const { data: returnTotals = {} } = useInventoryReturnLineTotals(returns, {
+    enabled: enabled && woNumberSet.size > 0,
+  });
+
+  const matchedReqs = useMemo(() => {
+    if (woNumberSet.size === 0) return [] as Array<{ id: string; woNumber: string }>;
+    const list: Array<{ id: string; woNumber: string }> = [];
+    for (const req of requisitions) {
+      if (req.status.toLowerCase() !== "approved") continue;
+      const woNumber = extractWorkOrderNumberFromNote(req.note);
+      if (woNumber && woNumberSet.has(woNumber)) {
+        list.push({ id: req.id, woNumber });
+      }
+    }
+    return list;
+  }, [requisitions, woNumberSet]);
+
+  const catalogById = useMemo(() => {
+    const map = new Map<string, InventoryCatalogPart>();
+    for (const part of catalog) map.set(part.id.toLowerCase(), part);
+    return map;
+  }, [catalog]);
+
+  const reqIdsKey = matchedReqs.map((r) => r.id).sort().join(",");
+
+  const { data: detailsById = {} } = useQuery({
+    queryKey: ["inventory", "requisitions", "cost-details", reqIdsKey],
+    queryFn: async (): Promise<Record<string, InventoryRequisitionLine[]>> => {
+      const responses = await Promise.all(
+        matchedReqs.map((r) =>
+          apiClient.get<Record<string, unknown>>(`/inventory/requisitions/${r.id}`).catch(() => null),
+        ),
+      );
+      const map: Record<string, InventoryRequisitionLine[]> = {};
+      for (let i = 0; i < matchedReqs.length; i++) {
+        const res = responses[i];
+        if (!res) continue;
+        const rawLines = Array.isArray(res.lines) ? res.lines : [];
+        map[matchedReqs[i].id] = rawLines
+          .filter((l): l is Record<string, unknown> => Boolean(l && typeof l === "object"))
+          .map((l) => ({
+            id: String(l.id ?? ""),
+            requisitionId: String(l.requisitionId ?? l.requisition_id ?? matchedReqs[i].id),
+            partId: String(l.partId ?? l.part_id ?? ""),
+            quantity: num(l.quantity),
+            unitPriceSnapshot: num(l.unitPriceSnapshot ?? l.unit_price_snapshot),
+          }));
+      }
+      return map;
+    },
+    enabled: enabled && matchedReqs.length > 0,
+  });
+
+  return useMemo(() => {
+    const costByWo: Record<string, number> = {};
+    for (const req of matchedReqs) {
+      const lines = detailsById[req.id];
+      if (!lines) continue;
+      let reqTotal = 0;
+      for (const line of lines) {
+        const approvedReturned = returnTotals[line.id.toLowerCase()]?.approved ?? 0;
+        const netQty = Math.max(0, line.quantity - approvedReturned);
+        if (netQty <= 0) continue;
+        const part = catalogById.get(line.partId.toLowerCase());
+        const unitCost = part && part.unitCost > 0 ? part.unitCost : line.unitPriceSnapshot;
+        reqTotal += netQty * unitCost;
+      }
+      if (reqTotal > 0) {
+        costByWo[req.woNumber] = Math.round(((costByWo[req.woNumber] ?? 0) + reqTotal) * 100) / 100;
+      }
+    }
+    return costByWo;
+  }, [matchedReqs, detailsById, returnTotals, catalogById]);
 }

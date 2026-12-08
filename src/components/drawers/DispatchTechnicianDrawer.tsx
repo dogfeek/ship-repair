@@ -8,7 +8,13 @@ import { SegmentedControl } from "@/components/ui/SegmentedControl.tsx";
 import { toast } from "sonner";
 import { useLanguage } from "@/contexts/language.tsx";
 import { useTechnicians } from "@/api/team-members.ts";
-import { useApprovedLeaveRequests, formatLeaveTypeLabel, getLeaveOnDate } from "@/api/leave-requests.ts";
+import {
+  useApprovedLeaveRequests,
+  formatLeaveSummary,
+  getConflictingLeave,
+  getLeaveOnDate,
+  isFullDayLeaveOnDate,
+} from "@/api/leave-requests.ts";
 import { useCurrentUser } from "@/contexts/current-user.tsx";
 import { PERMISSIONS } from "@/lib/permissions.ts";
 import {
@@ -192,7 +198,7 @@ export function DispatchTechnicianDrawer({
       const targetDate = prefillDate || clampedDefaultDate;
       // Intelligently select the first available technician who isn't on approved leave or double-booked (unless prefilled)
       const firstFree = activeTechnicians.find((t) => {
-        if (getLeaveOnDate(approvedLeaves, t.id, targetDate)) return false;
+        if (getConflictingLeave(approvedLeaves, t.id, targetDate, WORKING_HOURS.START, WORKING_HOURS.END)) return false;
         const conf = checkTechnicianScheduleConflict({
           technicianId: t.id,
           date: targetDate,
@@ -202,7 +208,7 @@ export function DispatchTechnicianDrawer({
         });
         return !conf;
       });
-      const firstNotOnLeave = activeTechnicians.find((t) => !getLeaveOnDate(approvedLeaves, t.id, targetDate));
+      const firstNotOnLeave = activeTechnicians.find((t) => !isFullDayLeaveOnDate(approvedLeaves, t.id, targetDate));
 
       const validPrefillId =
         prefillTechnicianId && activeTechnicians.some((t) => t.id === prefillTechnicianId)
@@ -280,7 +286,7 @@ export function DispatchTechnicianDrawer({
         ? prefillTechnicianId
         : "";
     const firstFree = activeTechnicians.find((t) => {
-      if (getLeaveOnDate(approvedLeaves, t.id, targetDate)) return false;
+      if (getConflictingLeave(approvedLeaves, t.id, targetDate, WORKING_HOURS.START, WORKING_HOURS.END)) return false;
       return !checkTechnicianScheduleConflict({
         technicianId: t.id,
         date: targetDate,
@@ -289,7 +295,7 @@ export function DispatchTechnicianDrawer({
         dispatches: allDispatches,
       });
     });
-    const firstNotOnLeave = activeTechnicians.find((t) => !getLeaveOnDate(approvedLeaves, t.id, targetDate));
+    const firstNotOnLeave = activeTechnicians.find((t) => !isFullDayLeaveOnDate(approvedLeaves, t.id, targetDate));
     const chosen = validPrefillId || firstFree?.id || firstNotOnLeave?.id || "";
     if (chosen) {
       setSelectedTechIds([chosen]);
@@ -514,13 +520,13 @@ export function DispatchTechnicianDrawer({
     if (!date || status === "cancelled") return [];
     return selectedTechIds
       .map((id) => {
-        const leave = getLeaveOnDate(approvedLeaves, id, date);
+        const leave = getConflictingLeave(approvedLeaves, id, date, startTime, endTime);
         if (!leave) return null;
         const tech = activeTechnicians.find((t) => t.id === id);
         return { techId: id, techName: tech?.name ?? id, leave };
       })
       .filter((x): x is NonNullable<typeof x> => x !== null);
-  }, [selectedTechIds, approvedLeaves, date, activeTechnicians, status]);
+  }, [selectedTechIds, approvedLeaves, date, startTime, endTime, activeTechnicians, status]);
 
   const selectedInactive = useMemo(() => {
     if (status === "cancelled") return [];
@@ -602,8 +608,8 @@ export function DispatchTechnicianDrawer({
       const firstLeave = selectedOnLeave[0];
       toast.error(
         lang === "th"
-          ? `ไม่สามารถมอบหมายงานได้: ช่าง ${firstLeave.techName} อยู่ระหว่างลางาน (${formatLeaveTypeLabel(firstLeave.leave.type, lang)})`
-          : `Cannot dispatch: ${firstLeave.techName} is on approved leave (${formatLeaveTypeLabel(firstLeave.leave.type, lang)})`,
+          ? `ไม่สามารถมอบหมายงานได้: ช่าง ${firstLeave.techName} อยู่ระหว่างลางาน (${formatLeaveSummary(firstLeave.leave, lang)})`
+          : `Cannot dispatch: ${firstLeave.techName} is on approved leave (${formatLeaveSummary(firstLeave.leave, lang)})`,
       );
       return;
     }
@@ -895,7 +901,8 @@ export function DispatchTechnicianDrawer({
                 const isSelected = selectedTechIds.includes(m.id);
                 const conf = techConflictMap.get(m.id);
                 const dayCount = techDayCountMap.get(m.id) ?? 0;
-                const leave = getLeaveOnDate(approvedLeaves, m.id, date);
+                const leave = getConflictingLeave(approvedLeaves, m.id, date, startTime, endTime);
+                const anyDayLeave = leave ?? getLeaveOnDate(approvedLeaves, m.id, date);
 
                 const isBlockedByLeave = Boolean(leave) && !isSelected;
 
@@ -943,12 +950,12 @@ export function DispatchTechnicianDrawer({
                     </div>
 
                     <div className="shrink-0 flex items-center gap-1.5">
-                      {leave && (
+                      {anyDayLeave && (
                         <span
                           className="inline-flex items-center rounded bg-purple-100 border border-purple-300 px-1.5 py-0.5 text-[10px] font-bold text-purple-800"
-                          title={leave.reason || `${leave.startDate} → ${leave.endDate}`}
+                          title={anyDayLeave.cleanReason || `${anyDayLeave.startDate} → ${anyDayLeave.endDate}`}
                         >
-                          {lang === "th" ? "ลางาน" : "On Leave"} · {formatLeaveTypeLabel(leave.type, lang)}
+                          {lang === "th" ? "ลางาน" : "On Leave"} · {formatLeaveSummary(anyDayLeave, lang)}
                         </span>
                       )}
                       {conf ? (

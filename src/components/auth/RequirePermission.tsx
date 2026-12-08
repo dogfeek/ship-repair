@@ -1,20 +1,27 @@
 import type { ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { Link, Navigate } from "react-router-dom";
 import { ShieldAlert } from "lucide-react";
 import { useCurrentUser } from "@/contexts/current-user.tsx";
 import { useLanguage } from "@/contexts/language.tsx";
-import { hasAnyPermission } from "@/lib/permissions.ts";
+import { hasAnyPermission, isTechnicianOnlyUser } from "@/lib/permissions.ts";
 import { Button } from "@/components/ui/Button.tsx";
 
 export function RequirePermission({
   anyOf,
+  hideFromTechnicianOnly = false,
   children,
 }: {
   anyOf: readonly string[];
+  hideFromTechnicianOnly?: boolean;
   children: ReactNode;
 }) {
-  const { permissions } = useCurrentUser();
+  const { permissions, roles } = useCurrentUser();
   const { lang } = useLanguage();
+  const techOnly = isTechnicianOnlyUser(permissions, roles);
+
+  if (hideFromTechnicianOnly && techOnly) {
+    return <Navigate to="/technicians" replace />;
+  }
 
   if (!hasAnyPermission(permissions, anyOf)) {
     return (
@@ -32,9 +39,15 @@ export function RequirePermission({
               : "Your account does not have permission to view this section. Contact an administrator if you need access."}
           </p>
           <div className="mt-5 flex justify-center">
-            <Link to="/dashboard">
+            <Link to={techOnly ? "/technicians" : "/dashboard"}>
               <Button variant="primary">
-                {lang === "th" ? "กลับไปหน้าแดชบอร์ด" : "Back to Dashboard"}
+                {techOnly
+                  ? lang === "th"
+                    ? "กลับไปหน้าตารางงานช่าง"
+                    : "Back to Technicians"
+                  : lang === "th"
+                    ? "กลับไปหน้าแดชบอร์ด"
+                    : "Back to Dashboard"}
               </Button>
             </Link>
           </div>

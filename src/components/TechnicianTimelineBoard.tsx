@@ -13,7 +13,13 @@ import {
 } from "@/api/technician-dispatches.ts";
 import type { OverviewReport, OverviewWorkOrder } from "@/api/operations-overview.ts";
 import type { WorkSession } from "@/api/work-sessions.ts";
-import { formatLeaveTypeLabel, getLeaveOnDate, type LeaveRequest } from "@/api/leave-requests.ts";
+import {
+  formatLeaveSummary,
+  getLeaveOnDate,
+  getLeavesOnDate,
+  isFullDayLeaveOnDate,
+  type LeaveRequest,
+} from "@/api/leave-requests.ts";
 import { cn } from "@/lib/utils.ts";
 
 const STANDARD_HOURS = [8, 9, 10, 11, 12, 13, 14, 15, 16];
@@ -278,7 +284,7 @@ export function TechnicianTimelineBoard({
     if (!tech.isActive) {
       return { status: "inactive" as const, freeSlot: null, bookedCount: 0 };
     }
-    if (getLeaveOnDate(leaveRequests, tech.id, ymd)) {
+    if (isFullDayLeaveOnDate(leaveRequests, tech.id, ymd)) {
       return { status: "on_leave" as const, freeSlot: null, bookedCount: 0 };
     }
     const woMin = wo.scheduleStart?.slice(0, 10) || "";
@@ -291,6 +297,20 @@ export function TechnicianTimelineBoard({
       date: ymd,
       dispatches: realDispatches,
     });
+    const leavesToday = getLeavesOnDate(leaveRequests, tech.id, ymd);
+    if (leavesToday.length === 1 && leavesToday[0].dayOption !== "full") {
+      const openHalf =
+        leavesToday[0].dayOption === "half_morning"
+          ? { startTime: WORKING_HOURS.AFTERNOON_START, endTime: WORKING_HOURS.AFTERNOON_END }
+          : { startTime: WORKING_HOURS.MORNING_START, endTime: WORKING_HOURS.MORNING_END };
+      const halfOverlaps = booked.some(
+        (d) => d.startTime < openHalf.endTime && d.endTime > openHalf.startTime,
+      );
+      if (halfOverlaps) {
+        return { status: "full" as const, freeSlot: null, bookedCount: booked.length };
+      }
+      return { status: "partial" as const, freeSlot: openHalf, bookedCount: booked.length };
+    }
     const dayFreeSlots = getAvailableTimeRanges({
       technicianId: tech.id,
       date: ymd,
@@ -930,7 +950,8 @@ export function TechnicianTimelineBoard({
                         .filter((d) => d.date === ymd)
                         .sort((a, b) => a.startTime.localeCompare(b.startTime));
                       const isToday = ymd === todayStr;
-                      const leave = getLeaveOnDate(leaveRequests, tech.id, ymd);
+                      const dayLeaves = getLeavesOnDate(leaveRequests, tech.id, ymd);
+                      const leave = dayLeaves[0];
                       const isCellHover = Boolean(
                         draggedWo && canDispatch && dropTarget?.techId === tech.id && dropTarget?.date === ymd,
                       );
@@ -971,14 +992,15 @@ export function TechnicianTimelineBoard({
                               "bg-[#FEF2F2]/80 outline-[1.5px] -outline-offset-2 outline-dashed outline-[#94A3B8]",
                           )}
                         >
-                          {leave && (
+                          {dayLeaves.map((lv) => (
                             <div
+                              key={lv.id}
                               className="rounded-[4px] border border-purple-200 bg-purple-100/80 px-1.5 py-0.5 text-[10px] font-semibold text-purple-800 truncate"
-                              title={leave.reason || `${leave.startDate} → ${leave.endDate}`}
+                              title={lv.cleanReason || `${lv.startDate} → ${lv.endDate}`}
                             >
-                              {lang === "th" ? "ลางาน" : "On Leave"} · {formatLeaveTypeLabel(leave.type, lang)}
+                              {lang === "th" ? "ลางาน" : "On Leave"} · {formatLeaveSummary(lv, lang)}
                             </div>
-                          )}
+                          ))}
                           {items.map((d) => {
                             const wo = d.workOrderId ? workOrderMap.get(d.workOrderId) : undefined;
                             const code = d.scheduledJobNumber || wo?.number || d.workOrderNumber || d.jobCode;

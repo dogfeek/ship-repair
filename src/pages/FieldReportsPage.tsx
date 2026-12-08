@@ -84,7 +84,9 @@ function formatWorkTypeLabel(workType: string | null | undefined, lang: "th" | "
 export default function FieldReportsPage() {
   const { lang } = useLanguage();
   const { hasPermission } = useCurrentUser();
-  const canReviewReport = hasPermission(PERMISSIONS.TECHNICIAN_REPORTS_UPDATE);
+  const canReviewReport =
+    hasPermission(PERMISSIONS.TECHNICIAN_REPORTS_APPROVE) ||
+    hasPermission(PERMISSIONS.TECHNICIAN_REPORTS_UPDATE);
   const canDeleteReport = hasPermission(PERMISSIONS.TECHNICIAN_REPORTS_DELETE);
   const canUpdateDispatch = hasPermission(PERMISSIONS.WORK_ASSIGNMENTS_UPDATE);
   const {

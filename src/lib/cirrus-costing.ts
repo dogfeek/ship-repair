@@ -75,3 +75,115 @@ export function computeCirrusTravelling(
   if (rate?.freeTravel) return 0;
   return Math.max(0, crewCount) * Math.max(0, hourlyRate) * Math.max(0, Math.ceil(workDays));
 }
+
+export interface AutoWorkOrderCostInput {
+  workOrder: {
+    id: string;
+    status?: string | null;
+    scheduleStart?: string | null;
+    scheduleEnd?: string | null;
+    actualHours?: number | string | null;
+  };
+  portName?: string | null;
+  dispatches: ReadonlyArray<{
+    workOrderId?: string | null;
+    scheduledJobId?: string | null;
+    status?: string | null;
+    date?: string | null;
+    hours?: number | string | null;
+  }>;
+  workSessions: ReadonlyArray<{
+    workOrderId?: string | null;
+    scheduledJobId?: string | null;
+    checkInAt?: string | null;
+    checkOutAt?: string | null;
+  }>;
+  jobPartsCost?: number;
+  requisitionPartsCost?: number;
+}
+
+export interface AutoWorkOrderCostResult {
+  gasCost: number;
+  partsCost: number;
+  totalCost: number;
+  techHours: number;
+  dispatchedHours: number;
+  workedHours: number;
+  workDays: number;
+}
+
+/**
+ * Computes direct company cost for a single Work Order without customer markup:
+ * Gas/Fuel (port rate × unique active work days) + Net Parts Cost (at unit_cost),
+ * plus total tracked technician hours for reference.
+ */
+export function computeAutoWorkOrderDirectCost(
+  input: AutoWorkOrderCostInput,
+): AutoWorkOrderCostResult {
+  const { workOrder, portName, dispatches, workSessions, jobPartsCost = 0, requisitionPartsCost = 0 } = input;
+  const woId = workOrder.id;
+
+  const activeDispatches = dispatches.filter(
+    (d) => d.workOrderId === woId && d.status !== "cancelled",
+  );
+  const scheduledJobIds = new Set(
+    activeDispatches
+      .map((d) => d.scheduledJobId?.trim().toLowerCase())
+      .filter((id): id is string => Boolean(id)),
+  );
+  const matchingSessions = workSessions.filter(
+    (ws) =>
+      ws.workOrderId === woId ||
+      (Boolean(ws.scheduledJobId) && scheduledJobIds.has(ws.scheduledJobId!.trim().toLowerCase())),
+  );
+
+  const uniqueDates = new Set<string>();
+  for (const d of activeDispatches) {
+    if (d.date && d.date.length >= 10) uniqueDates.add(d.date.slice(0, 10));
+  }
+  for (const ws of matchingSessions) {
+    if (ws.checkInAt && ws.checkInAt.length >= 10) uniqueDates.add(ws.checkInAt.slice(0, 10));
+  }
+
+  let workDays = uniqueDates.size;
+  if (workDays === 0 && workOrder.status !== "open" && workOrder.scheduleStart && workOrder.scheduleEnd) {
+    const startMs = new Date(workOrder.scheduleStart).getTime();
+    const endMs = new Date(workOrder.scheduleEnd).getTime();
+    if (Number.isFinite(startMs) && Number.isFinite(endMs) && endMs >= startMs) {
+      workDays = Math.max(1, Math.round((endMs - startMs) / 86_400_000) + 1);
+    }
+  }
+
+  const gasCost = workDays > 0 ? computeCirrusGas(portName ?? "", workDays) : 0;
+  const partsCost = Math.round((Math.max(0, jobPartsCost) + Math.max(0, requisitionPartsCost)) * 100) / 100;
+
+  let sessionHours = 0;
+  for (const ws of matchingSessions) {
+    if (!ws.checkInAt || !ws.checkOutAt) continue;
+    const startMs = new Date(ws.checkInAt).getTime();
+    const endMs = new Date(ws.checkOutAt).getTime();
+    if (Number.isFinite(startMs) && Number.isFinite(endMs) && endMs > startMs) {
+      sessionHours += (endMs - startMs) / 3_600_000;
+    }
+  }
+  const dispatchHours = activeDispatches.reduce((sum, d) => sum + (Number(d.hours) || 0), 0);
+  const rawHours = sessionHours > 0 ? sessionHours : dispatchHours > 0 ? dispatchHours : Number(workOrder.actualHours) || 0;
+  const techHours = Math.round(rawHours * 10) / 10;
+  const dispatchedHours = Math.round(dispatchHours * 10) / 10;
+  const workedHours =
+    sessionHours === 0
+      ? 0
+      : sessionHours < 1
+        ? Math.round(sessionHours * 100) / 100
+        : Math.round(sessionHours * 10) / 10;
+
+  return {
+    gasCost,
+    partsCost,
+    totalCost: Math.round((gasCost + partsCost) * 100) / 100,
+    techHours,
+    dispatchedHours,
+    workedHours,
+    workDays,
+  };
+}

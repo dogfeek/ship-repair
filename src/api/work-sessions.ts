@@ -17,6 +17,10 @@ export type WorkSession = {
   checkoutType: string;
   checkInSelfieStorageKey?: string | null;
   checkOutSelfieStorageKey?: string | null;
+  checkInLatitude?: number | null;
+  checkInLongitude?: number | null;
+  checkOutLatitude?: number | null;
+  checkOutLongitude?: number | null;
   jobStatusAtCheckout?: string | null;
   notes?: string | null;
   createdAt: string;
@@ -76,6 +80,29 @@ export function getSessionPhotoKind(
   return null;
 }
 
+function toNullableCoord(v: unknown): number | null {
+  if (v === null || v === undefined || v === "") return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
+export function getSessionGpsLink(
+  lat?: number | null,
+  lng?: number | null,
+  fallbackNotes?: string | null,
+): string | null {
+  if (typeof lat === "number" && Number.isFinite(lat) && typeof lng === "number" && Number.isFinite(lng)) {
+    return `https://www.google.com/maps?q=${lat},${lng}`;
+  }
+  if (fallbackNotes) {
+    const match = /GPS:\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/i.exec(fallbackNotes);
+    if (match) {
+      return `https://www.google.com/maps?q=${match[1]},${match[2]}`;
+    }
+  }
+  return null;
+}
+
 function normalizeWorkSessions(response: unknown): WorkSession[] {
   let rows: unknown[];
   if (Array.isArray(response)) {
@@ -112,6 +139,10 @@ function normalizeWorkSessions(response: unknown): WorkSession[] {
           String(raw.checkInSelfieStorageKey ?? raw.check_in_selfie_storage_key ?? "") || null,
         checkOutSelfieStorageKey:
           String(raw.checkOutSelfieStorageKey ?? raw.check_out_selfie_storage_key ?? "") || null,
+        checkInLatitude: toNullableCoord(raw.checkInLatitude ?? raw.check_in_latitude),
+        checkInLongitude: toNullableCoord(raw.checkInLongitude ?? raw.check_in_longitude),
+        checkOutLatitude: toNullableCoord(raw.checkOutLatitude ?? raw.check_out_latitude),
+        checkOutLongitude: toNullableCoord(raw.checkOutLongitude ?? raw.check_out_longitude),
         jobStatusAtCheckout: String(raw.jobStatusAtCheckout ?? raw.job_status_at_checkout ?? "") || null,
         notes: String(raw.notes ?? "") || null,
         checkInAt: String(raw.checkInAt ?? raw.check_in_at ?? ""),

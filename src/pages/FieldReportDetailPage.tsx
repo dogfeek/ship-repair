@@ -56,7 +56,9 @@ export default function FieldReportDetailPage() {
   const { lang } = useLanguage();
   const { hasPermission } = useCurrentUser();
 
-  const canReviewReport = hasPermission(PERMISSIONS.TECHNICIAN_REPORTS_UPDATE);
+  const canReviewReport =
+    hasPermission(PERMISSIONS.TECHNICIAN_REPORTS_APPROVE) ||
+    hasPermission(PERMISSIONS.TECHNICIAN_REPORTS_UPDATE);
   const canDeleteReport = hasPermission(PERMISSIONS.TECHNICIAN_REPORTS_DELETE);
   const canUpdateDispatch = hasPermission(PERMISSIONS.WORK_ASSIGNMENTS_UPDATE);
 
@@ -348,6 +350,11 @@ export default function FieldReportDetailPage() {
             <span className="inline-flex items-center gap-1.5 font-mono">
               <Clock className="h-3.5 w-3.5 text-[#40E0D0]" />
               {matchedDispatch.startTime}-{matchedDispatch.endTime} ({matchedDispatch.hours}h)
+            </span>
+          )}
+          {report.overtimeHours > 0 && (
+            <span className="inline-flex items-center rounded-full border border-amber-300/40 bg-amber-500/20 px-2 py-0.5 font-mono text-[11px] font-semibold text-amber-200">
+              +OT {report.overtimeHours}h
             </span>
           )}
           {matchedDispatch?.location && (

@@ -38,6 +38,7 @@ export const PERMISSIONS = {
   TECHNICIAN_REPORTS_READ: "technician_reports.read",
   TECHNICIAN_REPORTS_CREATE: "technician_reports.create",
   TECHNICIAN_REPORTS_UPDATE: "technician_reports.update",
+  TECHNICIAN_REPORTS_APPROVE: "technician_reports.approve",
   TECHNICIAN_REPORTS_DELETE: "technician_reports.delete",
 
   LEAVE_READ: "leave.read",
@@ -76,4 +77,31 @@ export function canAccessOfficePortal(userPerms: readonly string[], roles: reado
   });
   if (isOwnerOrAdmin) return true;
   return hasAnyPermission(userPerms, OFFICE_PORTAL_PERMISSIONS);
+}
+
+const TECH_ALLOWED_OFFICE_WRITE_PERMS: readonly string[] = [
+  PERMISSIONS.PROJECTS_CREATE,
+  PERMISSIONS.PROJECTS_UPDATE,
+  PERMISSIONS.WORK_ORDERS_CREATE,
+  PERMISSIONS.WORK_ORDERS_UPDATE,
+  PERMISSIONS.WORK_ASSIGNMENTS_CREATE,
+  PERMISSIONS.WORK_ASSIGNMENTS_UPDATE,
+  PERMISSIONS.TECHNICIAN_REPORTS_UPDATE,
+  PERMISSIONS.TECHNICIAN_REPORTS_APPROVE,
+  PERMISSIONS.TEAM_MEMBERS_CREATE,
+  PERMISSIONS.TEAM_MEMBERS_UPDATE,
+];
+
+/**
+ * True when the signed-in user holds only the Technician role without any office
+ * create/update/approve privileges. These users may still view their own schedule
+ * (/technicians) and field reports (/reports), while office-only pages stay hidden.
+ */
+export function isTechnicianOnlyUser(userPerms: readonly string[], roles: readonly string[]): boolean {
+  const normalizedRoles = roles.map((r) => r.trim().toLowerCase()).filter(Boolean);
+  if (normalizedRoles.length === 0) return false;
+  const hasTechnicianRole = normalizedRoles.includes("technician");
+  const hasNonTechnicianRole = normalizedRoles.some((r) => r !== "technician");
+  if (!hasTechnicianRole || hasNonTechnicianRole) return false;
+  return !hasAnyPermission(userPerms, TECH_ALLOWED_OFFICE_WRITE_PERMS);
 }

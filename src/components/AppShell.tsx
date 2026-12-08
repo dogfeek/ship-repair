@@ -25,7 +25,7 @@ import { KeyboardShortcutsModal } from "@/components/KeyboardShortcutsModal.tsx"
 import { BackToTop } from "@/components/ui/BackToTop.tsx";
 import { RouteProgressBar } from "@/components/ui/RouteProgressBar.tsx";
 import { NotificationBell } from "@/components/NotificationBell.tsx";
-import { hasAnyPermission, PERMISSIONS } from "@/lib/permissions.ts";
+import { hasAnyPermission, isTechnicianOnlyUser, PERMISSIONS } from "@/lib/permissions.ts";
 import { cn } from "@/lib/utils.ts";
 import { BrandLogo } from "@/components/ui/BrandLogo.tsx";
 import {
@@ -40,7 +40,8 @@ import {
 export function AppShell() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { logout, permissions } = useCurrentUser();
+  const { logout, permissions, roles } = useCurrentUser();
+  const isTechOnly = isTechnicianOnlyUser(permissions, roles);
   const { lang, setLang, t } = useLanguage();
   const [collapsed, setCollapsed] = useState<boolean>(() => {
     try {
@@ -67,13 +68,13 @@ export function AppShell() {
   };
 
   const navItems = [
-    { label: t.nav.dashboard, shortLabel: t.nav.shortDashboard, to: "/dashboard", icon: LayoutDashboard, anyOf: [] as readonly string[] },
-    { label: t.nav.vessels, shortLabel: t.nav.shortVessels, to: "/vessels", icon: Ship, anyOf: [PERMISSIONS.PROJECTS_READ, PERMISSIONS.WORK_ORDERS_READ] },
-    { label: t.nav.clients, shortLabel: t.nav.shortClients, to: "/clients", icon: Users, anyOf: [PERMISSIONS.CRM_READ] },
-    { label: t.nav.technicians, shortLabel: t.nav.shortTechnicians, to: "/technicians", icon: Wrench, anyOf: [PERMISSIONS.TEAM_MEMBERS_READ] },
-    { label: t.nav.reports, shortLabel: t.nav.shortReports, to: "/reports", icon: FileText, anyOf: [PERMISSIONS.TECHNICIAN_REPORTS_READ] },
-    { label: t.nav.settings, shortLabel: t.nav.shortSettings, to: "/settings", icon: Tags, anyOf: [PERMISSIONS.WORK_ORDERS_UPDATE, PERMISSIONS.PROJECTS_UPDATE] },
-  ].filter((item) => hasAnyPermission(permissions, item.anyOf));
+    { label: t.nav.dashboard, shortLabel: t.nav.shortDashboard, to: "/dashboard", icon: LayoutDashboard, anyOf: [] as readonly string[], hideForTechOnly: true },
+    { label: t.nav.vessels, shortLabel: t.nav.shortVessels, to: "/vessels", icon: Ship, anyOf: [PERMISSIONS.PROJECTS_READ, PERMISSIONS.WORK_ORDERS_READ], hideForTechOnly: true },
+    { label: t.nav.clients, shortLabel: t.nav.shortClients, to: "/clients", icon: Users, anyOf: [PERMISSIONS.CRM_READ], hideForTechOnly: true },
+    { label: t.nav.technicians, shortLabel: t.nav.shortTechnicians, to: "/technicians", icon: Wrench, anyOf: [PERMISSIONS.TEAM_MEMBERS_READ], hideForTechOnly: false },
+    { label: t.nav.reports, shortLabel: t.nav.shortReports, to: "/reports", icon: FileText, anyOf: [PERMISSIONS.TECHNICIAN_REPORTS_READ], hideForTechOnly: false },
+    { label: t.nav.settings, shortLabel: t.nav.shortSettings, to: "/settings", icon: Tags, anyOf: [PERMISSIONS.WORK_ORDERS_UPDATE, PERMISSIONS.PROJECTS_UPDATE], hideForTechOnly: true },
+  ].filter((item) => (!isTechOnly || !item.hideForTechOnly) && hasAnyPermission(permissions, item.anyOf));
 
   const mobilePrimaryRoutes = ["/dashboard", "/vessels", "/technicians", "/reports"];
   const mobilePrimaryItems = navItems.filter((item) => mobilePrimaryRoutes.includes(item.to));
@@ -85,7 +86,7 @@ export function AppShell() {
   const activeNav =
     navItems.find((item) => location.pathname === item.to || location.pathname.startsWith(item.to + "/")) ??
     navItems[0];
-  const ActiveIcon = activeNav.icon;
+  const ActiveIcon = activeNav?.icon ?? Wrench;
 
   const handleLogout = async () => {
     await logout();

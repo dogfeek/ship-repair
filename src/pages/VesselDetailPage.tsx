@@ -50,6 +50,8 @@ import {
 } from "@/api/vessel-projects.ts";
 import { useClients, type Client } from "@/api/clients.ts";
 import { useOperationsOverview } from "@/api/operations-overview.ts";
+import { useApprovedRequisitionCostByWorkOrder } from "@/api/inventory-requisitions.ts";
+import { computeAutoWorkOrderDirectCost } from "@/lib/cirrus-costing.ts";
 import { useLanguage } from "@/contexts/language.tsx";
 import { useCurrentUser } from "@/contexts/current-user.tsx";
 import { PERMISSIONS } from "@/lib/permissions.ts";
@@ -226,7 +228,19 @@ export default function VesselDetailPage() {
   });
   const canReadClients = hasPermission(PERMISSIONS.CRM_READ);
   const { data: clients } = useClients({ enabled: canReadClients });
-  const { workOrders: allWorkOrders } = useOperationsOverview();
+  const { workOrders: allWorkOrders, dispatches: allDispatches, workSessions: allWorkSessions } =
+    useOperationsOverview();
+  const canReadRequisitions = hasPermission(PERMISSIONS.REQUISITIONS_READ);
+  const vesselWoNumbers = useMemo(
+    () =>
+      allWorkOrders
+        .filter((wo) => wo.vesselId === vesselId && wo.status !== "cancelled" && wo.number)
+        .map((wo) => wo.number),
+    [allWorkOrders, vesselId],
+  );
+  const reqCostByWo = useApprovedRequisitionCostByWorkOrder(vesselWoNumbers, {
+    enabled: canReadRequisitions,
+  });
   const deleteVessel = useDeleteVessel();
 
   const [activeTab, setActiveTab] = useState<"projects" | "quotations">("projects");
@@ -236,18 +250,43 @@ export default function VesselDetailPage() {
   const [editVesselOpen, setEditVesselOpen] = useState(false);
   const [newProjectOpen, setNewProjectOpen] = useState(false);
 
+  const projectPortMap = useMemo(() => {
+    const map = new Map<string, string | null | undefined>();
+    for (const p of projects ?? []) {
+      map.set(p.id, p.portName);
+    }
+    return map;
+  }, [projects]);
+
   const projectCostMap = useMemo(() => {
-    const map = new Map<string, { actualCost: number; laborCost: number; gasCost: number }>();
+    const map = new Map<
+      string,
+      { actualCost: number; gasCost: number; partsCost: number; techHours: number }
+    >();
     for (const wo of allWorkOrders) {
       if (wo.vesselId !== vesselId || wo.status === "cancelled") continue;
-      const cur = map.get(wo.projectId) ?? { actualCost: 0, laborCost: 0, gasCost: 0 };
-      cur.actualCost += Number(wo.actualCost) || 0;
-      cur.laborCost += (Number(wo.laborHours) || 0) * (Number(wo.laborRate) || 0);
-      cur.gasCost += Number(wo.gasAmount) || 0;
+      const reqPartsCost = wo.number ? reqCostByWo[wo.number.trim().toUpperCase()] ?? 0 : 0;
+      const auto = computeAutoWorkOrderDirectCost({
+        workOrder: wo,
+        portName: projectPortMap.get(wo.projectId),
+        dispatches: allDispatches,
+        workSessions: allWorkSessions,
+        requisitionPartsCost: reqPartsCost,
+      });
+      const cur = map.get(wo.projectId) ?? {
+        actualCost: 0,
+        gasCost: 0,
+        partsCost: 0,
+        techHours: 0,
+      };
+      cur.actualCost = Math.round((cur.actualCost + auto.totalCost) * 100) / 100;
+      cur.gasCost = Math.round((cur.gasCost + auto.gasCost) * 100) / 100;
+      cur.partsCost = Math.round((cur.partsCost + auto.partsCost) * 100) / 100;
+      cur.techHours = Math.round((cur.techHours + auto.techHours) * 10) / 10;
       map.set(wo.projectId, cur);
     }
     return map;
-  }, [allWorkOrders, vesselId]);
+  }, [allWorkOrders, vesselId, reqCostByWo, projectPortMap, allDispatches, allWorkSessions]);
 
   const vesselStats = useMemo(() => {
     const list = projects ?? [];
@@ -255,14 +294,24 @@ export default function VesselDetailPage() {
     const active = list.filter((p) => p.status === "active" || p.status === "planning").length;
     const totalBudget = list.reduce((sum, p) => sum + (Number(p.budget) || 0), 0);
     let totalActualCost = 0;
-    let totalLaborCost = 0;
     let totalGasCost = 0;
+    let totalPartsCost = 0;
+    let totalTechHours = 0;
     for (const c of projectCostMap.values()) {
       totalActualCost += c.actualCost;
-      totalLaborCost += c.laborCost;
       totalGasCost += c.gasCost;
+      totalPartsCost += c.partsCost;
+      totalTechHours += c.techHours;
     }
-    return { total, active, totalBudget, totalActualCost, totalLaborCost, totalGasCost };
+    return {
+      total,
+      active,
+      totalBudget,
+      totalActualCost: Math.round(totalActualCost * 100) / 100,
+      totalGasCost: Math.round(totalGasCost * 100) / 100,
+      totalPartsCost: Math.round(totalPartsCost * 100) / 100,
+      totalTechHours: Math.round(totalTechHours * 10) / 10,
+    };
   }, [projects, projectCostMap]);
 
   const profitStats = useMemo(() => {
@@ -486,9 +535,11 @@ export default function VesselDetailPage() {
                 </span>
               )}
             </div>
-            {(vesselStats.totalLaborCost > 0 || vesselStats.totalGasCost > 0) && (
+            {(vesselStats.totalGasCost > 0 || vesselStats.totalPartsCost > 0 || vesselStats.totalTechHours > 0) && (
               <div className="mt-0.5 text-[11px] font-mono text-ink-faint">
-                {lang === "th" ? "แรง" : "L"} {currencySymbol}{vesselStats.totalLaborCost.toLocaleString()} · Gas {currencySymbol}{vesselStats.totalGasCost.toLocaleString()}
+                Gas {currencySymbol}{vesselStats.totalGasCost.toLocaleString()} ·{" "}
+                {lang === "th" ? "อะไหล่" : "Parts"} {currencySymbol}{vesselStats.totalPartsCost.toLocaleString()} ·{" "}
+                {vesselStats.totalTechHours}{lang === "th" ? " ชม." : "h"}
               </div>
             )}
           </div>

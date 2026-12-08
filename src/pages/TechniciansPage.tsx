@@ -36,7 +36,12 @@ import { PERMISSIONS } from "@/lib/permissions.ts";
 import { useTeamMembers, type TeamMember } from "@/api/team-members.ts";
 import { useAllWorkSessions } from "@/api/work-sessions.ts";
 import { useAllDispatches, useSyncDispatches, type TechnicianDispatch } from "@/api/technician-dispatches.ts";
-import { formatLeaveTypeLabel, getLeaveOnDate, useApprovedLeaveRequests } from "@/api/leave-requests.ts";
+import {
+  formatLeaveSummary,
+  getLeaveOnDate,
+  isFullDayLeaveOnDate,
+  useApprovedLeaveRequests,
+} from "@/api/leave-requests.ts";
 import { useOperationsOverview, type OverviewWorkOrder } from "@/api/operations-overview.ts";
 import { cn } from "@/lib/utils.ts";
 
@@ -126,6 +131,24 @@ export default function TechniciansPage() {
     return map;
   }, [allDispatches]);
 
+  const todayStr = useMemo(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  }, []);
+
+  const isTechAvailableToday = useMemo(() => {
+    return (m: TeamMember) => {
+      if (!m.isActive) return false;
+      if (isFullDayLeaveOnDate(approvedLeaves, m.id, todayStr)) return false;
+      const list = dispatchesByTech.get(m.id) ?? [];
+      return !list.some(
+        (d) =>
+          (d.status === "scheduled" || d.status === "in_progress") &&
+          d.date?.slice(0, 10) === todayStr,
+      );
+    };
+  }, [approvedLeaves, dispatchesByTech, todayStr]);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return technicians.filter((m) => {
@@ -142,20 +165,18 @@ export default function TechniciansPage() {
 
       const matchRole =
         filterRole === "all" ||
+        (filterRole === "available" && isTechAvailableToday(m)) ||
         (filterRole === "active" && m.isActive) ||
         (filterRole === "on_task" && isBusy) ||
         (filterRole === "inactive" && !m.isActive);
 
       return matchQuery && matchRole;
     });
-  }, [technicians, query, filterRole, lang, dispatchesByTech]);
+  }, [technicians, query, filterRole, lang, dispatchesByTech, isTechAvailableToday]);
 
   const activeCount = technicians.filter((m) => m.isActive).length;
+  const availableTodayCount = technicians.filter((m) => isTechAvailableToday(m)).length;
   const inactiveCount = technicians.filter((m) => !m.isActive).length;
-  const todayStr = useMemo(() => {
-    const d = new Date();
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  }, []);
   const busyCount = technicians.filter((m) => {
     const list = dispatchesByTech.get(m.id) ?? [];
     return list.some((d) => d.status === "in_progress" || d.status === "scheduled");
@@ -246,6 +267,7 @@ export default function TechniciansPage() {
             onChange={setFilterRole}
             options={[
               { id: "all" as const, label: lang === "th" ? "ทั้งหมด" : "All", count: technicians.length },
+              { id: "available" as const, label: lang === "th" ? "ว่างวันนี้" : "Available Today", count: availableTodayCount },
               { id: "on_task" as const, label: lang === "th" ? "กำลังปฏิบัติงาน" : "On Task", count: busyCount },
               { id: "active" as const, label: lang === "th" ? "พร้อมรับงาน" : "Active", count: activeCount },
               ...(inactiveCount > 0
@@ -414,7 +436,7 @@ export default function TechniciansPage() {
                     {!tech.isActive
                       ? lang === "th" ? "พักงาน / ลา" : "Inactive"
                       : todayLeave
-                        ? `${lang === "th" ? "ลางาน" : "On Leave"} · ${formatLeaveTypeLabel(todayLeave.type, lang)}`
+                        ? `${lang === "th" ? "ลางาน" : "On Leave"} · ${formatLeaveSummary(todayLeave, lang)}`
                         : isBusy
                           ? lang === "th" ? "มีคิวงาน" : "On Task"
                           : lang === "th" ? "พร้อมรับงาน" : "Available"}
@@ -506,6 +528,37 @@ export default function TechniciansPage() {
                           );
                         })}
                       </div>
+                    </div>
+                  ) : todayLeave ? (
+                    <div className="flex items-center justify-between gap-3 rounded-(--radius-md) border border-purple-200 bg-purple-50/80 px-3 py-2.5">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 text-[12.5px] font-semibold text-purple-900">
+                          <Calendar className="h-4 w-4 shrink-0 text-purple-700" />
+                          <span className="truncate">
+                            {lang === "th"
+                              ? `ลางาน (${formatLeaveSummary(todayLeave, lang)})`
+                              : `On Leave (${formatLeaveSummary(todayLeave, lang)})`}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 pl-5.5 text-[11px] text-purple-800/80">
+                          {todayLeave.dayOption === "half_morning"
+                            ? lang === "th"
+                              ? "ลาครึ่งวันเช้า · ว่างช่วงบ่าย 13:00–17:00"
+                              : "Morning leave · Available PM 13:00–17:00"
+                            : todayLeave.dayOption === "half_afternoon"
+                              ? lang === "th"
+                                ? "ลาครึ่งวันบ่าย · ว่างช่วงเช้า 08:00–12:00"
+                                : "Afternoon leave · Available AM 08:00–12:00"
+                              : lang === "th"
+                                ? "งดจ่ายงานวันนี้ · ลาที่อนุมัติแล้ว"
+                                : "Approved leave · Unavailable today"}
+                        </p>
+                      </div>
+                      <span className="shrink-0 rounded border border-purple-200 bg-white px-2 py-0.5 font-mono text-[11px] font-semibold text-purple-800">
+                        {todayLeave.startDate === todayLeave.endDate
+                          ? todayLeave.startDate.slice(5, 10)
+                          : `${todayLeave.startDate.slice(5, 10)}–${todayLeave.endDate.slice(5, 10)}`}
+                      </span>
                     </div>
                   ) : tech.isActive ? (
                     <div className="flex items-center justify-between gap-3 rounded-(--radius-md) border border-emerald-200 bg-emerald-50/80 px-3 py-2.5">

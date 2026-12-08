@@ -39,12 +39,10 @@ import {
   X,
   ChevronDown,
   RotateCcw,
-  Calculator,
 } from "lucide-react";
 import { Breadcrumb } from "@/components/Breadcrumb.tsx";
 import { Button } from "@/components/ui/Button.tsx";
 import { SegmentedControl } from "@/components/ui/SegmentedControl.tsx";
-import { WorkOrderCostCalculator } from "@/components/WorkOrderCostCalculator.tsx";
 import { formatDeadlineTag, getEffectiveWorkOrderPriority } from "@/lib/priority-escalation.ts";
 import { ConfirmPopover } from "@/components/ui/ConfirmPopover.tsx";
 import { ConfirmDialog, type ConfirmDialogTone } from "@/components/ui/ConfirmDialog.tsx";
@@ -66,6 +64,7 @@ import { useVesselProject } from "@/api/vessel-projects.ts";
 import { useWorkTypes } from "@/api/work-types.ts";
 import {
   useWorkOrderDispatches,
+  useCreateDispatch,
   useUpdateDispatch,
   useDeleteDispatch,
   DISPATCH_STATUS_LABELS,
@@ -94,7 +93,7 @@ import {
   parseTechnicianReportDescription,
 } from "@/api/project-qc.ts";
 import { useTeamMembers } from "@/api/team-members.ts";
-import { mergeReportAndSessionPhotos, useWorkOrderSessions } from "@/api/work-sessions.ts";
+import { getSessionGpsLink, mergeReportAndSessionPhotos, useWorkOrderSessions } from "@/api/work-sessions.ts";
 import { useWorkOrderProgress, useCreateWorkProgress } from "@/api/work-progress.ts";
 import { DispatchTechnicianDrawer } from "@/components/drawers/DispatchTechnicianDrawer.tsx";
 import { useInventoryRequisitions } from "@/api/inventory-requisitions.ts";
@@ -157,12 +156,15 @@ export default function WorkOrderDetailPage() {
   const canCreateParts = hasPermission(PERMISSIONS.INVENTORY_CREATE);
   const canManageParts = canCreateParts || hasPermission(PERMISSIONS.INVENTORY_UPDATE);
   const canCancelParts = hasPermission(PERMISSIONS.INVENTORY_UPDATE) || hasPermission(PERMISSIONS.INVENTORY_DELETE);
-  const canReviewReport = hasPermission(PERMISSIONS.TECHNICIAN_REPORTS_UPDATE);
+  const canReviewReport =
+    hasPermission(PERMISSIONS.TECHNICIAN_REPORTS_APPROVE) ||
+    hasPermission(PERMISSIONS.TECHNICIAN_REPORTS_UPDATE);
   const canReadRequisitions = hasPermission(PERMISSIONS.REQUISITIONS_READ);
   const { data: warehouseRequisitions = [] } = useInventoryRequisitions({
     enabled: canReadRequisitions,
   });
   const updateWorkOrder = useUpdateProjectWorkOrder(projectId, workOrderId);
+  const createDispatch = useCreateDispatch();
   const updateDispatch = useUpdateDispatch();
   const deleteDispatch = useDeleteDispatch();
   const deleteJobPart = useDeleteJobPart(projectId);
@@ -174,16 +176,15 @@ export default function WorkOrderDetailPage() {
   const { data: warehouses = [] } = useJobPartWarehouses();
 
   const rawTabParam = searchParams.get("tab");
-  const initialTab: "scope" | "dispatches" | "parts" | "qc" | "cost" =
+  const initialTab: "scope" | "dispatches" | "parts" | "qc" =
     rawTabParam === "scope" ||
     rawTabParam === "dispatches" ||
     rawTabParam === "parts" ||
-    rawTabParam === "qc" ||
-    rawTabParam === "cost"
+    rawTabParam === "qc"
       ? rawTabParam
       : "scope";
-  const [activeTab, setActiveTabState] = useState<"scope" | "dispatches" | "parts" | "qc" | "cost">(initialTab);
-  const setActiveTab = (tab: "scope" | "dispatches" | "parts" | "qc" | "cost") => {
+  const [activeTab, setActiveTabState] = useState<"scope" | "dispatches" | "parts" | "qc">(initialTab);
+  const setActiveTab = (tab: "scope" | "dispatches" | "parts" | "qc") => {
     setActiveTabState(tab);
     setSearchParams(
       (prev) => {
@@ -222,6 +223,7 @@ export default function WorkOrderDetailPage() {
   } | null>(null);
   const [previewPhotoUrl, setPreviewPhotoUrl] = useState<string | null>(null);
   const [prefillTechId, setPrefillTechId] = useState<string | null>(null);
+  const [duplicatingDispatchId, setDuplicatingDispatchId] = useState<string | null>(null);
   const [progressFormOpen, setProgressFormOpen] = useState(false);
   const [progressHistoryOpen, setProgressHistoryOpen] = useState(false);
   const [progressPercentInput, setProgressPercentInput] = useState<number>(0);
@@ -499,6 +501,21 @@ export default function WorkOrderDetailPage() {
     return slots;
   }, [dispatches, workOrder, techReports, workSessions, workOrderId, lang, teamMembers]);
 
+  const assignedTechnicianNames = useMemo(() => {
+    const seen = new Set<string>();
+    const names: string[] = [];
+    for (const slot of techAssignmentSlots) {
+      if (slot.key === "unassigned") continue;
+      const trimmed = slot.technicianName.trim();
+      if (!trimmed || trimmed === "ช่างเทคนิค" || trimmed === "Technician") continue;
+      const key = trimmed.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      names.push(trimmed);
+    }
+    return names;
+  }, [techAssignmentSlots]);
+
   // Overall check if all assigned technicians or at least one has signed
   const isAnyTechnicianSigned = techAssignmentSlots.some(
     (slot) => Boolean(slot.report && (slot.report.status === "submitted" || slot.report.status === "approved")),
@@ -644,6 +661,63 @@ export default function WorkOrderDetailPage() {
     }
   };
 
+  const handleRepeatNextDay = async (disp: TechnicianDispatch) => {
+    if (!workOrder || !disp.date || duplicatingDispatchId) return;
+    const baseDate = new Date(disp.date.slice(0, 10) + "T00:00:00");
+    if (Number.isNaN(baseDate.getTime())) return;
+    baseDate.setDate(baseDate.getDate() + 1);
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const nextDate = `${baseDate.getFullYear()}-${pad(baseDate.getMonth() + 1)}-${pad(baseDate.getDate())}`;
+
+    const alreadyAssigned = dispatches.some(
+      (d) =>
+        d.status !== "cancelled" &&
+        d.technicianId === disp.technicianId &&
+        d.date === nextDate &&
+        d.startTime < disp.endTime &&
+        d.endTime > disp.startTime,
+    );
+    if (alreadyAssigned) {
+      toast.error(
+        lang === "th"
+          ? `ช่างคนนี้มีคิวงานในวัน ${nextDate} ช่วงเวลาเดียวกันอยู่แล้ว`
+          : `Already dispatched on ${nextDate} for overlapping hours`,
+      );
+      return;
+    }
+
+    setDuplicatingDispatchId(disp.id);
+    try {
+      await createDispatch.mutateAsync({
+        workOrderId: disp.workOrderId || workOrder.id,
+        projectId: disp.projectId || projectId,
+        vesselId: disp.vesselId || vesselId,
+        vesselName: disp.vesselName || vessel?.name,
+        workOrderNumber: disp.workOrderNumber || workOrder.number,
+        workOrderTitle: disp.workOrderTitle || workOrder.title,
+        technicianId: disp.technicianId,
+        technicianName: disp.technicianName,
+        date: nextDate,
+        startTime: disp.startTime,
+        endTime: disp.endTime,
+        role: disp.role,
+        location: disp.location,
+        taskDescription: disp.taskDescription || workOrder.title,
+        status: "scheduled",
+      });
+      toast.success(
+        lang === "th"
+          ? `จ่ายงานซ้ำไปยังวันที่ ${nextDate} เรียบร้อย`
+          : `Repeated dispatch for ${nextDate}`,
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "";
+      toast.error(msg || (lang === "th" ? "ไม่สามารถจ่ายงานซ้ำได้" : "Failed to repeat dispatch"));
+    } finally {
+      setDuplicatingDispatchId(null);
+    }
+  };
+
   // Total hours dispatched
   const totalDispatchedHours =
     Math.round(dispatches.reduce((acc, d) => acc + (d.status !== "cancelled" ? d.hours : 0), 0) * 10) / 10;
@@ -670,6 +744,29 @@ export default function WorkOrderDetailPage() {
     }
     return totalDispatchedHours;
   }, [rosterCrew, totalDispatchedHours]);
+
+  const actualWorkedStats = useMemo(() => {
+    let rawHours = 0;
+    let activeSessions = 0;
+    for (const ws of workSessions) {
+      if (!ws.checkOutAt) {
+        if (ws.status !== "completed") activeSessions += 1;
+        continue;
+      }
+      const startMs = new Date(ws.checkInAt).getTime();
+      const endMs = new Date(ws.checkOutAt).getTime();
+      if (Number.isFinite(startMs) && Number.isFinite(endMs) && endMs > startMs) {
+        rawHours += (endMs - startMs) / 3_600_000;
+      }
+    }
+    const displayHours =
+      rawHours === 0
+        ? 0
+        : rawHours < 1
+          ? Math.round(rawHours * 100) / 100
+          : Math.round(rawHours * 10) / 10;
+    return { displayHours, activeSessions };
+  }, [workSessions]);
 
   const openNewDispatch = () => {
     setEditingDispatch(null);
@@ -921,24 +1018,32 @@ export default function WorkOrderDetailPage() {
               </p>
             </div>
 
-            {/* Working Hours (Dispatched vs Estimated) */}
+            {/* Actual Hours Worked (from Check-In / Check-Out Work Sessions) */}
             <div className="rounded-(--radius-md) border border-white/10 bg-white/5 p-3 backdrop-blur-xs">
               <p className="text-[10.5px] font-bold uppercase tracking-wider text-white/60">
-                {lang === "th" ? "ชั่วโมงทำงาน / มอบหมาย" : "Working Hours"}
+                {lang === "th" ? "ชั่วโมงทำงานจริง" : "Actual Hours Worked"}
               </p>
               <div className="mt-2 flex items-baseline gap-1 font-mono text-[17px] font-bold text-white">
                 <Clock className="h-4 w-4 text-[#40E0D0] self-center" />
-                <span>{totalCrewHours}</span>
-                <span className="text-[11.5px] font-normal text-white/60">
-                  {workOrder.estimatedHours
-                    ? `/ ${workOrder.estimatedHours} ${t.common.hours}`
-                    : t.common.hours}
-                </span>
+                <span>{actualWorkedStats.displayHours}</span>
+                <span className="text-[11.5px] font-normal text-white/60">{t.common.hours}</span>
               </div>
               <p className="mt-1 text-[11px] text-white/50">
-                {lang === "th"
-                  ? `${rosterCrew.length} กะงาน`
-                  : `${rosterCrew.length} ${rosterCrew.length === 1 ? "dispatch" : "dispatches"}`}
+                {workSessions.length === 0
+                  ? lang === "th"
+                    ? "ยังไม่มีการเช็กอิน"
+                    : "No check-ins yet"
+                  : `${
+                      lang === "th"
+                        ? `${workSessions.length} รอบลงเวลา`
+                        : `${workSessions.length} ${workSessions.length === 1 ? "session" : "sessions"}`
+                    }${
+                      actualWorkedStats.activeSessions > 0
+                        ? lang === "th"
+                          ? " · กำลังทำงาน"
+                          : " · active"
+                        : ""
+                    }`}
               </p>
             </div>
           </div>
@@ -972,11 +1077,6 @@ export default function WorkOrderDetailPage() {
               value: "qc",
               label: lang === "th" ? "รายงานช่าง & ตรวจสอบคุณภาพ" : "Tech Reports & QC",
               icon: ShieldCheck,
-            },
-            {
-              value: "cost",
-              label: lang === "th" ? "คำนวณต้นทุน" : "Cost & Margin",
-              icon: Calculator,
             },
           ]}
         />
@@ -1404,19 +1504,31 @@ export default function WorkOrderDetailPage() {
                             </div>
                           ) : disp ? (
                             <>
-                              {canUpdateDispatch ? (
-                                <button
-                                  type="button"
-                                  onClick={() => openEditDispatch(disp)}
-                                  className="inline-flex items-center gap-1.5 rounded-(--radius-sm) bg-accent-tint/60 px-2.5 py-1 text-[12px] font-semibold text-accent hover:bg-accent hover:text-white transition cursor-pointer"
-                                  title={lang === "th" ? "คลิกเพื่อปรับแก้งานและเวลาช่าง" : "Edit assigned task and time"}
-                                >
-                                  <Pencil className="h-3.5 w-3.5" />
-                                  <span>{lang === "th" ? "ปรับแก้งาน & เวลา" : "Edit Task & Time"}</span>
-                                </button>
-                              ) : (
-                                <span />
-                              )}
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {canUpdateDispatch && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openEditDispatch(disp)}
+                                    className="inline-flex items-center gap-1.5 rounded-(--radius-sm) bg-accent-tint/60 px-2.5 py-1 text-[12px] font-semibold text-accent hover:bg-accent hover:text-white transition cursor-pointer"
+                                    title={lang === "th" ? "คลิกเพื่อปรับแก้งานและเวลาช่าง" : "Edit assigned task and time"}
+                                  >
+                                    <Pencil className="h-3.5 w-3.5" />
+                                    <span>{lang === "th" ? "ปรับแก้งาน & เวลา" : "Edit Task & Time"}</span>
+                                  </button>
+                                )}
+                                {canCreateDispatch && (
+                                  <button
+                                    type="button"
+                                    disabled={duplicatingDispatchId === disp.id}
+                                    onClick={() => void handleRepeatNextDay(disp)}
+                                    className="inline-flex items-center gap-1 rounded-(--radius-sm) border border-line bg-surface px-2 py-1 text-[11.5px] font-semibold text-ink-muted hover:border-accent/50 hover:text-accent transition cursor-pointer disabled:opacity-50"
+                                    title={lang === "th" ? "จ่ายงานซ้ำไปวันถัดไป (+1 วัน)" : "Repeat this shift for the next day (+1d)"}
+                                  >
+                                    <Copy className="h-3 w-3" />
+                                    <span>{lang === "th" ? "+1 วัน" : "+1d"}</span>
+                                  </button>
+                                )}
+                              </div>
 
                               {canDeleteDispatch && (
                                 <ConfirmPopover
@@ -1851,32 +1963,71 @@ export default function WorkOrderDetailPage() {
                             r.workSessionId === ws.id ||
                             (!r.workSessionId && r.technicianId === ws.teamMemberId && (!wsDate || r.date === wsDate)),
                         );
+                        const checkInGpsUrl = getSessionGpsLink(ws.checkInLatitude, ws.checkInLongitude, ws.notes);
+                        const checkOutGpsUrl = getSessionGpsLink(ws.checkOutLatitude, ws.checkOutLongitude);
+                        const isAutoCheckout = ws.checkoutType?.trim().toLowerCase() === "auto";
                         return (
                           <tr key={ws.id} className="hover:bg-chrome/40">
                             <td className="px-3 py-2.5 font-mono font-semibold text-ink">Session {idx + 1}</td>
                             <td className="px-3 py-2.5 font-medium text-ink">{techName}</td>
                             <td className="px-3 py-2.5 font-mono text-[12px] text-ink-muted">
-                              {formatSubmittedAt(ws.checkInAt)}
+                              <div>{formatSubmittedAt(ws.checkInAt)}</div>
+                              {checkInGpsUrl && (
+                                <a
+                                  href={checkInGpsUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="mt-0.5 inline-flex items-center gap-1 text-[10.5px] font-medium text-teal-700 hover:underline"
+                                >
+                                  <MapPin className="h-3 w-3" />
+                                  <span>GPS</span>
+                                </a>
+                              )}
                             </td>
                             <td className="px-3 py-2.5 font-mono text-[12px] text-ink-muted">
-                              {ws.checkOutAt ? formatSubmittedAt(ws.checkOutAt) : "—"}
+                              <div>{ws.checkOutAt ? formatSubmittedAt(ws.checkOutAt) : "—"}</div>
+                              {checkOutGpsUrl && (
+                                <a
+                                  href={checkOutGpsUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="mt-0.5 inline-flex items-center gap-1 text-[10.5px] font-medium text-teal-700 hover:underline"
+                                >
+                                  <MapPin className="h-3 w-3" />
+                                  <span>GPS</span>
+                                </a>
+                              )}
                             </td>
                             <td className="px-3 py-2.5 font-mono text-[12px] text-ink">
                               {durationHrs !== null ? `${durationHrs}h` : "—"}
                             </td>
                             <td className="px-3 py-2.5">
-                              <span
-                                className={cn(
-                                  "inline-flex items-center rounded px-2 py-0.5 text-[11px] font-semibold border",
-                                  ws.status === "completed"
-                                    ? "bg-emerald-50 text-emerald-800 border-emerald-200"
-                                    : ws.status === "active" || ws.status === "in_progress"
-                                      ? "bg-blue-50 text-blue-800 border-blue-200"
-                                      : "bg-slate-50 text-slate-700 border-slate-200",
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span
+                                  className={cn(
+                                    "inline-flex items-center rounded px-2 py-0.5 text-[11px] font-semibold border",
+                                    ws.status === "completed"
+                                      ? "bg-emerald-50 text-emerald-800 border-emerald-200"
+                                      : ws.status === "active" || ws.status === "in_progress"
+                                        ? "bg-blue-50 text-blue-800 border-blue-200"
+                                        : "bg-slate-50 text-slate-700 border-slate-200",
+                                  )}
+                                >
+                                  {ws.status}
+                                </span>
+                                {isAutoCheckout && (
+                                  <span
+                                    title={
+                                      lang === "th"
+                                        ? "ระบบเช็กเอาต์ให้อัตโนมัติ"
+                                        : "Auto checked out by system"
+                                    }
+                                    className="inline-flex items-center rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800"
+                                  >
+                                    Auto
+                                  </span>
                                 )}
-                              >
-                                {ws.status}
-                              </span>
+                              </div>
                             </td>
                             <td className="px-3 py-2.5">
                               {linkedReport ? (
@@ -1904,7 +2055,10 @@ export default function WorkOrderDetailPage() {
         {/* TAB 3: JOB PARTS & MATERIALS (Warehouse Integration Ready) */}
         {activeTab === "parts" && (
           jobParts.length === 0 || isJobPartsUnavailable ? (
-            <WarehouseRequisitionPanel />
+            <WarehouseRequisitionPanel
+              defaultNote={`${workOrder.number} · ${workOrder.title}`}
+              assignedTechnicians={assignedTechnicianNames}
+            />
           ) : (
             <div className="space-y-6">
               {/* External Warehouse Integration Readiness Banner */}
@@ -2552,50 +2706,6 @@ export default function WorkOrderDetailPage() {
             {/* Note: Tier 2 (QC Inspection) and Tier 3 (Final Delivery) are closed/hidden as requested */}
           </div>
         )}
-
-        {activeTab === "cost" && (() => {
-          const sessionHours = workSessions.reduce((sum, ws) => {
-            if (!ws.checkOutAt) return sum;
-            const startMs = new Date(ws.checkInAt).getTime();
-            const endMs = new Date(ws.checkOutAt).getTime();
-            if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return sum;
-            return sum + (endMs - startMs) / 3_600_000;
-          }, 0);
-          const dispatchHours = dispatches
-            .filter((d) => d.status !== "cancelled")
-            .reduce((sum, d) => sum + (Number(d.hours) || 0), 0);
-          const autoLaborHours = sessionHours > 0 ? sessionHours : dispatchHours;
-          const autoLaborSource = sessionHours > 0 ? "sessions" : dispatchHours > 0 ? "dispatches" : "none";
-          const autoPartsCost = relatedParts.reduce((sum, p) => sum + (p.totalCost || 0), 0);
-          const uniqueDispatchDays = new Set(
-            dispatches
-              .filter((d) => d.status !== "cancelled" && d.date)
-              .map((d) => d.date.slice(0, 10)),
-          ).size;
-          const scheduleDays = (() => {
-            if (!workOrder.scheduleStart || !workOrder.scheduleEnd) return 1;
-            const s = new Date(workOrder.scheduleStart).getTime();
-            const e = new Date(workOrder.scheduleEnd).getTime();
-            if (!Number.isFinite(s) || !Number.isFinite(e) || e < s) return 1;
-            return Math.max(1, Math.round((e - s) / 86_400_000) + 1);
-          })();
-          const workDays = uniqueDispatchDays > 0 ? uniqueDispatchDays : scheduleDays;
-          const crewCount = Math.max(1, rosterCrew.length);
-
-          return (
-            <WorkOrderCostCalculator
-              projectId={projectId!}
-              workOrder={workOrder}
-              autoLaborHours={autoLaborHours}
-              autoLaborSource={autoLaborSource}
-              autoPartsCost={autoPartsCost}
-              portName={project?.portName}
-              crewCount={crewCount}
-              workDays={workDays}
-              canEdit={canUpdateWorkOrder}
-            />
-          );
-        })()}
       </div>
 
       {/* Drawers */}

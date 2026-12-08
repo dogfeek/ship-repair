@@ -43,6 +43,7 @@ import {
   type InventoryCatalogPart,
   type InventoryRequisition,
   type InventoryRequisitionLine,
+  type ReturnCondition,
   type ReturnLineSummary,
 } from "@/api/inventory-requisitions.ts";
 import { cn } from "@/lib/utils.ts";
@@ -60,6 +61,12 @@ function getReturnPolicyBadge(policy: string | undefined, lang: "th" | "en") {
     return {
       label: lang === "th" ? "ต้องคืนครบ" : "Full Return",
       className: "border-indigo-200 bg-indigo-50 text-indigo-700",
+    };
+  }
+  if (normalized === "container_only") {
+    return {
+      label: lang === "th" ? "คืนภาชนะครบ" : "Container Return",
+      className: "border-cyan-200 bg-cyan-50 text-cyan-800",
     };
   }
   if (normalized === "partial") {
@@ -452,16 +459,59 @@ function ReturnExpandedLines({
   return (
     <div className="border-t border-line bg-canvas/60 px-5 py-3 space-y-2.5">
       <div className="divide-y divide-line/60 rounded-lg border border-line bg-surface px-3">
-        {detail.lines.map((line) => (
-          <div key={line.id} className="flex items-center justify-between gap-3 py-2 text-[12px]">
-            <span className="font-mono text-ink-muted truncate">
-              {lang === "th" ? "รายการเบิกอ้างอิง:" : "Req Line:"} {line.requisitionLineId.slice(0, 8).toUpperCase()}
-            </span>
-            <span className="font-mono font-semibold text-ink">
-              {lang === "th" ? `จำนวนคืน ${line.quantity}` : `Qty ${line.quantity}`}
-            </span>
-          </div>
-        ))}
+        {detail.lines.map((line) => {
+          const cond = (line.condition ?? "good").toLowerCase();
+          const condBadge =
+            cond === "damaged"
+              ? {
+                  label: lang === "th" ? "ชำรุด" : "Damaged",
+                  className: "border-rose-200 bg-rose-50 text-rose-700",
+                }
+              : cond === "lost"
+                ? {
+                    label: lang === "th" ? "สูญหาย" : "Lost",
+                    className: "border-slate-300 bg-slate-100 text-slate-700",
+                  }
+                : {
+                    label: lang === "th" ? "สภาพดี" : "Good",
+                    className: "border-emerald-200 bg-emerald-50 text-emerald-700",
+                  };
+          const isAutoWithheld = Boolean(line.remark && /\[AUTO-WITHHELD\]/i.test(line.remark));
+          return (
+            <div key={line.id} className="py-2 space-y-1.5 text-[12px]">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="font-mono text-ink-muted truncate">
+                    {lang === "th" ? "รายการเบิกอ้างอิง:" : "Req Line:"} {line.requisitionLineId.slice(0, 8).toUpperCase()}
+                  </span>
+                  <span
+                    className={cn(
+                      "shrink-0 rounded-full border px-1.5 py-0.2 text-[10px] font-semibold",
+                      condBadge.className,
+                    )}
+                  >
+                    {condBadge.label}
+                  </span>
+                </div>
+                <span className="font-mono font-semibold text-ink shrink-0">
+                  {lang === "th" ? `จำนวนคืน ${line.quantity}` : `Qty ${line.quantity}`}
+                </span>
+              </div>
+              {line.remark && (
+                <div
+                  className={cn(
+                    "rounded-md border px-2.5 py-1.5 text-[11.5px] leading-relaxed",
+                    isAutoWithheld
+                      ? "border-amber-300 bg-amber-50 text-amber-900"
+                      : "border-line/70 bg-canvas text-ink-muted",
+                  )}
+                >
+                  {line.remark}
+                </div>
+              )}
+            </div>
+          );
+        })}
       </div>
       {detail.evidenceImagePath && (
         <EvidenceImagePreview storageKey={detail.evidenceImagePath} lang={lang} />
@@ -470,7 +520,55 @@ function ReturnExpandedLines({
   );
 }
 
-export function WarehouseRequisitionPanel() {
+function QuickTechPicker({
+  names,
+  value,
+  onChange,
+  lang,
+}: {
+  names: string[];
+  value: string;
+  onChange: (next: string) => void;
+  lang: "th" | "en";
+}) {
+  if (names.length === 0) return null;
+  const normalizedValue = value.trim().toLowerCase();
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <span className="text-[11px] font-medium text-ink-muted">
+        {lang === "th" ? "เลือกจากช่างในใบงาน:" : "Assigned crew:"}
+      </span>
+      {names.map((name) => {
+        const isActive = normalizedValue === name.toLowerCase();
+        return (
+          <button
+            key={name}
+            type="button"
+            onClick={() => onChange(isActive ? "" : name)}
+            className={cn(
+              "cursor-pointer rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition",
+              isActive
+                ? "border-accent bg-accent text-white"
+                : "border-line bg-surface text-ink hover:border-accent/50 hover:bg-accent-tint/40",
+            )}
+          >
+            {name}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export function WarehouseRequisitionPanel({
+  defaultNote = "",
+  defaultBorrowerName = "",
+  assignedTechnicians = [],
+}: {
+  defaultNote?: string;
+  defaultBorrowerName?: string;
+  assignedTechnicians?: string[];
+} = {}) {
   const { lang } = useLanguage();
   const { currentUserId, hasPermission } = useCurrentUser();
   const canReadCatalog = hasPermission(PERMISSIONS.INVENTORY_READ);
@@ -511,13 +609,34 @@ export function WarehouseRequisitionPanel() {
   } | null>(null);
   const [returnQtyMap, setReturnQtyMap] = useState<Record<string, number>>({});
   const [returnDraftText, setReturnDraftText] = useState<Record<string, string>>({});
+  const [returnConditionMap, setReturnConditionMap] = useState<Record<string, ReturnCondition>>({});
+  const [returnRemarkMap, setReturnRemarkMap] = useState<Record<string, string>>({});
   const [expectedReturnDate, setExpectedReturnDate] = useState("");
+  const [borrowerName, setBorrowerName] = useState(defaultBorrowerName);
+  const [reqNote, setReqNote] = useState(defaultNote);
+  const [returnerName, setReturnerName] = useState("");
+  const [actualReturnDate, setActualReturnDate] = useState("");
+  const [returnNote, setReturnNote] = useState("");
   const [reqEvidenceKey, setReqEvidenceKey] = useState<string | null>(null);
   const [reqEvidencePreview, setReqEvidencePreview] = useState<string | null>(null);
   const [reqUploading, setReqUploading] = useState(false);
   const [retEvidenceKey, setRetEvidenceKey] = useState<string | null>(null);
   const [retEvidencePreview, setRetEvidencePreview] = useState<string | null>(null);
   const [retUploading, setRetUploading] = useState(false);
+
+  const quickTechNames = useMemo(() => {
+    const seen = new Set<string>();
+    const names: string[] = [];
+    for (const raw of assignedTechnicians) {
+      const trimmed = raw.trim();
+      if (!trimmed) continue;
+      const key = trimmed.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      names.push(trimmed);
+    }
+    return names;
+  }, [assignedTechnicians]);
 
   const activeCatalog = useMemo(
     () => catalog.filter((p) => p.isActive),
@@ -638,6 +757,8 @@ export function WarehouseRequisitionPanel() {
         lines: draftEntries.map((e) => ({ partId: e.partId, quantity: e.quantity })),
         expectedReturnDate: expectedReturnDate || undefined,
         evidenceImagePath: reqEvidenceKey || undefined,
+        borrowerName: borrowerName.trim() || undefined,
+        note: reqNote.trim() || undefined,
       });
       toast.success(
         lang === "th"
@@ -647,6 +768,8 @@ export function WarehouseRequisitionPanel() {
       setSelectedQtyMap({});
       setQtyDraftText({});
       setExpectedReturnDate("");
+      setBorrowerName(defaultBorrowerName);
+      setReqNote(defaultNote);
       resetReqEvidence();
       setSearch("");
       setDrawerOpen(false);
@@ -657,6 +780,7 @@ export function WarehouseRequisitionPanel() {
 
   const openReturnDrawer = (req: InventoryRequisition, lines: InventoryRequisitionLine[]) => {
     const initialQty: Record<string, number> = {};
+    const initialCond: Record<string, ReturnCondition> = {};
     for (const line of lines) {
       const part = catalogById.get(line.partId.toLowerCase());
       const policy = part ? (part.returnPolicy ?? "none").toLowerCase() : "partial";
@@ -668,10 +792,16 @@ export function WarehouseRequisitionPanel() {
       );
       if (remaining > 0) {
         initialQty[line.id] = remaining;
+        initialCond[line.id] = "good";
       }
     }
     setReturnQtyMap(initialQty);
     setReturnDraftText({});
+    setReturnConditionMap(initialCond);
+    setReturnRemarkMap({});
+    setReturnerName(req.borrowerName || "");
+    setActualReturnDate("");
+    setReturnNote(req.note || defaultNote);
     setReturnTarget({ requisition: req, lines });
   };
 
@@ -697,17 +827,33 @@ export function WarehouseRequisitionPanel() {
         .map((r) => ({
           requisitionLineId: r.line.id,
           quantity: returnQtyMap[r.line.id] ?? 0,
+          condition: returnConditionMap[r.line.id] ?? ("good" as ReturnCondition),
+          remark: returnRemarkMap[r.line.id]?.trim() || undefined,
         }))
         .filter((r) => r.quantity > 0),
-    [returnableRows, returnQtyMap],
+    [returnableRows, returnQtyMap, returnConditionMap, returnRemarkMap],
   );
 
   const handleSubmitReturn = async () => {
     if (selectedReturnLines.length === 0 || retUploading) return;
+    const missingDamagedRemark = selectedReturnLines.some(
+      (l) => l.condition === "damaged" && !l.remark,
+    );
+    if (missingDamagedRemark) {
+      toast.error(
+        lang === "th"
+          ? "กรุณาระบุหมายเหตุอาการชำรุดสำหรับรายการที่เลือกสถานะ 'ชำรุด'"
+          : "Please provide a remark for every damaged item",
+      );
+      return;
+    }
     try {
       await createReturn.mutateAsync({
         lines: selectedReturnLines,
         evidenceImagePath: retEvidenceKey || undefined,
+        returnerName: returnerName.trim() || undefined,
+        actualReturnDate: actualReturnDate || undefined,
+        note: returnNote.trim() || undefined,
       });
       toast.success(
         lang === "th"
@@ -715,6 +861,11 @@ export function WarehouseRequisitionPanel() {
           : "Return request submitted for warehouse approval",
       );
       setReturnQtyMap({});
+      setReturnConditionMap({});
+      setReturnRemarkMap({});
+      setReturnerName("");
+      setActualReturnDate("");
+      setReturnNote("");
       resetRetEvidence();
       setReturnTarget(null);
       setPanelView("returns");
@@ -856,17 +1007,36 @@ export function WarehouseRequisitionPanel() {
                               {ret.returnedByName}
                             </span>
                           )}
+                          {ret.returnerName &&
+                          ret.returnerName.trim().toLowerCase() !==
+                            (ret.returnedByName ?? "").trim().toLowerCase() && (
+                            <span className="rounded bg-chrome px-1.5 py-0.2 text-[10.5px] text-ink-muted">
+                              {lang === "th" ? `ผู้คืน: ${ret.returnerName}` : `Returner: ${ret.returnerName}`}
+                            </span>
+                          )}
                         </div>
-                        <div className="font-mono text-[11px] text-ink-faint mt-0.5">
-                          {formatDateTime(ret.createdAt)}
+                        <div className="font-mono text-[11px] text-ink-faint mt-0.5 flex flex-wrap items-center gap-x-2">
+                          <span>{formatDateTime(ret.createdAt)}</span>
+                          {ret.actualReturnDate && (
+                            <span className="text-ink-muted">
+                              {lang === "th"
+                                ? `· คืนจริง ${ret.actualReturnDate}`
+                                : `· Returned ${ret.actualReturnDate}`}
+                            </span>
+                          )}
                           {ret.reviewedByName &&
                           ret.reviewedByName.trim().toLowerCase() !==
                             (ret.returnedByName ?? "").trim().toLowerCase()
                             ? lang === "th"
-                              ? ` · ตรวจสอบโดย ${ret.reviewedByName}`
-                              : ` · Reviewed by ${ret.reviewedByName}`
+                              ? `· ตรวจสอบโดย ${ret.reviewedByName}`
+                              : `· Reviewed by ${ret.reviewedByName}`
                             : ""}
                         </div>
+                        {ret.note && (
+                          <div className="mt-1 text-[11.5px] text-ink-muted truncate">
+                            {ret.note}
+                          </div>
+                        )}
                       </button>
 
                       <div className="flex items-center gap-2 shrink-0">
@@ -1046,6 +1216,13 @@ export function WarehouseRequisitionPanel() {
                             {req.requestedByName}
                           </span>
                         )}
+                        {req.borrowerName &&
+                        req.borrowerName.trim().toLowerCase() !==
+                          (req.requestedByName ?? "").trim().toLowerCase() && (
+                          <span className="rounded bg-chrome px-1.5 py-0.2 text-[10.5px] text-ink-muted">
+                            {lang === "th" ? `ผู้เบิก: ${req.borrowerName}` : `Borrower: ${req.borrowerName}`}
+                          </span>
+                        )}
                       </div>
                       <div className="font-mono text-[11px] text-ink-faint mt-0.5 flex flex-wrap items-center gap-x-2">
                         <span>{formatDateTime(req.createdAt)}</span>
@@ -1064,6 +1241,11 @@ export function WarehouseRequisitionPanel() {
                             : `· Reviewed by ${req.reviewedByName}`
                           : ""}
                       </div>
+                      {req.note && (
+                        <div className="mt-1 text-[11.5px] text-ink-muted truncate">
+                          {req.note}
+                        </div>
+                      )}
                     </button>
 
                     <div className="flex items-center gap-2 shrink-0">
@@ -1180,8 +1362,13 @@ export function WarehouseRequisitionPanel() {
         open={drawerOpen}
         onOpenChange={(open) => {
           setDrawerOpen(open);
-          if (!open) {
+          if (open) {
+            setBorrowerName(defaultBorrowerName);
+            setReqNote(defaultNote);
+          } else {
             setExpectedReturnDate("");
+            setBorrowerName(defaultBorrowerName);
+            setReqNote(defaultNote);
             resetReqEvidence();
           }
         }}
@@ -1233,8 +1420,40 @@ export function WarehouseRequisitionPanel() {
         )}
       >
         <div className="space-y-3">
-          {/* Expected Return Date & Evidence Upload */}
+          {/* Document Metadata, Expected Return Date & Evidence Upload */}
           <div className="rounded-lg border border-line bg-canvas/60 px-3.5 py-2.5 space-y-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-ink-muted">
+                  {lang === "th" ? "ชื่อผู้เบิก / ช่าง (ถ้ามี)" : "Borrower Name (Optional)"}
+                </label>
+                <Input
+                  value={borrowerName}
+                  onChange={(e) => setBorrowerName(e.target.value)}
+                  placeholder={lang === "th" ? "เช่น ช่างเอก" : "e.g. Tech Aek"}
+                  className="h-8 text-[12px]"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-ink-muted">
+                  {lang === "th" ? "หมายเหตุ / อ้างอิงใบงาน" : "Note / Work Order Ref"}
+                </label>
+                <Input
+                  value={reqNote}
+                  onChange={(e) => setReqNote(e.target.value)}
+                  placeholder={lang === "th" ? "เช่น WO-000018" : "e.g. WO-000018"}
+                  className="h-8 text-[12px]"
+                />
+              </div>
+            </div>
+
+            <QuickTechPicker
+              names={quickTechNames}
+              value={borrowerName}
+              onChange={setBorrowerName}
+              lang={lang}
+            />
+
             <div className="flex flex-wrap items-center justify-between gap-2">
               <label
                 htmlFor="req-expected-return-date"
@@ -1541,6 +1760,11 @@ export function WarehouseRequisitionPanel() {
           if (!open) {
             setReturnTarget(null);
             setReturnQtyMap({});
+            setReturnConditionMap({});
+            setReturnRemarkMap({});
+            setReturnerName("");
+            setActualReturnDate("");
+            setReturnNote("");
             resetRetEvidence();
           }
         }}
@@ -1595,7 +1819,51 @@ export function WarehouseRequisitionPanel() {
         )}
       >
         <div className="space-y-3">
-          <div className="rounded-lg border border-line bg-canvas/60 px-3.5 py-2.5">
+          <div className="rounded-lg border border-line bg-canvas/60 px-3.5 py-2.5 space-y-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-ink-muted">
+                  {lang === "th" ? "ชื่อผู้ส่งคืน (ถ้ามี)" : "Returner Name (Optional)"}
+                </label>
+                <Input
+                  value={returnerName}
+                  onChange={(e) => setReturnerName(e.target.value)}
+                  placeholder={lang === "th" ? "เช่น ช่างเอก" : "e.g. Tech Aek"}
+                  className="h-8 text-[12px]"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-medium text-ink-muted">
+                  {lang === "th" ? "วันที่คืนจริง (ถ้ามี)" : "Actual Return Date"}
+                </label>
+                <input
+                  type="date"
+                  value={actualReturnDate}
+                  onChange={(e) => setActualReturnDate(e.target.value)}
+                  className="h-8 w-full rounded-md border border-line bg-surface px-2 text-[12px] text-ink outline-none focus:border-accent"
+                />
+              </div>
+            </div>
+
+            <QuickTechPicker
+              names={quickTechNames}
+              value={returnerName}
+              onChange={setReturnerName}
+              lang={lang}
+            />
+
+            <div>
+              <label className="mb-1 block text-[11px] font-medium text-ink-muted">
+                {lang === "th" ? "หมายเหตุใบแจ้งคืน (ถ้ามี)" : "Return Note (Optional)"}
+              </label>
+              <Input
+                value={returnNote}
+                onChange={(e) => setReturnNote(e.target.value)}
+                placeholder={lang === "th" ? "เช่น คืนอะไหล่เหลือจากงานซ่อม" : "e.g. Unused parts from repair"}
+                className="h-8 text-[12px]"
+              />
+            </div>
+
             <EvidencePhotoPicker
               storageKey={retEvidenceKey}
               previewUrl={retEvidencePreview}
@@ -1620,10 +1888,14 @@ export function WarehouseRequisitionPanel() {
             returnableRows.map(({ line, part, policy, remaining }) => {
               const qty = returnQtyMap[line.id] ?? 0;
               const badge = getReturnPolicyBadge(policy, lang);
-              const isFullOnly = policy === "full";
+              const isContainerOnly = policy === "container_only";
+              const isFullOnly = policy === "full" || isContainerOnly;
+              const condition = returnConditionMap[line.id] ?? "good";
+              const remark = returnRemarkMap[line.id] ?? "";
 
               return (
-                <div key={line.id} className="flex items-center justify-between gap-3 px-4 py-3">
+                <div key={line.id} className="px-4 py-3 space-y-2.5">
+                  <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="font-semibold text-[13px] text-ink truncate">
@@ -1642,11 +1914,15 @@ export function WarehouseRequisitionPanel() {
                       {lang === "th"
                         ? `ค้างคืน ${remaining} ${part?.unit || ""}`
                         : `Remaining ${remaining} ${part?.unit || ""}`}
-                      {isFullOnly
+                      {isContainerOnly
                         ? lang === "th"
-                          ? " · ต้องคืนครบจำนวน"
-                          : " · Must return full"
-                        : ""}
+                          ? " · ต้องคืนภาชนะครบจำนวนในครั้งเดียว"
+                          : " · Must return containers in full"
+                        : isFullOnly
+                          ? lang === "th"
+                            ? " · ต้องคืนครบจำนวน"
+                            : " · Must return full"
+                          : ""}
                     </div>
                   </div>
 
@@ -1668,12 +1944,20 @@ export function WarehouseRequisitionPanel() {
                         )}
                       >
                         {qty > 0
-                          ? lang === "th"
-                            ? `คืนครบ ${remaining}`
-                            : `Return ${remaining}`
-                          : lang === "th"
-                            ? "เลือกคืนครบ"
-                            : "Select Full"}
+                          ? isContainerOnly
+                            ? lang === "th"
+                              ? `คืนภาชนะ ${remaining}`
+                              : `Return ${remaining} (Container)`
+                            : lang === "th"
+                              ? `คืนครบ ${remaining}`
+                              : `Return ${remaining}`
+                          : isContainerOnly
+                            ? lang === "th"
+                              ? "เลือกคืนภาชนะ"
+                              : "Select Container"
+                            : lang === "th"
+                              ? "เลือกคืนครบ"
+                              : "Select Full"}
                       </button>
                     ) : (
                       <>
@@ -1776,6 +2060,48 @@ export function WarehouseRequisitionPanel() {
                       </>
                     )}
                   </div>
+                  </div>
+
+                  {qty > 0 && (
+                    <div className="flex flex-wrap items-center gap-2 rounded-md border border-line/70 bg-canvas/60 px-2.5 py-2">
+                      <select
+                        value={condition}
+                        onChange={(e) =>
+                          setReturnConditionMap((prev) => ({
+                            ...prev,
+                            [line.id]: e.target.value as ReturnCondition,
+                          }))
+                        }
+                        className="h-7.5 rounded border border-line bg-surface px-2 text-[11.5px] font-medium text-ink outline-none focus:border-accent"
+                      >
+                        <option value="good">{lang === "th" ? "สภาพดี (Good)" : "Good"}</option>
+                        <option value="damaged">{lang === "th" ? "ชำรุด (Damaged)" : "Damaged"}</option>
+                        <option value="lost">{lang === "th" ? "สูญหาย (Lost)" : "Lost"}</option>
+                      </select>
+                      <Input
+                        value={remark}
+                        onChange={(e) =>
+                          setReturnRemarkMap((prev) => ({
+                            ...prev,
+                            [line.id]: e.target.value,
+                          }))
+                        }
+                        placeholder={
+                          condition === "damaged"
+                            ? lang === "th"
+                              ? "ระบุอาการชำรุด * (บังคับ)"
+                              : "Damaged remark * (Required)"
+                            : lang === "th"
+                              ? "หมายเหตุรายการ (ถ้ามี)"
+                              : "Line remark (Optional)"
+                        }
+                        className={cn(
+                          "h-7.5 flex-1 min-w-[160px] text-[11.5px]",
+                          condition === "damaged" && !remark.trim() && "border-rose-300 focus:border-rose-500",
+                        )}
+                      />
+                    </div>
+                  )}
                 </div>
               );
             })

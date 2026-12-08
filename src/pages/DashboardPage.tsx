@@ -17,14 +17,18 @@ import {
   LayoutGrid,
   Columns3,
   UserCheck,
+  UserPlus,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button.tsx";
 import { StatCard } from "@/components/ui/StatCard.tsx";
 import { SegmentedControl } from "@/components/ui/SegmentedControl.tsx";
 import { StatusTag, PriorityTag } from "@/components/ui/Tag.tsx";
+import { DispatchTechnicianDrawer } from "@/components/drawers/DispatchTechnicianDrawer.tsx";
+import { useCurrentUser } from "@/contexts/current-user.tsx";
+import { PERMISSIONS } from "@/lib/permissions.ts";
 import { useLanguage } from "@/contexts/language.tsx";
-import { useOperationsOverview } from "@/api/operations-overview.ts";
+import { useOperationsOverview, type OverviewWorkOrder } from "@/api/operations-overview.ts";
 import { getEffectiveWorkOrderPriority } from "@/lib/priority-escalation.ts";
 import { cn } from "@/lib/utils.ts";
 
@@ -57,9 +61,12 @@ function getInitials(name: string): string {
 
 export default function DashboardPage() {
   const { lang } = useLanguage();
+  const { hasPermission } = useCurrentUser();
+  const canCreateDispatch = hasPermission(PERMISSIONS.WORK_ASSIGNMENTS_CREATE);
   const [viewMode, setViewMode] = useState<ViewMode>("overview");
   const [woFilter, setWoFilter] = useState<WoFilter>("all");
   const [woSearch, setWoSearch] = useState("");
+  const [quickDispatchWo, setQuickDispatchWo] = useState<OverviewWorkOrder | null>(null);
 
   const {
     vessels,
@@ -554,9 +561,24 @@ export default function DashboardPage() {
                             </td>
                             <td className="py-2.5 px-2 align-top">
                               {!hasCrew ? (
-                                <span className="inline-block rounded bg-rose-50 border border-rose-200 px-2 py-0.5 text-[11px] font-semibold text-rose-800">
-                                  {lang === "th" ? "รอมอบหมาย" : "Unassigned"}
-                                </span>
+                                canCreateDispatch ? (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setQuickDispatchWo(wo);
+                                    }}
+                                    className="inline-flex items-center gap-1 rounded bg-rose-50 border border-rose-200 px-2 py-0.5 text-[11px] font-semibold text-rose-800 hover:bg-rose-600 hover:text-white hover:border-rose-600 transition cursor-pointer"
+                                    title={lang === "th" ? "คลิกเพื่อจ่ายงานช่างทันที" : "Click to dispatch technician"}
+                                  >
+                                    <UserPlus className="h-3 w-3" />
+                                    <span>{lang === "th" ? "จ่ายงาน" : "Dispatch"}</span>
+                                  </button>
+                                ) : (
+                                  <span className="inline-block rounded bg-rose-50 border border-rose-200 px-2 py-0.5 text-[11px] font-semibold text-rose-800">
+                                    {lang === "th" ? "รอมอบหมาย" : "Unassigned"}
+                                  </span>
+                                )
                               ) : (
                                 <div className="flex items-center -space-x-1.5">
                                   {wo.technicians.slice(0, 3).map((t) => (
@@ -986,6 +1008,23 @@ export default function DashboardPage() {
         </motion.div>
       )}
       </AnimatePresence>
+
+      {quickDispatchWo && (
+        <DispatchTechnicianDrawer
+          open={true}
+          onOpenChange={(open) => {
+            if (!open) setQuickDispatchWo(null);
+          }}
+          workOrderId={quickDispatchWo.id}
+          projectId={quickDispatchWo.projectId}
+          vesselId={quickDispatchWo.vesselId}
+          vesselName={quickDispatchWo.vesselName}
+          workOrderNumber={quickDispatchWo.number}
+          workOrderTitle={quickDispatchWo.title}
+          workOrderStartDate={quickDispatchWo.scheduleStart}
+          workOrderEndDate={quickDispatchWo.scheduleEnd}
+        />
+      )}
     </div>
   );
 }

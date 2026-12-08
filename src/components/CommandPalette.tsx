@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { useLanguage } from "@/contexts/language.tsx";
 import { useCurrentUser } from "@/contexts/current-user.tsx";
-import { hasAnyPermission, PERMISSIONS } from "@/lib/permissions.ts";
+import { hasAnyPermission, isTechnicianOnlyUser, PERMISSIONS } from "@/lib/permissions.ts";
 import { useVessels } from "@/api/vessels.ts";
 import { useClients } from "@/api/clients.ts";
 import { useOperationsOverview } from "@/api/operations-overview.ts";
@@ -105,14 +105,15 @@ export function CommandPalette({
 }) {
   const navigate = useNavigate();
   const { lang, setLang, t } = useLanguage();
-  const { permissions } = useCurrentUser();
+  const { permissions, roles } = useCurrentUser();
+  const isTechOnly = isTechnicianOnlyUser(permissions, roles);
   const [query, setQuery] = useState("");
   const [activeIdx, setActiveIdx] = useState(0);
   const [recentRoutes, setRecentRoutes] = useState<RecentRoute[]>([]);
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
-  const canReadVessels = hasAnyPermission(permissions, [PERMISSIONS.PROJECTS_READ, PERMISSIONS.WORK_ORDERS_READ]);
-  const canReadClients = hasAnyPermission(permissions, [PERMISSIONS.CRM_READ]);
+  const canReadVessels = !isTechOnly && hasAnyPermission(permissions, [PERMISSIONS.PROJECTS_READ, PERMISSIONS.WORK_ORDERS_READ]);
+  const canReadClients = !isTechOnly && hasAnyPermission(permissions, [PERMISSIONS.CRM_READ]);
   const canReadTechs = hasAnyPermission(permissions, [PERMISSIONS.TEAM_MEMBERS_READ]);
 
   const { data: vessels = [] } = useVessels({ enabled: canReadVessels });
@@ -139,17 +140,17 @@ export function CommandPalette({
   }, [open]);
 
   const entries = useMemo<CommandEntry[]>(() => {
-    const rawNavEntries: (CommandEntry & { anyOf: readonly string[] })[] = [
-      { id: "nav-dashboard", label: t.nav.dashboard, to: "/dashboard", group: "nav", icon: LayoutDashboard, shortcut: "G D", anyOf: [] },
-      { id: "nav-vessels", label: t.nav.vessels, to: "/vessels", group: "nav", icon: Ship, shortcut: "G V", anyOf: [PERMISSIONS.PROJECTS_READ, PERMISSIONS.WORK_ORDERS_READ] },
-      { id: "nav-clients", label: t.nav.clients, to: "/clients", group: "nav", icon: Users, shortcut: "G C", anyOf: [PERMISSIONS.CRM_READ] },
+    const rawNavEntries: (CommandEntry & { anyOf: readonly string[]; hideForTechOnly?: boolean })[] = [
+      { id: "nav-dashboard", label: t.nav.dashboard, to: "/dashboard", group: "nav", icon: LayoutDashboard, shortcut: "G D", anyOf: [], hideForTechOnly: true },
+      { id: "nav-vessels", label: t.nav.vessels, to: "/vessels", group: "nav", icon: Ship, shortcut: "G V", anyOf: [PERMISSIONS.PROJECTS_READ, PERMISSIONS.WORK_ORDERS_READ], hideForTechOnly: true },
+      { id: "nav-clients", label: t.nav.clients, to: "/clients", group: "nav", icon: Users, shortcut: "G C", anyOf: [PERMISSIONS.CRM_READ], hideForTechOnly: true },
       { id: "nav-technicians", label: t.nav.technicians, to: "/technicians", group: "nav", icon: Wrench, shortcut: "G T", anyOf: [PERMISSIONS.TEAM_MEMBERS_READ] },
       { id: "nav-reports", label: t.nav.reports, to: "/reports", group: "nav", icon: FileText, shortcut: "G R", anyOf: [PERMISSIONS.TECHNICIAN_REPORTS_READ] },
-      { id: "nav-settings", label: t.nav.settings, to: "/settings", group: "nav", icon: Tags, shortcut: "G S", anyOf: [PERMISSIONS.WORK_ORDERS_UPDATE, PERMISSIONS.PROJECTS_UPDATE] },
+      { id: "nav-settings", label: t.nav.settings, to: "/settings", group: "nav", icon: Tags, shortcut: "G S", anyOf: [PERMISSIONS.WORK_ORDERS_UPDATE, PERMISSIONS.PROJECTS_UPDATE], hideForTechOnly: true },
     ];
     const navEntries: CommandEntry[] = rawNavEntries
-      .filter((item) => hasAnyPermission(permissions, item.anyOf))
-      .map(({ anyOf: _unused, ...rest }) => rest);
+      .filter((item) => (!isTechOnly || !item.hideForTechOnly) && hasAnyPermission(permissions, item.anyOf))
+      .map(({ anyOf: _unused, hideForTechOnly: _unusedHide, ...rest }) => rest);
 
     const actionEntries: CommandEntry[] = [
       {
@@ -257,6 +258,7 @@ export function CommandPalette({
     const filteredActions = actionEntries.filter((item) => matchesQuery(item.label, item.meta));
     return [...filteredNav, ...woEntries, ...vesselEntries, ...techEntries, ...clientEntries, ...filteredActions];
   }, [
+    isTechOnly,
     t.nav,
     vessels,
     clients,

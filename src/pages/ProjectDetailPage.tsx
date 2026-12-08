@@ -58,6 +58,10 @@ import { useWorkTypes } from "@/api/work-types.ts";
 import { useClients } from "@/api/clients.ts";
 import { useVesselQuotations } from "@/api/quotations.ts";
 import { useProjectJobParts } from "@/api/job-parts.ts";
+import { useAllDispatches } from "@/api/technician-dispatches.ts";
+import { useAllWorkSessions } from "@/api/work-sessions.ts";
+import { useApprovedRequisitionCostByWorkOrder } from "@/api/inventory-requisitions.ts";
+import { computeAutoWorkOrderDirectCost } from "@/lib/cirrus-costing.ts";
 import { useLanguage } from "@/contexts/language.tsx";
 import { useCurrentUser } from "@/contexts/current-user.tsx";
 import { PERMISSIONS } from "@/lib/permissions.ts";
@@ -365,6 +369,9 @@ export default function ProjectDetailPage() {
   const { data: project, isLoading, isError, error, refetch } = useVesselProject(vesselId, projectId);
   const canReadClients = hasPermission(PERMISSIONS.CRM_READ);
   const canReadSales = hasPermission(PERMISSIONS.SALES_READ);
+  const canReadDispatches = hasPermission(PERMISSIONS.WORK_ASSIGNMENTS_READ);
+  const canReadWorkOrders = hasPermission(PERMISSIONS.WORK_ORDERS_READ);
+  const canReadRequisitions = hasPermission(PERMISSIONS.REQUISITIONS_READ);
   const { data: clients } = useClients({ enabled: canReadClients });
   const { data: vesselQuotations = [] } = useVesselQuotations(vesselId, { enabled: canReadSales });
   const {
@@ -375,6 +382,15 @@ export default function ProjectDetailPage() {
     refetch: refetchWorkOrders,
   } = useProjectWorkOrders(projectId);
   const { data: jobParts } = useProjectJobParts(projectId);
+  const { data: allDispatches = [] } = useAllDispatches({ enabled: canReadDispatches });
+  const { data: allWorkSessions = [] } = useAllWorkSessions({ enabled: canReadWorkOrders });
+  const projectWoNumbers = useMemo(
+    () => (workOrders ?? []).filter((w) => w.status !== "cancelled" && w.number).map((w) => w.number),
+    [workOrders],
+  );
+  const reqCostByWo = useApprovedRequisitionCostByWorkOrder(projectWoNumbers, {
+    enabled: canReadRequisitions,
+  });
 
   const [woSearch, setWoSearch] = useState("");
   const [woPage, setWoPage] = useState(1);
@@ -396,15 +412,46 @@ export default function ProjectDetailPage() {
     const completedCount = list.filter((w) => w.status === "completed").length;
     const totalProgress = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
 
-    const totalEstHours = list.reduce((sum, w) => sum + (Number(w.estimatedHours) || 0), 0);
-    const totalActHours = list.reduce((sum, w) => sum + (Number(w.actualHours) || 0), 0);
-    const totalPartsCost = (jobParts ?? []).reduce((sum, p) => sum + (p.totalCost || 0), 0);
-    const totalLaborCost = list.reduce(
-      (sum, w) => sum + (Number(w.laborHours) || 0) * (Number(w.laborRate) || 0),
-      0,
-    );
-    const totalGasCost = list.reduce((sum, w) => sum + (Number(w.gasAmount) || 0), 0);
-    const totalActualCost = list.reduce((sum, w) => sum + (Number(w.actualCost) || 0), 0);
+    const jobPartsByWo = new Map<string, number>();
+    for (const p of jobParts ?? []) {
+      if (!p.workOrderId) continue;
+      jobPartsByWo.set(p.workOrderId, (jobPartsByWo.get(p.workOrderId) ?? 0) + (p.totalCost || 0));
+    }
+
+    let totalPartsCost = 0;
+    let totalGasCost = 0;
+    let totalActualCost = 0;
+    let totalTechHours = 0;
+    let rawDispatchedHours = 0;
+    let rawWorkedHours = 0;
+    for (const w of list) {
+      const reqPartsCost = w.number ? reqCostByWo[w.number.trim().toUpperCase()] ?? 0 : 0;
+      const auto = computeAutoWorkOrderDirectCost({
+        workOrder: w,
+        portName: project?.portName,
+        dispatches: allDispatches,
+        workSessions: allWorkSessions,
+        jobPartsCost: jobPartsByWo.get(w.id) ?? 0,
+        requisitionPartsCost: reqPartsCost,
+      });
+      totalPartsCost += auto.partsCost;
+      totalGasCost += auto.gasCost;
+      totalActualCost += auto.totalCost;
+      totalTechHours += auto.techHours;
+      rawDispatchedHours += auto.dispatchedHours;
+      rawWorkedHours += auto.workedHours;
+    }
+    const totalActHours = Math.round(totalTechHours * 10) / 10;
+    const totalDispatchedHours = Math.round(rawDispatchedHours * 10) / 10;
+    const totalWorkedHours =
+      rawWorkedHours === 0
+        ? 0
+        : rawWorkedHours < 1
+          ? Math.round(rawWorkedHours * 100) / 100
+          : Math.round(rawWorkedHours * 10) / 10;
+    totalPartsCost = Math.round(totalPartsCost * 100) / 100;
+    totalGasCost = Math.round(totalGasCost * 100) / 100;
+    totalActualCost = Math.round(totalActualCost * 100) / 100;
 
     const activeProjectQuotes = vesselQuotations.filter(
       (q) =>
@@ -423,15 +470,15 @@ export default function ProjectDetailPage() {
       totalCount,
       completedCount,
       totalProgress,
-      totalEstHours,
       totalActHours,
+      totalDispatchedHours,
+      totalWorkedHours,
       totalPartsCost,
-      totalLaborCost,
       totalGasCost,
       totalActualCost,
       quotedRevenue,
     };
-  }, [workOrders, jobParts, vesselQuotations, projectId]);
+  }, [workOrders, jobParts, vesselQuotations, projectId, project?.portName, allDispatches, allWorkSessions, reqCostByWo]);
 
   // Status counts for AdminCN filter tabs
   const statusCounts = useMemo(() => {
@@ -664,16 +711,21 @@ export default function ProjectDetailPage() {
               </div>
             </div>
 
-            {/* KPI 3: Labor Hours */}
+            {/* KPI 3: Labor Hours (Dispatched / Actual Worked) */}
             <div className="rounded-(--radius-md) border border-white/10 bg-white/5 p-3 backdrop-blur-xs">
               <div className="flex items-center gap-2 text-white/60">
                 <Clock className="h-4 w-4 text-[#40E0D0]" />
                 <span className="text-[10.5px] font-bold uppercase tracking-wider">{t.projectDetail.kpi.hours}</span>
               </div>
               <div className="mt-2 flex items-baseline gap-1.5 font-mono">
-                <span className="text-2xl font-bold text-white">{stats.totalActHours}</span>
-                <span className="text-[11px] text-white/50">/ {t.projectDetail.kpi.est} {stats.totalEstHours}</span>
+                <span className="text-2xl font-bold text-white">{stats.totalDispatchedHours}</span>
+                <span className="text-[11px] text-white/50">
+                  / {stats.totalWorkedHours} {t.common.hours}
+                </span>
               </div>
+              <p className="mt-0.5 text-[10px] text-white/55">
+                {lang === "th" ? "ส่งช่าง / ทำจริง" : "Dispatched / Actual"}
+              </p>
             </div>
 
             {/* KPI 4: Budget & Actual Cost */}
@@ -706,7 +758,8 @@ export default function ProjectDetailPage() {
                 const marginPct =
                   effectiveRevenue > 0 ? Math.round((grossProfit / effectiveRevenue) * 100) : 0;
                 const remaining = budgetNum - effectiveSpent;
-                const hasBreakdown = stats.totalLaborCost > 0 || stats.totalGasCost > 0;
+                const hasBreakdown =
+                  stats.totalGasCost > 0 || stats.totalPartsCost > 0 || stats.totalActHours > 0;
                 return (
                   <>
                     <div className="mt-2 flex items-baseline gap-1.5 truncate">
@@ -747,7 +800,9 @@ export default function ProjectDetailPage() {
                     )}
                     {hasBreakdown && (
                       <div className="mt-0.5 truncate text-[10px] font-mono text-white/55">
-                        {lang === "th" ? "แรง" : "L"} {currencySymbol}{stats.totalLaborCost.toLocaleString()} · Gas {currencySymbol}{stats.totalGasCost.toLocaleString()}
+                        Gas {currencySymbol}{stats.totalGasCost.toLocaleString()} ·{" "}
+                        {lang === "th" ? "อะไหล่" : "Parts"} {currencySymbol}{stats.totalPartsCost.toLocaleString()} ·{" "}
+                        {stats.totalActHours}{lang === "th" ? " ชม." : "h"}
                       </div>
                     )}
                   </>
