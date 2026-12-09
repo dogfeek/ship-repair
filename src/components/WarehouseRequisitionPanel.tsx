@@ -54,7 +54,7 @@ import {
 } from "@/api/inventory-requisitions.ts";
 import { cn } from "@/lib/utils.ts";
 
-type ReqStatusFilter = "all" | "pending" | "outstanding" | "pending_return" | "done" | "closed";
+type ReqStatusFilter = "all" | "pending" | "outstanding" | "done";
 type CatalogTab = "in_stock" | "selected" | "all";
 const CATALOG_PAGE_SIZE = 10;
 const LIST_PAGE_SIZE = 20;
@@ -86,13 +86,58 @@ function getReturnPolicyBadge(policy: string | undefined, lang: "th" | "en") {
   };
 }
 
-function getRequisitionStatusLabel(status: string, lang: "th" | "en"): string {
-  const s = status.toLowerCase();
-  if (s === "pending") return lang === "th" ? "รอคลังอนุมัติเบิก" : "Pending Issue";
-  if (s === "approved") return lang === "th" ? "จ่ายของแล้ว" : "Issued";
-  if (s === "rejected") return lang === "th" ? "ปฏิเสธ / ยกเลิกเบิก" : "Rejected";
-  if (s === "expired") return lang === "th" ? "ใบเบิกหมดอายุ" : "Expired";
-  return status;
+type StatusTone = "amber" | "emerald" | "indigo" | "rose";
+
+function getRowDisplayStatus(
+  params: {
+    effectiveStatus: string;
+    remainingCount: number;
+    hasPendingReturn: boolean;
+  },
+  lang: "th" | "en",
+): { label: string; tone: StatusTone } {
+  const s = params.effectiveStatus.toLowerCase();
+  if (s === "pending") {
+    return { label: lang === "th" ? "รออนุมัติเบิก" : "Pending Issue", tone: "amber" };
+  }
+  if (s === "rejected") {
+    return { label: lang === "th" ? "ยกเลิก / ปฏิเสธ" : "Rejected", tone: "rose" };
+  }
+  if (s === "expired") {
+    return { label: lang === "th" ? "หมดอายุ" : "Expired", tone: "rose" };
+  }
+  if (params.remainingCount > 0) {
+    return { label: lang === "th" ? "ค้างคืน" : "To Return", tone: "amber" };
+  }
+  if (params.hasPendingReturn) {
+    return { label: lang === "th" ? "รอรับคืน" : "Pending Return", tone: "indigo" };
+  }
+  return { label: lang === "th" ? "เรียบร้อย" : "Done", tone: "emerald" };
+}
+
+function getToneClasses(tone: StatusTone) {
+  if (tone === "emerald") {
+    return {
+      pill: "border-emerald-200 bg-emerald-50 text-emerald-800",
+      dot: "bg-emerald-500",
+    };
+  }
+  if (tone === "indigo") {
+    return {
+      pill: "border-indigo-200 bg-indigo-50 text-indigo-800",
+      dot: "bg-indigo-500",
+    };
+  }
+  if (tone === "rose") {
+    return {
+      pill: "border-rose-200 bg-rose-50 text-rose-800",
+      dot: "bg-rose-500",
+    };
+  }
+  return {
+    pill: "border-amber-200 bg-amber-50 text-amber-800",
+    dot: "bg-amber-500",
+  };
 }
 
 function getReturnStatusLabel(status: string, lang: "th" | "en"): string {
@@ -1078,8 +1123,13 @@ export function WarehouseRequisitionPanel({
   );
   const pendingCount = useMemo(
     () =>
-      activeRequisitions.filter((r) => reqLifecycleMap.get(r.id)?.effectiveStatus === "pending")
-        .length,
+      activeRequisitions.filter((r) => {
+        const lc = reqLifecycleMap.get(r.id);
+        return (
+          lc?.effectiveStatus === "pending" ||
+          (lc?.effectiveStatus === "approved" && lc.hasPendingReturn)
+        );
+      }).length,
     [activeRequisitions, reqLifecycleMap],
   );
   const outstandingCount = useMemo(
@@ -1090,19 +1140,18 @@ export function WarehouseRequisitionPanel({
       }).length,
     [activeRequisitions, reqLifecycleMap],
   );
-  const pendingReturnCount = useMemo(
-    () =>
-      activeRequisitions.filter((r) => {
-        const lc = reqLifecycleMap.get(r.id);
-        return lc?.effectiveStatus === "approved" && lc.hasPendingReturn;
-      }).length,
-    [activeRequisitions, reqLifecycleMap],
-  );
   const doneCount = useMemo(
     () =>
       activeRequisitions.filter((r) => {
         const lc = reqLifecycleMap.get(r.id);
-        return lc?.effectiveStatus === "approved" && (lc.isConsumableOnly || lc.isFullyReturned);
+        const eff = lc?.effectiveStatus;
+        if (eff === "rejected" || eff === "expired") return true;
+        return (
+          eff === "approved" &&
+          lc?.remainingCount === 0 &&
+          !lc?.hasPendingReturn &&
+          Boolean(lc?.isConsumableOnly || lc?.isFullyReturned)
+        );
       }).length,
     [activeRequisitions, reqLifecycleMap],
   );
@@ -1138,13 +1187,21 @@ export function WarehouseRequisitionPanel({
     return activeRequisitions.filter((r) => {
       const lc = reqLifecycleMap.get(r.id);
       const effective = lc?.effectiveStatus ?? getEffectiveRequestStatus(r);
-      if (statusFilter === "pending") return effective === "pending";
-      if (statusFilter === "outstanding") return effective === "approved" && (lc?.remainingCount ?? 0) > 0;
-      if (statusFilter === "pending_return") return effective === "approved" && Boolean(lc?.hasPendingReturn);
-      if (statusFilter === "done") {
-        return effective === "approved" && Boolean(lc?.isConsumableOnly || lc?.isFullyReturned);
+      if (statusFilter === "pending") {
+        return effective === "pending" || (effective === "approved" && Boolean(lc?.hasPendingReturn));
       }
-      if (statusFilter === "closed") return effective === "rejected" || effective === "expired";
+      if (statusFilter === "outstanding") {
+        return effective === "approved" && (lc?.remainingCount ?? 0) > 0;
+      }
+      if (statusFilter === "done") {
+        if (effective === "rejected" || effective === "expired") return true;
+        return (
+          effective === "approved" &&
+          (lc?.remainingCount ?? 0) === 0 &&
+          !lc?.hasPendingReturn &&
+          Boolean(lc?.isConsumableOnly || lc?.isFullyReturned)
+        );
+      }
       return true;
     });
   }, [activeRequisitions, reqLifecycleMap, statusFilter]);
@@ -1405,11 +1462,9 @@ export function WarehouseRequisitionPanel({
             }}
             options={[
               { value: "all", label: lang === "th" ? "ทั้งหมด" : "All", count: activeRequisitions.length },
-              { value: "pending", label: lang === "th" ? "รออนุมัติเบิก" : "Pending Issue", count: pendingCount },
+              { value: "pending", label: lang === "th" ? "รออนุมัติ" : "Pending", count: pendingCount },
               { value: "outstanding", label: lang === "th" ? "ค้างคืน" : "To Return", count: outstandingCount },
-              { value: "pending_return", label: lang === "th" ? "รอตรวจรับคืน" : "Pending Return", count: pendingReturnCount },
-              { value: "done", label: lang === "th" ? "เสร็จสิ้น" : "Done", count: doneCount },
-              { value: "closed", label: lang === "th" ? "ปฏิเสธ/หมดอายุ" : "Closed" },
+              { value: "done", label: lang === "th" ? "เรียบร้อย" : "Done", count: doneCount },
             ]}
           />
         </div>
@@ -1452,9 +1507,25 @@ export function WarehouseRequisitionPanel({
               const linkedReturns = lc?.linkedReturns ?? [];
               const remainingCount = lc?.remainingCount ?? 0;
               const hasPendingReturn = lc?.hasPendingReturn ?? false;
-              const isConsumableOnly = lc?.isConsumableOnly ?? false;
-              const isFullyReturned = lc?.isFullyReturned ?? false;
               const isOverdue = effectiveStatus === "approved" && isExpectedReturnOverdue(req.expectedReturnDate);
+              const reqDetail = reqDetailById.get(req.id);
+              const firstLine = reqDetail?.lines[0];
+              const firstPart = firstLine ? catalogById.get(firstLine.partId.toLowerCase()) : undefined;
+              const extraCount = reqDetail && reqDetail.lines.length > 1 ? reqDetail.lines.length - 1 : 0;
+              const headline = firstLine
+                ? `${firstPart?.description || firstLine.partId} × ${firstLine.quantity}${firstPart?.unit ? ` ${firstPart.unit}` : ""}`
+                : `REQ-${req.id.slice(0, 8).toUpperCase()}`;
+              const displayStatus = getRowDisplayStatus(
+                { effectiveStatus, remainingCount, hasPendingReturn },
+                lang,
+              );
+              const tone = getToneClasses(displayStatus.tone);
+              const isOwner =
+                !currentUserId ||
+                !req.requestedBy ||
+                req.requestedBy.toLowerCase() === currentUserId.toLowerCase();
+              const actorName = req.borrowerName?.trim() || req.requestedByName?.trim() || "";
+
               return (
                 <div key={req.id}>
                   <div className="flex w-full items-center justify-between gap-3 px-4 py-3 hover:bg-accent-tint/20 transition">
@@ -1464,102 +1535,60 @@ export function WarehouseRequisitionPanel({
                       className="min-w-0 flex-1 text-left cursor-pointer"
                     >
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="inline-flex items-center gap-1.5 font-mono text-[12.5px] font-bold text-accent">
-                          <Package className="h-3.5 w-3.5 text-accent shrink-0" />
-                          <span>REQ-{req.id.slice(0, 8).toUpperCase()}</span>
+                        <span className="font-semibold text-[13.5px] text-ink truncate">
+                          {headline}
                         </span>
-                        <span
-                          className={cn(
-                            "inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10.5px] font-semibold",
-                            effectiveStatus === "approved"
-                              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                              : effectiveStatus === "rejected" || effectiveStatus === "expired"
-                                ? "border-rose-200 bg-rose-50 text-rose-800"
-                                : "border-amber-200 bg-amber-50 text-amber-800",
-                          )}
-                        >
-                          <span
-                            className={cn(
-                              "h-1.5 w-1.5 rounded-full",
-                              effectiveStatus === "approved"
-                                ? "bg-emerald-500"
-                                : effectiveStatus === "rejected" || effectiveStatus === "expired"
-                                  ? "bg-rose-500"
-                                  : "bg-amber-500",
-                            )}
-                          />
-                          {getRequisitionStatusLabel(effectiveStatus, lang)}
-                        </span>
-                        {effectiveStatus === "approved" && remainingCount > 0 && (
-                          <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10.5px] font-semibold text-amber-800">
-                            {lang === "th"
-                              ? `ค้างคืน ${remainingCount} รายการ`
-                              : `${remainingCount} to return`}
-                          </span>
-                        )}
-                        {effectiveStatus === "approved" && hasPendingReturn && (
-                          <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10.5px] font-semibold text-indigo-800">
-                            {lang === "th" ? "รอคลังตรวจรับคืน" : "Pending Return"}
-                          </span>
-                        )}
-                        {effectiveStatus === "approved" && remainingCount === 0 && !hasPendingReturn && isFullyReturned && (
-                          <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10.5px] font-semibold text-emerald-700">
-                            {lang === "th" ? "คืนครบแล้ว ✓" : "Returned ✓"}
-                          </span>
-                        )}
-                        {effectiveStatus === "approved" && isConsumableOnly && (
-                          <span className="rounded-full border border-line bg-canvas px-2 py-0.5 text-[10.5px] font-medium text-ink-faint">
-                            {lang === "th" ? "ใช้แล้วหมดไป" : "Consumable"}
-                          </span>
-                        )}
-                        {isOverdue && (
-                          <span className="rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-700">
-                            {lang === "th" ? "เกินกำหนดคืน" : "Overdue"}
-                          </span>
-                        )}
-                        {req.requestedByName && (
-                          <span className="text-[12.5px] font-medium text-ink">
-                            {req.requestedByName}
-                          </span>
-                        )}
-                        {req.borrowerName &&
-                        req.borrowerName.trim().toLowerCase() !==
-                          (req.requestedByName ?? "").trim().toLowerCase() && (
-                          <span className="rounded bg-chrome px-1.5 py-0.2 text-[10.5px] text-ink-muted">
-                            {lang === "th" ? `ผู้เบิก: ${req.borrowerName}` : `Borrower: ${req.borrowerName}`}
+                        {extraCount > 0 && (
+                          <span className="rounded bg-chrome px-1.5 py-0.5 text-[11px] font-medium text-ink-muted shrink-0">
+                            {lang === "th" ? `+อีก ${extraCount} รายการ` : `+${extraCount} more`}
                           </span>
                         )}
                       </div>
-                      <div className="font-mono text-[11px] text-ink-faint mt-0.5 flex flex-wrap items-center gap-x-2">
-                        <span>{formatDateTime(req.createdAt)}</span>
-                        {req.expectedReturnDate && (
-                          <span className={cn(isOverdue ? "text-rose-700 font-semibold" : "text-ink-muted")}>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] text-ink-faint">
+                        <span className="font-mono text-ink-muted">
+                          REQ-{req.id.slice(0, 8).toUpperCase()}
+                        </span>
+                        {actorName && <span>· {actorName}</span>}
+                        <span className="font-mono">· {formatDateTime(req.createdAt)}</span>
+                        {req.expectedReturnDate && remainingCount > 0 && (
+                          <span className={cn("font-mono", isOverdue ? "text-rose-700 font-semibold" : "text-ink-muted")}>
                             {lang === "th"
-                              ? `· กำหนดคืน ${req.expectedReturnDate.slice(0, 10)}`
-                              : `· Due ${req.expectedReturnDate.slice(0, 10)}`}
+                              ? `· ${isOverdue ? "เกินกำหนดคืน" : "กำหนดคืน"} ${req.expectedReturnDate.slice(0, 10)}`
+                              : `· ${isOverdue ? "Overdue" : "Due"} ${req.expectedReturnDate.slice(0, 10)}`}
                           </span>
                         )}
-                        {req.reviewedByName &&
-                        req.reviewedByName.trim().toLowerCase() !==
-                          (req.requestedByName ?? "").trim().toLowerCase()
-                          ? lang === "th"
-                            ? `· ตรวจสอบโดย ${req.reviewedByName}`
-                            : `· Reviewed by ${req.reviewedByName}`
-                          : ""}
                       </div>
-                      {req.note && (
-                        <div className="mt-1 text-[11.5px] text-ink-muted truncate">
-                          {req.note}
-                        </div>
-                      )}
                     </button>
 
                     <div className="flex items-center gap-2 shrink-0">
-                      {effectiveStatus === "pending" &&
+                      <span
+                        className={cn(
+                          "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold",
+                          tone.pill,
+                        )}
+                      >
+                        <span className={cn("h-1.5 w-1.5 rounded-full", tone.dot)} />
+                        {displayStatus.label}
+                      </span>
+
+                      {effectiveStatus === "approved" &&
+                        remainingCount > 0 &&
                         canCreateRequisition &&
-                        (!currentUserId ||
-                          !req.requestedBy ||
-                          req.requestedBy.toLowerCase() === currentUserId.toLowerCase()) && (
+                        isOwner &&
+                        reqDetail && (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => openReturnDrawer(req, reqDetail.lines)}
+                            className="h-7 gap-1 px-2.5 text-[11.5px]"
+                          >
+                            <RotateCcw className="h-3 w-3" />
+                            <span>{lang === "th" ? "คืนของ" : "Return"}</span>
+                          </Button>
+                        )}
+
+                      {effectiveStatus === "pending" && canCreateRequisition && isOwner && (
                         <ConfirmPopover
                           trigger={
                             <button
