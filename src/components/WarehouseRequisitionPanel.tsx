@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   Calendar,
@@ -52,7 +52,7 @@ import {
 } from "@/api/inventory-requisitions.ts";
 import { cn } from "@/lib/utils.ts";
 
-type ReqStatusFilter = "all" | "outstanding" | "pending";
+type ReqStatusFilter = "all" | "pending_issue" | "outstanding" | "pending_return";
 type CatalogTab = "in_stock" | "selected" | "all";
 const CATALOG_PAGE_SIZE = 10;
 const LIST_PAGE_SIZE = 20;
@@ -84,33 +84,53 @@ function getReturnPolicyBadge(policy: string | undefined, lang: "th" | "en") {
   };
 }
 
-type StatusTone = "amber" | "emerald" | "indigo" | "rose";
+type StatusTone = "amber" | "emerald" | "indigo" | "rose" | "neutral";
 
-function getRowDisplayStatus(
+function getIssueStatusBadge(
+  effectiveStatus: string,
+  lang: "th" | "en",
+): { label: string; tone: StatusTone } {
+  const s = effectiveStatus.toLowerCase();
+  if (s === "pending") {
+    return { label: lang === "th" ? "รออนุมัติเบิก" : "Pending Issue", tone: "amber" };
+  }
+  if (s === "approved") {
+    return { label: lang === "th" ? "จ่ายของแล้ว" : "Issued", tone: "emerald" };
+  }
+  if (s === "rejected") {
+    return { label: lang === "th" ? "ปฏิเสธ / ยกเลิกเบิก" : "Rejected", tone: "rose" };
+  }
+  if (s === "expired") {
+    return { label: lang === "th" ? "ใบเบิกหมดอายุ" : "Expired", tone: "rose" };
+  }
+  return { label: effectiveStatus, tone: "neutral" };
+}
+
+function getReturnColumnStatus(
   params: {
     effectiveStatus: string;
+    hasDetail: boolean;
+    isConsumableOnly: boolean;
     remainingCount: number;
     hasPendingReturn: boolean;
   },
   lang: "th" | "en",
-): { label: string; tone: StatusTone } {
-  const s = params.effectiveStatus.toLowerCase();
-  if (s === "pending") {
-    return { label: lang === "th" ? "รออนุมัติเบิก" : "Pending Issue", tone: "amber" };
-  }
-  if (s === "rejected") {
-    return { label: lang === "th" ? "ยกเลิก / ปฏิเสธ" : "Rejected", tone: "rose" };
-  }
-  if (s === "expired") {
-    return { label: lang === "th" ? "หมดอายุ" : "Expired", tone: "rose" };
+): { label: string; tone: StatusTone } | null {
+  if (params.effectiveStatus.toLowerCase() !== "approved") return null;
+  if (!params.hasDetail) return null;
+  if (params.isConsumableOnly) {
+    return { label: lang === "th" ? "ไม่ต้องคืน" : "No Return", tone: "neutral" };
   }
   if (params.remainingCount > 0) {
-    return { label: lang === "th" ? "ค้างคืน" : "To Return", tone: "amber" };
+    return {
+      label: lang === "th" ? `ค้างคืน ${params.remainingCount} รายการ` : `${params.remainingCount} to return`,
+      tone: "amber",
+    };
   }
   if (params.hasPendingReturn) {
-    return { label: lang === "th" ? "รอรับคืน" : "Pending Return", tone: "indigo" };
+    return { label: lang === "th" ? "รอคลังรับคืน" : "Pending Return", tone: "indigo" };
   }
-  return { label: lang === "th" ? "เรียบร้อย" : "Done", tone: "emerald" };
+  return { label: lang === "th" ? "คืนครบแล้ว" : "Fully Returned", tone: "emerald" };
 }
 
 function getToneClasses(tone: StatusTone) {
@@ -130,6 +150,12 @@ function getToneClasses(tone: StatusTone) {
     return {
       pill: "border-rose-200 bg-rose-50 text-rose-800",
       dot: "bg-rose-500",
+    };
+  }
+  if (tone === "neutral") {
+    return {
+      pill: "border-line bg-canvas text-ink-muted",
+      dot: "bg-ink-faint",
     };
   }
   return {
@@ -427,171 +453,286 @@ function RequisitionExpandedLines({
     requisition.requestedBy.toLowerCase() === currentUserId.toLowerCase();
 
   return (
-    <div className="border-t border-line bg-canvas/50 px-5 py-3 space-y-2.5 text-[12px]">
-      <div className="divide-y divide-line/60">
-        {detail.lines.map((line) => {
-          const part = catalogById.get(line.partId.toLowerCase());
-          const policy = part ? (part.returnPolicy ?? "none").toLowerCase() : "partial";
-          const summary = returnTotalsByLineId[line.id.toLowerCase()];
-          const returnedQty = summary?.approved ?? 0;
-          const pendingReturnQty = summary?.pending ?? 0;
-          const remainingQty = Math.max(0, roundQty(line.quantity - returnedQty - pendingReturnQty));
-
-          return (
-            <div key={line.id} className="flex flex-wrap items-center justify-between gap-2 py-1.5">
-              <div className="min-w-0 flex-1">
-                <span className="font-medium text-ink">{part?.description || line.partId}</span>
-                {isApproved && policy !== "none" && (
-                  <span className="ml-2 text-[11px] text-ink-muted">
-                    {lang === "th"
-                      ? `(คืนแล้ว ${returnedQty} · เหลือ ${remainingQty}${pendingReturnQty > 0 ? ` · รอรับ ${pendingReturnQty}` : ""})`
-                      : `(Returned ${returnedQty} · Left ${remainingQty}${pendingReturnQty > 0 ? ` · Pending ${pendingReturnQty}` : ""})`}
-                  </span>
-                )}
-              </div>
-              <div className="shrink-0 font-mono text-ink-muted">
-                <span>
-                  {line.quantity} {part?.unit || ""}
-                </span>
-                <span className="ml-3 font-semibold text-ink">
-                  ฿{(line.quantity * line.unitPriceSnapshot).toLocaleString()}
-                </span>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/60 pt-2 text-[11.5px] text-ink-muted">
-        <div className="flex flex-wrap items-center gap-2">
-          {hasReturnableLeft && canCreateReturn && (
-            <Button
-              type="button"
-              size="sm"
-              variant="secondary"
-              disabled={!isOwner}
-              title={
-                !isOwner
-                  ? lang === "th"
-                    ? "ส่งคืนได้เฉพาะผู้ที่ขอเบิกใบนี้เท่านั้น"
-                    : "Only the requester can submit a return for this requisition"
-                  : undefined
-              }
-              onClick={() => onOpenReturnDrawer(requisition, detail.lines)}
-              className="h-7 gap-1.5 px-2.5 text-[11.5px]"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              <span>{lang === "th" ? "ส่งคืนอะไหล่" : "Return Parts"}</span>
-            </Button>
-          )}
-          {(detail.evidenceImagePath || requisition.evidenceImagePath) && (
-            <EvidenceImagePreview
-              storageKey={(detail.evidenceImagePath || requisition.evidenceImagePath)!}
-              lang={lang}
-            />
-          )}
-        </div>
-        <span>
-          {lang === "th" ? "ราคารวม:" : "Total:"}{" "}
-          <strong className="font-mono text-ink">฿{totalValue.toLocaleString()}</strong>
-        </span>
-      </div>
-
-      {linkedReturns.length > 0 && (
-        <div className="border-t border-line/60 pt-2 space-y-1.5">
-          <div className="text-[11px] font-semibold text-ink-muted">
-            {lang === "th" ? "ประวัติการคืน" : "Return History"}
+    <div className="border-t border-line bg-canvas/60 px-5 py-4 space-y-4 text-[12px]">
+      {/* Section 1: Borrowed items */}
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 text-[12px] font-semibold text-ink">
+            <Package className="h-3.5 w-3.5 text-accent" />
+            <span>
+              {lang === "th"
+                ? `รายการอะไหล่ที่เบิก (REQ-${requisition.id.slice(0, 8).toUpperCase()})`
+                : `Requisition Items (REQ-${requisition.id.slice(0, 8).toUpperCase()})`}
+            </span>
           </div>
-          {linkedReturns.map((ret) => {
-            const effectiveRetStatus = getEffectiveRequestStatus(ret);
-            const retDetail = returnDetailById.get(ret.id);
-            const isRetOwner =
-              !currentUserId ||
-              !ret.returnedBy ||
-              ret.returnedBy.toLowerCase() === currentUserId.toLowerCase();
-            const retDateLabel = ret.actualReturnDate || formatDateTime(ret.createdAt).slice(0, 10);
-            const lineSummaryText =
-              retDetail && retDetail.lines.length > 0
-                ? retDetail.lines
-                    .map((rLine) => {
-                      const reqLine =
-                        lineById.get(rLine.requisitionLineId.toLowerCase()) ??
-                        detail.lines.find(
-                          (dl) => dl.id.toLowerCase() === rLine.requisitionLineId.toLowerCase(),
-                        );
-                      const part = reqLine ? catalogById.get(reqLine.partId.toLowerCase()) : undefined;
-                      const cond = (rLine.condition ?? "good").toLowerCase();
-                      const condText =
-                        cond === "damaged"
-                          ? lang === "th"
-                            ? "ชำรุด"
-                            : "Damaged"
-                          : cond === "lost"
-                            ? lang === "th"
-                              ? "สูญหาย"
-                              : "Lost"
-                            : lang === "th"
-                              ? "สภาพดี"
-                              : "Good";
-                      const remarkSuffix = rLine.remark ? ` - ${rLine.remark}` : "";
-                      return `${part?.description || rLine.requisitionLineId.slice(0, 8)} × ${rLine.quantity}${part?.unit ? ` ${part.unit}` : ""} (${condText}${remarkSuffix})`;
-                    })
-                    .join(", ")
-                : `RET-${ret.id.slice(0, 8).toUpperCase()}`;
-
-            return (
-              <div
-                key={ret.id}
-                className="flex flex-wrap items-center justify-between gap-2 py-1 text-[11.5px]"
+          <div className="flex flex-wrap items-center gap-2">
+            {hasReturnableLeft && canCreateReturn && (
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                disabled={!isOwner}
+                title={
+                  !isOwner
+                    ? lang === "th"
+                      ? "ส่งคืนได้เฉพาะผู้ที่ขอเบิกใบนี้เท่านั้น"
+                      : "Only the requester can submit a return for this requisition"
+                    : undefined
+                }
+                onClick={() => onOpenReturnDrawer(requisition, detail.lines)}
+                className="h-7 gap-1.5 px-2.5 text-[11.5px]"
               >
-                <div className="min-w-0 flex-1 text-ink-muted">
-                  <span className="font-mono text-ink-faint">
-                    {lang === "th" ? `คืน ${retDateLabel}` : `Returned ${retDateLabel}`}
-                  </span>
-                  <span className="mx-1.5">·</span>
-                  <span className="text-ink">{lineSummaryText}</span>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <span
-                    className={cn(
-                      "rounded-full border px-2 py-0.5 text-[10px] font-semibold",
-                      effectiveRetStatus === "approved"
-                        ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                        : effectiveRetStatus === "rejected" || effectiveRetStatus === "expired"
-                          ? "border-rose-200 bg-rose-50 text-rose-800"
-                          : "border-amber-200 bg-amber-50 text-amber-800",
-                    )}
-                  >
-                    {getReturnStatusLabel(effectiveRetStatus, lang)}
-                  </span>
-                  {effectiveRetStatus === "pending" && canCancelReturn && isRetOwner && (
-                    <ConfirmPopover
-                      trigger={
-                        <button
-                          type="button"
-                          disabled={cancelReturnPending}
-                          className="cursor-pointer text-[11px] font-medium text-rose-700 hover:underline disabled:opacity-50"
+                <RotateCcw className="h-3.5 w-3.5" />
+                <span>{lang === "th" ? "ส่งคืนอะไหล่" : "Return Parts"}</span>
+              </Button>
+            )}
+            {(detail.evidenceImagePath || requisition.evidenceImagePath) && (
+              <EvidenceImagePreview
+                storageKey={(detail.evidenceImagePath || requisition.evidenceImagePath)!}
+                lang={lang}
+              />
+            )}
+          </div>
+        </div>
+
+        <div className="overflow-x-auto rounded-lg border border-line bg-surface">
+          <table className="w-full text-left text-[12px]">
+            <thead className="border-b border-line bg-chrome/60 text-[11px] font-semibold text-ink-muted">
+              <tr>
+                <th className="px-3 py-2">{lang === "th" ? "รายการอะไหล่" : "Part"}</th>
+                <th className="px-3 py-2">{lang === "th" ? "เงื่อนไขการคืน" : "Return Policy"}</th>
+                <th className="px-3 py-2">{lang === "th" ? "เบิก / คืนแล้ว / ค้างคืน" : "Issued / Ret / Left"}</th>
+                <th className="px-3 py-2 text-right">{lang === "th" ? "มูลค่า" : "Amount"}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line/60">
+              {detail.lines.map((line) => {
+                const part = catalogById.get(line.partId.toLowerCase());
+                const policy = part ? (part.returnPolicy ?? "none").toLowerCase() : "partial";
+                const policyBadge = getReturnPolicyBadge(policy, lang);
+                const summary = returnTotalsByLineId[line.id.toLowerCase()];
+                const returnedQty = summary?.approved ?? 0;
+                const pendingReturnQty = summary?.pending ?? 0;
+                const remainingQty = Math.max(
+                  0,
+                  roundQty(line.quantity - returnedQty - pendingReturnQty),
+                );
+
+                return (
+                  <tr key={line.id}>
+                    <td className="px-3 py-2">
+                      <div className="font-medium text-ink">{part?.description || line.partId}</div>
+                      {part?.partCode && (
+                        <div className="font-mono text-[10.5px] text-ink-faint">{part.partCode}</div>
+                      )}
+                    </td>
+                    <td className="px-3 py-2">
+                      <span
+                        className={cn(
+                          "inline-block rounded-full border px-2 py-0.5 text-[10.5px] font-semibold",
+                          policyBadge.className,
+                        )}
+                      >
+                        {policyBadge.label}
+                      </span>
+                    </td>
+                    <td className="px-3 py-2 font-mono text-ink-muted">
+                      {isApproved && policy !== "none" ? (
+                        <span>
+                          {line.quantity} / {returnedQty} /{" "}
+                          <strong className={remainingQty > 0 ? "text-amber-700" : "text-emerald-700"}>
+                            {remainingQty}
+                          </strong>
+                          {pendingReturnQty > 0 && (
+                            <span className="ml-1.5 text-indigo-700">
+                              ({lang === "th" ? `รอรับ ${pendingReturnQty}` : `pending ${pendingReturnQty}`})
+                            </span>
+                          )}
+                        </span>
+                      ) : (
+                        <span>
+                          {line.quantity} {part?.unit || ""}
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-3 py-2 text-right font-mono">
+                      <span className="text-ink-faint">
+                        {line.quantity} × ฿{line.unitPriceSnapshot.toLocaleString()} ={" "}
+                      </span>
+                      <strong className="text-ink">
+                        ฿{(line.quantity * line.unitPriceSnapshot).toLocaleString()}
+                      </strong>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="text-right text-[11.5px] text-ink-muted">
+          {lang === "th" ? "รวมมูลค่าใบขอเบิก:" : "Requisition Total:"}{" "}
+          <strong className="font-mono text-ink">฿{totalValue.toLocaleString()}</strong>
+        </div>
+      </div>
+
+      {/* Section 2: Return history */}
+      {linkedReturns.length > 0 && (
+        <div className="space-y-2 border-t border-line pt-3">
+          <div className="flex items-center gap-1.5 text-[12px] font-semibold text-indigo-800">
+            <RotateCcw className="h-3.5 w-3.5 text-indigo-600" />
+            <span>
+              {lang === "th"
+                ? `ประวัติการส่งคืน (${linkedReturns.length})`
+                : `Return History (${linkedReturns.length})`}
+            </span>
+          </div>
+
+          <div className="overflow-x-auto rounded-lg border border-line bg-surface">
+            <table className="w-full text-left text-[12px]">
+              <thead className="border-b border-line bg-chrome/60 text-[11px] font-semibold text-ink-muted">
+                <tr>
+                  <th className="px-3 py-2">{lang === "th" ? "เลขใบคืน" : "Return ID"}</th>
+                  <th className="px-3 py-2">{lang === "th" ? "วันที่คืนจริง" : "Return Date"}</th>
+                  <th className="px-3 py-2">{lang === "th" ? "รายการ & สภาพของ" : "Items & Condition"}</th>
+                  <th className="px-3 py-2">{lang === "th" ? "สถานะรับคืน" : "Return Status"}</th>
+                  <th className="px-3 py-2 text-right">{lang === "th" ? "จัดการ" : "Actions"}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line/60">
+                {linkedReturns.map((ret) => {
+                  const effectiveRetStatus = getEffectiveRequestStatus(ret);
+                  const retDetail = returnDetailById.get(ret.id);
+                  const isRetOwner =
+                    !currentUserId ||
+                    !ret.returnedBy ||
+                    ret.returnedBy.toLowerCase() === currentUserId.toLowerCase();
+                  const retDateLabel =
+                    ret.actualReturnDate || formatDateTime(ret.createdAt).slice(0, 10);
+
+                  return (
+                    <tr key={ret.id} className="align-top">
+                      <td className="px-3 py-2 font-mono font-semibold text-indigo-700 whitespace-nowrap">
+                        RET-{ret.id.slice(0, 8).toUpperCase()}
+                      </td>
+                      <td className="px-3 py-2 font-mono text-ink-muted whitespace-nowrap">
+                        <div>{retDateLabel}</div>
+                        {(ret.returnerName || ret.returnedByName) && (
+                          <div className="font-sans text-[11px] text-ink-faint">
+                            {ret.returnerName || ret.returnedByName}
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-3 py-2 space-y-1">
+                        {retDetail && retDetail.lines.length > 0 ? (
+                          retDetail.lines.map((rLine) => {
+                            const reqLine =
+                              lineById.get(rLine.requisitionLineId.toLowerCase()) ??
+                              detail.lines.find(
+                                (dl) =>
+                                  dl.id.toLowerCase() === rLine.requisitionLineId.toLowerCase(),
+                              );
+                            const part = reqLine
+                              ? catalogById.get(reqLine.partId.toLowerCase())
+                              : undefined;
+                            const cond = (rLine.condition ?? "good").toLowerCase();
+                            const condBadge =
+                              cond === "damaged"
+                                ? {
+                                    label: lang === "th" ? "ชำรุด" : "Damaged",
+                                    className: "border-rose-200 bg-rose-50 text-rose-700",
+                                  }
+                                : cond === "lost"
+                                  ? {
+                                      label: lang === "th" ? "สูญหาย" : "Lost",
+                                      className: "border-slate-300 bg-slate-100 text-slate-700",
+                                    }
+                                  : {
+                                      label: lang === "th" ? "สภาพดี" : "Good",
+                                      className: "border-emerald-200 bg-emerald-50 text-emerald-700",
+                                    };
+                            return (
+                              <div key={rLine.id} className="space-y-0.5">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="font-medium text-ink">
+                                    {part?.description || rLine.requisitionLineId.slice(0, 8)}
+                                  </span>
+                                  <span className="font-mono text-ink-muted">
+                                    × {rLine.quantity}
+                                    {part?.unit ? ` ${part.unit}` : ""}
+                                  </span>
+                                  <span
+                                    className={cn(
+                                      "rounded-full border px-1.5 py-0.2 text-[10px] font-semibold",
+                                      condBadge.className,
+                                    )}
+                                  >
+                                    {condBadge.label}
+                                  </span>
+                                </div>
+                                {rLine.remark && (
+                                  <div className="text-[11px] text-ink-muted">
+                                    {lang === "th" ? `หมายเหตุ: ${rLine.remark}` : `Remark: ${rLine.remark}`}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })
+                        ) : (
+                          <span className="text-ink-faint">—</span>
+                        )}
+                      </td>
+                      <td className="px-3 py-2 whitespace-nowrap">
+                        <span
+                          className={cn(
+                            "inline-flex items-center rounded-full border px-2 py-0.5 text-[10.5px] font-semibold",
+                            effectiveRetStatus === "approved"
+                              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                              : effectiveRetStatus === "rejected" || effectiveRetStatus === "expired"
+                                ? "border-rose-200 bg-rose-50 text-rose-800"
+                                : "border-amber-200 bg-amber-50 text-amber-800",
+                          )}
                         >
-                          {lang === "th" ? "ยกเลิกคืน" : "Cancel"}
-                        </button>
-                      }
-                      title={lang === "th" ? "ยืนยันยกเลิกใบแจ้งคืน?" : "Cancel this return?"}
-                      description={
-                        lang === "th"
-                          ? `ต้องการยกเลิกการส่งคืนวันที่ ${retDateLabel} ใช่หรือไม่?`
-                          : `Cancel return request from ${retDateLabel}?`
-                      }
-                      loading={cancelReturnPending}
-                      onConfirm={() => onCancelReturn(ret.id)}
-                    />
-                  )}
-                  {retDetail?.evidenceImagePath && (
-                    <EvidenceImagePreview storageKey={retDetail.evidenceImagePath} lang={lang} />
-                  )}
-                </div>
-              </div>
-            );
-          })}
+                          {getReturnStatusLabel(effectiveRetStatus, lang)}
+                        </span>
+                      </td>
+                      <td className="px-3 py-2 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center justify-end gap-2">
+                          {effectiveRetStatus === "pending" && canCancelReturn && isRetOwner && (
+                            <ConfirmPopover
+                              trigger={
+                                <button
+                                  type="button"
+                                  disabled={cancelReturnPending}
+                                  className="cursor-pointer rounded-[5px] border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100 transition disabled:opacity-50"
+                                >
+                                  {lang === "th" ? "ยกเลิกคืน" : "Cancel Return"}
+                                </button>
+                              }
+                              title={lang === "th" ? "ยืนยันยกเลิกใบแจ้งคืน?" : "Cancel this return?"}
+                              description={
+                                lang === "th"
+                                  ? `ต้องการยกเลิกใบแจ้งคืน RET-${ret.id.slice(0, 8).toUpperCase()} ใช่หรือไม่?`
+                                  : `Cancel return request RET-${ret.id.slice(0, 8).toUpperCase()}?`
+                              }
+                              loading={cancelReturnPending}
+                              onConfirm={() => onCancelReturn(ret.id)}
+                            />
+                          )}
+                          {retDetail?.evidenceImagePath && (
+                            <EvidenceImagePreview
+                              storageKey={retDetail.evidenceImagePath}
+                              lang={lang}
+                            />
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
     </div>
@@ -852,6 +993,12 @@ export function WarehouseRequisitionPanel({
     () => activeCatalog.filter((p) => p.available > 0).length,
     [activeCatalog],
   );
+  const pendingIssueCount = useMemo(
+    () =>
+      activeRequisitions.filter((r) => reqLifecycleMap.get(r.id)?.effectiveStatus === "pending")
+        .length,
+    [activeRequisitions, reqLifecycleMap],
+  );
   const outstandingCount = useMemo(
     () =>
       activeRequisitions.filter((r) => {
@@ -860,14 +1007,11 @@ export function WarehouseRequisitionPanel({
       }).length,
     [activeRequisitions, reqLifecycleMap],
   );
-  const pendingCount = useMemo(
+  const pendingReturnCount = useMemo(
     () =>
       activeRequisitions.filter((r) => {
         const lc = reqLifecycleMap.get(r.id);
-        return (
-          lc?.effectiveStatus === "pending" ||
-          (lc?.effectiveStatus === "approved" && lc.hasPendingReturn)
-        );
+        return lc?.effectiveStatus === "approved" && lc.hasPendingReturn;
       }).length,
     [activeRequisitions, reqLifecycleMap],
   );
@@ -903,11 +1047,14 @@ export function WarehouseRequisitionPanel({
     return activeRequisitions.filter((r) => {
       const lc = reqLifecycleMap.get(r.id);
       const effective = lc?.effectiveStatus ?? getEffectiveRequestStatus(r);
+      if (statusFilter === "pending_issue") {
+        return effective === "pending";
+      }
       if (statusFilter === "outstanding") {
         return effective === "approved" && (lc?.remainingCount ?? 0) > 0;
       }
-      if (statusFilter === "pending") {
-        return effective === "pending" || (effective === "approved" && Boolean(lc?.hasPendingReturn));
+      if (statusFilter === "pending_return") {
+        return effective === "approved" && Boolean(lc?.hasPendingReturn);
       }
       return true;
     });
@@ -1107,21 +1254,21 @@ export function WarehouseRequisitionPanel({
 
   return (
     <div className="space-y-4">
-      {/* Single Clean Card */}
+      {/* Main Requisition & Return Table Card */}
       <div className="rounded-xl border border-line bg-surface overflow-hidden shadow-2xs">
-        {/* Top Bar: Title + Simple Filter Pills + Request Button */}
+        {/* Top Bar: Title + Explicit Filters + Scope Indicator + Request Button */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3.5">
           <div className="flex flex-wrap items-center gap-3 min-w-0">
             <h3 className="font-display text-[16px] font-bold text-ink">
               {isWoScoped
                 ? lang === "th"
-                  ? "อะไหล่ในใบงานนี้"
-                  : "Parts in This Work Order"
+                  ? "ใบเบิก–คืนอะไหล่ในใบงานนี้"
+                  : "Work Order Parts & Returns"
                 : lang === "th"
-                  ? "รายการเบิกอะไหล่คลัง"
-                  : "Warehouse Requisitions"}
+                  ? "ใบเบิก–คืนอะไหล่คลังสินค้า"
+                  : "Warehouse Parts & Returns"}
             </h3>
-            <div className="inline-flex items-center gap-1 rounded-lg bg-chrome/70 p-0.5 text-[12px]">
+            <div className="inline-flex flex-wrap items-center gap-1 rounded-lg bg-chrome/70 p-0.5 text-[12px]">
               {(
                 [
                   {
@@ -1130,14 +1277,19 @@ export function WarehouseRequisitionPanel({
                     count: activeRequisitions.length,
                   },
                   {
+                    value: "pending_issue",
+                    label: lang === "th" ? "รออนุมัติเบิก" : "Pending Issue",
+                    count: pendingIssueCount,
+                  },
+                  {
                     value: "outstanding",
                     label: lang === "th" ? "ค้างคืน" : "To Return",
                     count: outstandingCount,
                   },
                   {
-                    value: "pending",
-                    label: lang === "th" ? "รออนุมัติ" : "Pending",
-                    count: pendingCount,
+                    value: "pending_return",
+                    label: lang === "th" ? "รอคลังรับคืน" : "Pending Return",
+                    count: pendingReturnCount,
                   },
                 ] as const
               ).map((opt) => {
@@ -1192,7 +1344,7 @@ export function WarehouseRequisitionPanel({
               <Package className="h-5 w-5" />
             </div>
             <p className="text-[14px] font-semibold text-ink">
-              {lang === "th" ? "ยังไม่มีรายการเบิกอะไหล่" : "No parts requested yet"}
+              {lang === "th" ? "ยังไม่มีรายการใบเบิกในหมวดนี้" : "No requisitions in this view"}
             </p>
             {canCreateRequisition && statusFilter === "all" && (
               <div className="pt-1">
@@ -1205,179 +1357,277 @@ export function WarehouseRequisitionPanel({
           </div>
         ) : (
           <>
-            <div className="divide-y divide-line">
-              {filteredRequisitions
-                .slice(
-                  (Math.min(reqPage, Math.max(1, Math.ceil(filteredRequisitions.length / LIST_PAGE_SIZE))) - 1) *
-                    LIST_PAGE_SIZE,
-                  Math.min(reqPage, Math.max(1, Math.ceil(filteredRequisitions.length / LIST_PAGE_SIZE))) *
-                    LIST_PAGE_SIZE,
-                )
-                .map((req) => {
-                  const isExpanded = expandedId === req.id;
-                  const lc = reqLifecycleMap.get(req.id);
-                  const effectiveStatus = lc?.effectiveStatus ?? getEffectiveRequestStatus(req);
-                  const linkedReturns = lc?.linkedReturns ?? [];
-                  const remainingCount = lc?.remainingCount ?? 0;
-                  const hasPendingReturn = lc?.hasPendingReturn ?? false;
-                  const isOverdue =
-                    effectiveStatus === "approved" &&
-                    remainingCount > 0 &&
-                    isExpectedReturnOverdue(req.expectedReturnDate);
-                  const reqDetail = reqDetailById.get(req.id);
-                  const firstLine = reqDetail?.lines[0];
-                  const firstPart = firstLine
-                    ? catalogById.get(firstLine.partId.toLowerCase())
-                    : undefined;
-                  const extraCount =
-                    reqDetail && reqDetail.lines.length > 1 ? reqDetail.lines.length - 1 : 0;
-                  const headline = firstLine
-                    ? `${firstPart?.description || firstLine.partId} × ${firstLine.quantity}${firstPart?.unit ? ` ${firstPart.unit}` : ""}`
-                    : `REQ-${req.id.slice(0, 8).toUpperCase()}`;
-                  const displayStatus = getRowDisplayStatus(
-                    { effectiveStatus, remainingCount, hasPendingReturn },
-                    lang,
-                  );
-                  const tone = getToneClasses(displayStatus.tone);
-                  const isOwner =
-                    !currentUserId ||
-                    !req.requestedBy ||
-                    req.requestedBy.toLowerCase() === currentUserId.toLowerCase();
-                  const actorName = req.borrowerName?.trim() || req.requestedByName?.trim() || "—";
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[780px] text-left text-[13px]">
+                <thead className="border-b border-line bg-chrome/60 text-[11.5px] font-semibold text-ink-muted">
+                  <tr>
+                    <th className="px-5 py-2.5">
+                      {lang === "th" ? "เลขใบเบิก / รายการอะไหล่" : "Requisition / Items"}
+                    </th>
+                    <th className="px-3 py-2.5 w-[140px]">
+                      {lang === "th" ? "ผู้เบิก" : "Borrower"}
+                    </th>
+                    <th className="px-3 py-2.5 w-[150px]">
+                      {lang === "th" ? "สถานะใบเบิก" : "Issue Status"}
+                    </th>
+                    <th className="px-3 py-2.5 w-[155px]">
+                      {lang === "th" ? "สถานะการคืน" : "Return Status"}
+                    </th>
+                    <th className="px-5 py-2.5 text-right w-[200px]">
+                      {lang === "th" ? "จัดการ" : "Actions"}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {filteredRequisitions
+                    .slice(
+                      (Math.min(reqPage, Math.max(1, Math.ceil(filteredRequisitions.length / LIST_PAGE_SIZE))) - 1) *
+                        LIST_PAGE_SIZE,
+                      Math.min(reqPage, Math.max(1, Math.ceil(filteredRequisitions.length / LIST_PAGE_SIZE))) *
+                        LIST_PAGE_SIZE,
+                    )
+                    .map((req) => {
+                      const isExpanded = expandedId === req.id;
+                      const lc = reqLifecycleMap.get(req.id);
+                      const effectiveStatus = lc?.effectiveStatus ?? getEffectiveRequestStatus(req);
+                      const linkedReturns = lc?.linkedReturns ?? [];
+                      const remainingCount = lc?.remainingCount ?? 0;
+                      const hasPendingReturn = lc?.hasPendingReturn ?? false;
+                      const isConsumableOnly = lc?.isConsumableOnly ?? false;
+                      const isOverdue =
+                        effectiveStatus === "approved" &&
+                        remainingCount > 0 &&
+                        isExpectedReturnOverdue(req.expectedReturnDate);
+                      const reqDetail = reqDetailById.get(req.id);
+                      const firstLine = reqDetail?.lines[0];
+                      const firstPart = firstLine
+                        ? catalogById.get(firstLine.partId.toLowerCase())
+                        : undefined;
+                      const extraCount =
+                        reqDetail && reqDetail.lines.length > 1 ? reqDetail.lines.length - 1 : 0;
+                      const itemSummary = firstLine
+                        ? `${firstPart?.description || firstLine.partId} × ${firstLine.quantity}${firstPart?.unit ? ` ${firstPart.unit}` : ""}`
+                        : null;
 
-                  return (
-                    <div key={req.id}>
-                      <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_130px_130px_auto] items-center gap-2 md:gap-4 px-5 py-3 hover:bg-accent-tint/20 transition">
-                        <button
-                          type="button"
-                          onClick={() => setExpandedId(isExpanded ? null : req.id)}
-                          className="min-w-0 text-left cursor-pointer"
-                        >
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="font-semibold text-[13.5px] text-ink truncate">
-                              {headline}
-                            </span>
-                            {extraCount > 0 && (
-                              <span className="rounded bg-chrome px-1.5 py-0.5 text-[11px] font-medium text-ink-muted shrink-0">
-                                +{extraCount}
-                              </span>
-                            )}
-                          </div>
-                          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11.5px] text-ink-faint">
-                            <span className="font-mono">{formatDateTime(req.createdAt).slice(0, 10)}</span>
-                            {isOverdue && req.expectedReturnDate && (
-                              <span className="font-semibold text-rose-700">
-                                {lang === "th"
-                                  ? `· เกินกำหนดคืน ${req.expectedReturnDate.slice(0, 10)}`
-                                  : `· Overdue ${req.expectedReturnDate.slice(0, 10)}`}
-                              </span>
-                            )}
-                          </div>
-                        </button>
+                      const issueBadge = getIssueStatusBadge(effectiveStatus, lang);
+                      const issueTone = getToneClasses(issueBadge.tone);
+                      const returnCol = getReturnColumnStatus(
+                        {
+                          effectiveStatus,
+                          hasDetail: Boolean(reqDetail),
+                          isConsumableOnly,
+                          remainingCount,
+                          hasPendingReturn,
+                        },
+                        lang,
+                      );
+                      const returnTone = returnCol ? getToneClasses(returnCol.tone) : null;
 
-                        <div className="text-[12.5px] text-ink-muted truncate">{actorName}</div>
+                      const isOwner =
+                        !currentUserId ||
+                        !req.requestedBy ||
+                        req.requestedBy.toLowerCase() === currentUserId.toLowerCase();
+                      const primaryBorrower =
+                        req.borrowerName?.trim() || req.requestedByName?.trim() || "—";
+                      const showSubmitter =
+                        Boolean(req.borrowerName?.trim()) &&
+                        Boolean(req.requestedByName?.trim()) &&
+                        req.borrowerName!.trim().toLowerCase() !==
+                          req.requestedByName!.trim().toLowerCase();
 
-                        <div>
-                          <span
-                            className={cn(
-                              "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold",
-                              tone.pill,
-                            )}
-                          >
-                            <span className={cn("h-1.5 w-1.5 rounded-full", tone.dot)} />
-                            {displayStatus.label}
-                          </span>
-                        </div>
-
-                        <div className="flex items-center justify-end gap-2 shrink-0">
-                          {effectiveStatus === "approved" &&
-                            remainingCount > 0 &&
-                            canCreateRequisition &&
-                            isOwner &&
-                            reqDetail && (
-                              <Button
+                      return (
+                        <Fragment key={req.id}>
+                          <tr className="hover:bg-accent-tint/20 transition align-middle">
+                            <td className="px-5 py-3">
+                              <button
                                 type="button"
-                                size="sm"
-                                variant="secondary"
-                                onClick={() => openReturnDrawer(req, reqDetail.lines)}
-                                className="h-7 gap-1 px-2.5 text-[11.5px]"
+                                onClick={() => setExpandedId(isExpanded ? null : req.id)}
+                                className="w-full text-left cursor-pointer space-y-0.5"
                               >
-                                <RotateCcw className="h-3 w-3" />
-                                <span>{lang === "th" ? "คืนของ" : "Return"}</span>
-                              </Button>
-                            )}
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <span className="font-mono text-[12px] font-bold text-accent shrink-0">
+                                    REQ-{req.id.slice(0, 8).toUpperCase()}
+                                  </span>
+                                  {itemSummary && (
+                                    <span className="font-medium text-[13px] text-ink truncate max-w-[320px]">
+                                      {itemSummary}
+                                    </span>
+                                  )}
+                                  {extraCount > 0 && (
+                                    <span className="rounded bg-chrome px-1.5 py-0.5 text-[10.5px] font-medium text-ink-muted shrink-0">
+                                      {lang === "th" ? `+อีก ${extraCount} รายการ` : `+${extraCount} more`}
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="flex flex-wrap items-center gap-x-2 text-[11px] text-ink-faint">
+                                  <span className="font-mono">
+                                    {lang === "th" ? "เบิก" : "Req"} {formatDateTime(req.createdAt)}
+                                  </span>
+                                  {req.expectedReturnDate && (
+                                    <span
+                                      className={cn(
+                                        "font-mono",
+                                        isOverdue ? "font-semibold text-rose-700" : "text-ink-muted",
+                                      )}
+                                    >
+                                      {lang === "th"
+                                        ? `· ${isOverdue ? "เกินกำหนดคืน" : "กำหนดคืน"} ${req.expectedReturnDate.slice(0, 10)}`
+                                        : `· ${isOverdue ? "Overdue" : "Due"} ${req.expectedReturnDate.slice(0, 10)}`}
+                                    </span>
+                                  )}
+                                  {req.note && (
+                                    <span className="truncate max-w-[260px] text-ink-muted">
+                                      · {req.note}
+                                    </span>
+                                  )}
+                                </div>
+                              </button>
+                            </td>
 
-                          {effectiveStatus === "pending" && canCreateRequisition && isOwner && (
-                            <ConfirmPopover
-                              trigger={
+                            <td className="px-3 py-3 text-[12.5px]">
+                              <div className="font-medium text-ink truncate">{primaryBorrower}</div>
+                              {showSubmitter && (
+                                <div className="text-[11px] text-ink-faint truncate">
+                                  {lang === "th"
+                                    ? `ผู้ทำรายการ: ${req.requestedByName}`
+                                    : `By: ${req.requestedByName}`}
+                                </div>
+                              )}
+                            </td>
+
+                            <td className="px-3 py-3 whitespace-nowrap">
+                              <span
+                                className={cn(
+                                  "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold",
+                                  issueTone.pill,
+                                )}
+                              >
+                                <span className={cn("h-1.5 w-1.5 rounded-full", issueTone.dot)} />
+                                {issueBadge.label}
+                              </span>
+                            </td>
+
+                            <td className="px-3 py-3 whitespace-nowrap">
+                              {returnCol && returnTone ? (
+                                <span
+                                  className={cn(
+                                    "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold",
+                                    returnTone.pill,
+                                  )}
+                                >
+                                  <span className={cn("h-1.5 w-1.5 rounded-full", returnTone.dot)} />
+                                  {returnCol.label}
+                                </span>
+                              ) : (
+                                <span className="text-[12px] text-ink-faint">
+                                  {effectiveStatus === "approved" && !reqDetail ? "…" : "—"}
+                                </span>
+                              )}
+                            </td>
+
+                            <td className="px-5 py-3 text-right whitespace-nowrap">
+                              <div className="inline-flex items-center justify-end gap-1.5">
+                                {effectiveStatus === "approved" &&
+                                  remainingCount > 0 &&
+                                  canCreateRequisition &&
+                                  isOwner &&
+                                  reqDetail && (
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="secondary"
+                                      onClick={() => openReturnDrawer(req, reqDetail.lines)}
+                                      className="h-7 gap-1 px-2.5 text-[11.5px]"
+                                    >
+                                      <RotateCcw className="h-3 w-3" />
+                                      <span>{lang === "th" ? "ส่งคืนอะไหล่" : "Return"}</span>
+                                    </Button>
+                                  )}
+
+                                {effectiveStatus === "pending" && canCreateRequisition && isOwner && (
+                                  <ConfirmPopover
+                                    trigger={
+                                      <button
+                                        type="button"
+                                        disabled={cancelRequisition.isPending}
+                                        className="cursor-pointer inline-flex items-center gap-1 rounded-[5px] border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100 transition disabled:opacity-50"
+                                      >
+                                        <XCircle className="h-3 w-3" />
+                                        <span>{lang === "th" ? "ยกเลิกเบิก" : "Cancel"}</span>
+                                      </button>
+                                    }
+                                    title={
+                                      lang === "th"
+                                        ? "ยืนยันยกเลิกใบขอเบิก?"
+                                        : "Cancel this requisition?"
+                                    }
+                                    description={
+                                      lang === "th"
+                                        ? `ต้องการยกเลิกใบขอเบิก REQ-${req.id.slice(0, 8).toUpperCase()} และคืนสต็อกที่จองไว้กลับเข้าคลังใช่หรือไม่?`
+                                        : `Cancel REQ-${req.id.slice(0, 8).toUpperCase()} and release its reserved stock?`
+                                    }
+                                    loading={cancelRequisition.isPending}
+                                    onConfirm={async () => {
+                                      try {
+                                        await cancelRequisition.mutateAsync(req.id);
+                                        toast.success(
+                                          lang === "th"
+                                            ? "ยกเลิกใบขอเบิกและคืนสต็อกที่จองไว้เรียบร้อย"
+                                            : "Requisition cancelled and reserved stock released",
+                                        );
+                                      } catch (err) {
+                                        toast.error(
+                                          err instanceof ApiError
+                                            ? err.message
+                                            : "Failed to cancel requisition",
+                                        );
+                                      }
+                                    }}
+                                  />
+                                )}
+
                                 <button
                                   type="button"
-                                  disabled={cancelRequisition.isPending}
-                                  className="cursor-pointer inline-flex items-center gap-1 rounded-[5px] border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100 transition disabled:opacity-50"
+                                  onClick={() => setExpandedId(isExpanded ? null : req.id)}
+                                  className="cursor-pointer inline-flex items-center gap-1 rounded-md border border-line bg-surface px-2 py-1 text-[11px] font-medium text-ink-muted hover:bg-chrome hover:text-ink transition"
                                 >
-                                  <XCircle className="h-3 w-3" />
-                                  <span>{lang === "th" ? "ยกเลิก" : "Cancel"}</span>
+                                  <span>{lang === "th" ? "รายละเอียด" : "Details"}</span>
+                                  <ChevronDown
+                                    className={cn(
+                                      "h-3.5 w-3.5 transition-transform",
+                                      isExpanded && "rotate-180 text-ink",
+                                    )}
+                                  />
                                 </button>
-                              }
-                              title={lang === "th" ? "ยืนยันยกเลิกใบขอเบิก?" : "Cancel this requisition?"}
-                              description={
-                                lang === "th"
-                                  ? `ต้องการยกเลิกใบขอเบิกนี้และคืนสต็อกที่จองไว้กลับเข้าคลังใช่หรือไม่?`
-                                  : `Cancel this requisition and release its reserved stock?`
-                              }
-                              loading={cancelRequisition.isPending}
-                              onConfirm={async () => {
-                                try {
-                                  await cancelRequisition.mutateAsync(req.id);
-                                  toast.success(
-                                    lang === "th"
-                                      ? "ยกเลิกใบขอเบิกเรียบร้อย"
-                                      : "Requisition cancelled",
-                                  );
-                                } catch (err) {
-                                  toast.error(
-                                    err instanceof ApiError ? err.message : "Failed to cancel requisition",
-                                  );
-                                }
-                              }}
-                            />
+                              </div>
+                            </td>
+                          </tr>
+
+                          {isExpanded && (
+                            <tr>
+                              <td colSpan={5} className="p-0">
+                                <RequisitionExpandedLines
+                                  requisition={req}
+                                  catalogById={catalogById}
+                                  lineById={activeLineById}
+                                  returnTotalsByLineId={returnTotalsByLineId}
+                                  linkedReturns={linkedReturns}
+                                  returnDetailById={returnDetailById}
+                                  canCreateReturn={canCreateRequisition}
+                                  canCancelReturn={canCreateRequisition}
+                                  cancelReturnPending={cancelReturn.isPending}
+                                  currentUserId={currentUserId}
+                                  onOpenReturnDrawer={openReturnDrawer}
+                                  onCancelReturn={handleCancelReturn}
+                                />
+                              </td>
+                            </tr>
                           )}
-
-                          <button
-                            type="button"
-                            onClick={() => setExpandedId(isExpanded ? null : req.id)}
-                            className="cursor-pointer rounded p-1 text-ink-faint hover:bg-chrome hover:text-ink transition"
-                            aria-label="Toggle requisition lines"
-                          >
-                            <ChevronDown
-                              className={cn(
-                                "h-4 w-4 transition-transform",
-                                isExpanded && "rotate-180 text-ink",
-                              )}
-                            />
-                          </button>
-                        </div>
-                      </div>
-
-                      {isExpanded && (
-                        <RequisitionExpandedLines
-                          requisition={req}
-                          catalogById={catalogById}
-                          lineById={activeLineById}
-                          returnTotalsByLineId={returnTotalsByLineId}
-                          linkedReturns={linkedReturns}
-                          returnDetailById={returnDetailById}
-                          canCreateReturn={canCreateRequisition}
-                          canCancelReturn={canCreateRequisition}
-                          cancelReturnPending={cancelReturn.isPending}
-                          currentUserId={currentUserId}
-                          onOpenReturnDrawer={openReturnDrawer}
-                          onCancelReturn={handleCancelReturn}
-                        />
-                      )}
-                    </div>
-                  );
-                })}
+                        </Fragment>
+                      );
+                    })}
+                </tbody>
+              </table>
             </div>
             {filteredRequisitions.length > LIST_PAGE_SIZE && (() => {
               const totalReqPages = Math.max(1, Math.ceil(filteredRequisitions.length / LIST_PAGE_SIZE));
