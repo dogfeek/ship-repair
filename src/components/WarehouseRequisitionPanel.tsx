@@ -47,13 +47,14 @@ import {
   type InventoryCatalogPart,
   type InventoryRequisition,
   type InventoryRequisitionLine,
+  type InventoryReturn,
+  type InventoryReturnDetail,
   type ReturnCondition,
   type ReturnLineSummary,
 } from "@/api/inventory-requisitions.ts";
 import { cn } from "@/lib/utils.ts";
 
-type PanelView = "requisitions" | "returns";
-type ReqStatusFilter = "all" | "pending" | "approved" | "closed";
+type ReqStatusFilter = "all" | "pending" | "outstanding" | "pending_return" | "done" | "closed";
 type CatalogTab = "in_stock" | "selected" | "all";
 const CATALOG_PAGE_SIZE = 10;
 const LIST_PAGE_SIZE = 20;
@@ -317,17 +318,29 @@ function EvidenceImagePreview({
 function RequisitionExpandedLines({
   requisition,
   catalogById,
+  lineById,
   returnTotalsByLineId,
+  linkedReturns,
+  returnDetailById,
   canCreateReturn,
+  canCancelReturn,
+  cancelReturnPending,
   currentUserId,
   onOpenReturnDrawer,
+  onCancelReturn,
 }: {
   requisition: InventoryRequisition;
   catalogById: Map<string, InventoryCatalogPart>;
+  lineById: Map<string, InventoryRequisitionLine>;
   returnTotalsByLineId: Record<string, ReturnLineSummary>;
+  linkedReturns: InventoryReturn[];
+  returnDetailById: Map<string, InventoryReturnDetail>;
   canCreateReturn: boolean;
+  canCancelReturn: boolean;
+  cancelReturnPending: boolean;
   currentUserId: string | null;
   onOpenReturnDrawer: (req: InventoryRequisition, lines: InventoryRequisitionLine[]) => void;
+  onCancelReturn: (returnId: string) => Promise<void>;
 }) {
   const { lang } = useLanguage();
   const { data: detail, isLoading } = useInventoryRequisitionDetail(requisition.id);
@@ -371,7 +384,7 @@ function RequisitionExpandedLines({
     requisition.requestedBy.toLowerCase() === currentUserId.toLowerCase();
 
   return (
-    <div className="border-t border-line bg-canvas/60 px-5 py-3 space-y-2.5">
+    <div className="border-t border-line bg-canvas/60 px-5 py-3 space-y-3">
       <div className="divide-y divide-line/60 rounded-lg border border-line bg-surface px-3">
         {detail.lines.map((line) => {
           const part = catalogById.get(line.partId.toLowerCase());
@@ -459,6 +472,211 @@ function RequisitionExpandedLines({
           storageKey={(detail.evidenceImagePath || requisition.evidenceImagePath)!}
           lang={lang}
         />
+      )}
+
+      {linkedReturns.length > 0 && (
+        <div className="space-y-2 border-t border-line/70 pt-3">
+          <div className="flex items-center gap-1.5 text-[11.5px] font-semibold text-indigo-800">
+            <RotateCcw className="h-3.5 w-3.5 text-indigo-600" />
+            <span>
+              {lang === "th"
+                ? `ประวัติการส่งคืนของใบเบิกนี้ (${linkedReturns.length})`
+                : `Return History (${linkedReturns.length})`}
+            </span>
+          </div>
+          <div className="space-y-2">
+            {linkedReturns.map((ret) => {
+              const effectiveRetStatus = getEffectiveRequestStatus(ret);
+              const retDetail = returnDetailById.get(ret.id);
+              const isRetOwner =
+                !currentUserId ||
+                !ret.returnedBy ||
+                ret.returnedBy.toLowerCase() === currentUserId.toLowerCase();
+              return (
+                <div
+                  key={ret.id}
+                  className="rounded-lg border border-indigo-200/70 bg-surface p-3 space-y-2"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="inline-flex items-center gap-1 font-mono text-[12px] font-bold text-indigo-700">
+                          <RotateCcw className="h-3 w-3 text-indigo-600" />
+                          <span>RET-{ret.id.slice(0, 8).toUpperCase()}</span>
+                        </span>
+                        <span
+                          className={cn(
+                            "inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-semibold",
+                            effectiveRetStatus === "approved"
+                              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                              : effectiveRetStatus === "rejected" || effectiveRetStatus === "expired"
+                                ? "border-rose-200 bg-rose-50 text-rose-800"
+                                : "border-amber-200 bg-amber-50 text-amber-800",
+                          )}
+                        >
+                          <span
+                            className={cn(
+                              "h-1.5 w-1.5 rounded-full",
+                              effectiveRetStatus === "approved"
+                                ? "bg-emerald-500"
+                                : effectiveRetStatus === "rejected" || effectiveRetStatus === "expired"
+                                  ? "bg-rose-500"
+                                  : "bg-amber-500",
+                            )}
+                          />
+                          {getReturnStatusLabel(effectiveRetStatus, lang)}
+                        </span>
+                        {ret.returnedByName && (
+                          <span className="text-[12px] font-medium text-ink">
+                            {ret.returnedByName}
+                          </span>
+                        )}
+                        {ret.returnerName &&
+                          ret.returnerName.trim().toLowerCase() !==
+                            (ret.returnedByName ?? "").trim().toLowerCase() && (
+                            <span className="rounded bg-chrome px-1.5 py-0.2 text-[10.5px] text-ink-muted">
+                              {lang === "th"
+                                ? `ผู้คืน: ${ret.returnerName}`
+                                : `Returner: ${ret.returnerName}`}
+                            </span>
+                          )}
+                      </div>
+                      <div className="font-mono text-[11px] text-ink-faint flex flex-wrap items-center gap-x-2">
+                        <span>{formatDateTime(ret.createdAt)}</span>
+                        {ret.actualReturnDate && (
+                          <span className="text-ink-muted">
+                            {lang === "th"
+                              ? `· คืนจริง ${ret.actualReturnDate}`
+                              : `· Returned ${ret.actualReturnDate}`}
+                          </span>
+                        )}
+                        {ret.reviewedByName &&
+                        ret.reviewedByName.trim().toLowerCase() !==
+                          (ret.returnedByName ?? "").trim().toLowerCase()
+                          ? lang === "th"
+                            ? `· ตรวจสอบโดย ${ret.reviewedByName}`
+                            : `· Reviewed by ${ret.reviewedByName}`
+                          : ""}
+                      </div>
+                      {ret.note && (
+                        <div className="text-[11.5px] text-ink-muted">{ret.note}</div>
+                      )}
+                    </div>
+
+                    {effectiveRetStatus === "pending" && canCancelReturn && isRetOwner && (
+                      <ConfirmPopover
+                        trigger={
+                          <button
+                            type="button"
+                            disabled={cancelReturnPending}
+                            className="cursor-pointer inline-flex items-center gap-1 rounded-[5px] border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100 transition disabled:opacity-50"
+                          >
+                            <XCircle className="h-3 w-3" />
+                            <span>{lang === "th" ? "ยกเลิกใบคืน" : "Cancel Return"}</span>
+                          </button>
+                        }
+                        title={lang === "th" ? "ยืนยันยกเลิกใบแจ้งคืน?" : "Cancel this return?"}
+                        description={
+                          lang === "th"
+                            ? `ต้องการยกเลิกใบแจ้งคืน RET-${ret.id.slice(0, 8).toUpperCase()} ใช่หรือไม่?`
+                            : `Cancel return request RET-${ret.id.slice(0, 8).toUpperCase()}?`
+                        }
+                        loading={cancelReturnPending}
+                        onConfirm={() => onCancelReturn(ret.id)}
+                      />
+                    )}
+                  </div>
+
+                  {retDetail && retDetail.lines.length > 0 && (
+                    <div className="divide-y divide-line/60 rounded border border-line/70 bg-canvas/50 px-2.5">
+                      {retDetail.lines.map((rLine) => {
+                        const cond = (rLine.condition ?? "good").toLowerCase();
+                        const condBadge =
+                          cond === "damaged"
+                            ? {
+                                label: lang === "th" ? "ชำรุด" : "Damaged",
+                                className: "border-rose-200 bg-rose-50 text-rose-700",
+                              }
+                            : cond === "lost"
+                              ? {
+                                  label: lang === "th" ? "สูญหาย" : "Lost",
+                                  className: "border-slate-300 bg-slate-100 text-slate-700",
+                                }
+                              : {
+                                  label: lang === "th" ? "สภาพดี" : "Good",
+                                  className: "border-emerald-200 bg-emerald-50 text-emerald-700",
+                                };
+                        const isAutoWithheld = Boolean(
+                          rLine.remark && /\[AUTO-WITHHELD\]/i.test(rLine.remark),
+                        );
+                        const reqLine =
+                          lineById.get(rLine.requisitionLineId.toLowerCase()) ??
+                          detail.lines.find(
+                            (dl) => dl.id.toLowerCase() === rLine.requisitionLineId.toLowerCase(),
+                          );
+                        const part = reqLine ? catalogById.get(reqLine.partId.toLowerCase()) : undefined;
+                        return (
+                          <div key={rLine.id} className="py-1.5 space-y-1 text-[11.5px]">
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                                {part ? (
+                                  <>
+                                    <span className="font-medium text-ink truncate">
+                                      {part.description}
+                                    </span>
+                                    {part.partCode && (
+                                      <span className="font-mono text-[10.5px] text-ink-faint shrink-0">
+                                        {part.partCode}
+                                      </span>
+                                    )}
+                                  </>
+                                ) : (
+                                  <span className="font-mono text-ink-muted truncate">
+                                    {lang === "th" ? "รายการเบิกอ้างอิง:" : "Req Line:"}{" "}
+                                    {rLine.requisitionLineId.slice(0, 8).toUpperCase()}
+                                  </span>
+                                )}
+                                <span
+                                  className={cn(
+                                    "shrink-0 rounded-full border px-1.5 py-0.2 text-[10px] font-semibold",
+                                    condBadge.className,
+                                  )}
+                                >
+                                  {condBadge.label}
+                                </span>
+                              </div>
+                              <span className="font-mono font-semibold text-ink shrink-0">
+                                {lang === "th"
+                                  ? `คืน ${rLine.quantity}${part?.unit ? ` ${part.unit}` : ""}`
+                                  : `Qty ${rLine.quantity}${part?.unit ? ` ${part.unit}` : ""}`}
+                              </span>
+                            </div>
+                            {rLine.remark && (
+                              <div
+                                className={cn(
+                                  "rounded border px-2 py-1 text-[11px]",
+                                  isAutoWithheld
+                                    ? "border-amber-300 bg-amber-50 text-amber-900"
+                                    : "border-line/70 bg-surface text-ink-muted",
+                                )}
+                              >
+                                {rLine.remark}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {retDetail?.evidenceImagePath && (
+                    <EvidenceImagePreview storageKey={retDetail.evidenceImagePath} lang={lang} />
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
       )}
     </div>
   );
@@ -647,7 +865,6 @@ export function WarehouseRequisitionPanel({
   const cancelReturn = useCancelInventoryReturn();
 
   const [scopeFilter, setScopeFilter] = useState<"wo" | "all">(workOrderNumber ? "wo" : "all");
-  const [panelView, setPanelView] = useState<PanelView>("requisitions");
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [catalogTab, setCatalogTab] = useState<CatalogTab>("in_stock");
@@ -656,9 +873,8 @@ export function WarehouseRequisitionPanel({
   const [qtyDraftText, setQtyDraftText] = useState<Record<string, string>>({});
   const [statusFilter, setStatusFilter] = useState<ReqStatusFilter>("all");
   const [reqPage, setReqPage] = useState(1);
-  const [retPage, setRetPage] = useState(1);
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [expandedReturnId, setExpandedReturnId] = useState<string | null>(null);
+  const [expandedOrphanReturnId, setExpandedOrphanReturnId] = useState<string | null>(null);
   const [returnTarget, setReturnTarget] = useState<{
     requisition: InventoryRequisition;
     lines: InventoryRequisitionLine[];
@@ -683,7 +899,6 @@ export function WarehouseRequisitionPanel({
   useEffect(() => {
     setScopeFilter(workOrderNumber ? "wo" : "all");
     setReqPage(1);
-    setRetPage(1);
   }, [workOrderNumber]);
 
   useEffect(() => {
@@ -700,23 +915,37 @@ export function WarehouseRequisitionPanel({
     return requisitions.filter((r) => matchesWorkOrderNote(r.note, workOrderNumber));
   }, [requisitions, workOrderNumber]);
 
-  const woReqIds = useMemo(() => woRequisitions.map((r) => r.id), [woRequisitions]);
+  const isWoScoped = Boolean(workOrderNumber) && scopeFilter === "wo";
+  const activeRequisitions = isWoScoped ? woRequisitions : requisitions;
+  const activeReqIds = useMemo(() => activeRequisitions.map((r) => r.id), [activeRequisitions]);
   const allReturnIds = useMemo(() => returns.map((r) => r.id), [returns]);
 
   const {
-    lineIdSet: woLineIdSet,
-    lineById: woLineById,
-    isLoading: woLinesLoading,
-  } = useRequisitionLinesLookup(woReqIds, {
-    enabled: canReadRequisitions && Boolean(workOrderNumber) && woReqIds.length > 0,
+    lineById: activeLineById,
+    detailById: reqDetailById,
+  } = useRequisitionLinesLookup(activeReqIds, {
+    enabled: canReadRequisitions && activeReqIds.length > 0,
   });
 
-  const { detailById: returnDetailById, isLoading: returnDetailsLoading } = useReturnDetailsLookup(
+  const { detailById: returnDetailById } = useReturnDetailsLookup(
     allReturnIds,
     {
-      enabled: canReadRequisitions && Boolean(workOrderNumber) && allReturnIds.length > 0,
+      enabled: canReadRequisitions && allReturnIds.length > 0,
     },
   );
+
+  const woLineIdSet = useMemo(() => {
+    const set = new Set<string>();
+    for (const req of woRequisitions) {
+      const detail = reqDetailById.get(req.id);
+      if (!detail) continue;
+      for (const line of detail.lines) {
+        const lower = line.id.toLowerCase();
+        if (lower) set.add(lower);
+      }
+    }
+    return set;
+  }, [woRequisitions, reqDetailById]);
 
   const woReturns = useMemo(() => {
     if (!workOrderNumber) return returns;
@@ -728,12 +957,36 @@ export function WarehouseRequisitionPanel({
     });
   }, [returns, workOrderNumber, returnDetailById, woLineIdSet]);
 
-  const isWoScoped = Boolean(workOrderNumber) && scopeFilter === "wo";
-  const activeRequisitions = isWoScoped ? woRequisitions : requisitions;
   const activeReturns = isWoScoped ? woReturns : returns;
-  const isReturnsLoading =
-    returnsLoading ||
-    (isWoScoped && woRequisitions.length > 0 && (woLinesLoading || returnDetailsLoading));
+
+  const { returnsByRequisitionId, orphanReturns } = useMemo(() => {
+    const byReq = new Map<string, InventoryReturn[]>();
+    const activeReqIdSet = new Set(activeRequisitions.map((r) => r.id));
+    const linkedReturnIds = new Set<string>();
+
+    for (const ret of activeReturns) {
+      const detail = returnDetailById.get(ret.id);
+      if (!detail) continue;
+      const matchedReqIds = new Set<string>();
+      for (const rLine of detail.lines) {
+        const reqLine = activeLineById.get(rLine.requisitionLineId.toLowerCase());
+        if (reqLine && activeReqIdSet.has(reqLine.requisitionId)) {
+          matchedReqIds.add(reqLine.requisitionId);
+        }
+      }
+      if (matchedReqIds.size > 0) {
+        linkedReturnIds.add(ret.id);
+        for (const reqId of matchedReqIds) {
+          const list = byReq.get(reqId) ?? [];
+          list.push(ret);
+          byReq.set(reqId, list);
+        }
+      }
+    }
+
+    const orphans = activeReturns.filter((r) => !linkedReturnIds.has(r.id));
+    return { returnsByRequisitionId: byReq, orphanReturns: orphans };
+  }, [activeRequisitions, activeReturns, returnDetailById, activeLineById]);
 
   const quickTechNames = useMemo(() => {
     const seen = new Set<string>();
@@ -760,17 +1013,98 @@ export function WarehouseRequisitionPanel({
     return map;
   }, [catalog]);
 
+  const reqLifecycleMap = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        effectiveStatus: string;
+        linkedReturns: InventoryReturn[];
+        remainingCount: number;
+        hasPendingReturn: boolean;
+        isConsumableOnly: boolean;
+        isFullyReturned: boolean;
+      }
+    >();
+    for (const req of activeRequisitions) {
+      const effectiveStatus = getEffectiveRequestStatus(req);
+      const linkedReturns = returnsByRequisitionId.get(req.id) ?? [];
+      const hasPendingRetDoc = linkedReturns.some(
+        (r) => getEffectiveRequestStatus(r) === "pending",
+      );
+      const reqDetail = reqDetailById.get(req.id);
+      let returnableCount = 0;
+      let remainingCount = 0;
+      let pendingLineCount = 0;
+
+      if (reqDetail) {
+        for (const line of reqDetail.lines) {
+          const part = catalogById.get(line.partId.toLowerCase());
+          const policy = part ? (part.returnPolicy ?? "none").toLowerCase() : "partial";
+          if (policy === "none") continue;
+          returnableCount++;
+          const summary = returnTotalsByLineId[line.id.toLowerCase()];
+          const approved = summary?.approved ?? 0;
+          const pending = summary?.pending ?? 0;
+          if (pending > 0) pendingLineCount++;
+          if (roundQty(line.quantity - approved - pending) > 0) {
+            remainingCount++;
+          }
+        }
+      }
+
+      const hasPendingReturn = hasPendingRetDoc || pendingLineCount > 0;
+      const isConsumableOnly = Boolean(reqDetail) && returnableCount === 0;
+      const isFullyReturned =
+        Boolean(reqDetail) &&
+        returnableCount > 0 &&
+        remainingCount === 0 &&
+        !hasPendingReturn;
+
+      map.set(req.id, {
+        effectiveStatus,
+        linkedReturns,
+        remainingCount,
+        hasPendingReturn,
+        isConsumableOnly,
+        isFullyReturned,
+      });
+    }
+    return map;
+  }, [activeRequisitions, returnsByRequisitionId, reqDetailById, catalogById, returnTotalsByLineId]);
+
   const inStockCount = useMemo(
     () => activeCatalog.filter((p) => p.available > 0).length,
     [activeCatalog],
   );
   const pendingCount = useMemo(
-    () => activeRequisitions.filter((r) => getEffectiveRequestStatus(r) === "pending").length,
-    [activeRequisitions],
+    () =>
+      activeRequisitions.filter((r) => reqLifecycleMap.get(r.id)?.effectiveStatus === "pending")
+        .length,
+    [activeRequisitions, reqLifecycleMap],
   );
-  const approvedCount = useMemo(
-    () => activeRequisitions.filter((r) => getEffectiveRequestStatus(r) === "approved").length,
-    [activeRequisitions],
+  const outstandingCount = useMemo(
+    () =>
+      activeRequisitions.filter((r) => {
+        const lc = reqLifecycleMap.get(r.id);
+        return lc?.effectiveStatus === "approved" && lc.remainingCount > 0;
+      }).length,
+    [activeRequisitions, reqLifecycleMap],
+  );
+  const pendingReturnCount = useMemo(
+    () =>
+      activeRequisitions.filter((r) => {
+        const lc = reqLifecycleMap.get(r.id);
+        return lc?.effectiveStatus === "approved" && lc.hasPendingReturn;
+      }).length,
+    [activeRequisitions, reqLifecycleMap],
+  );
+  const doneCount = useMemo(
+    () =>
+      activeRequisitions.filter((r) => {
+        const lc = reqLifecycleMap.get(r.id);
+        return lc?.effectiveStatus === "approved" && (lc.isConsumableOnly || lc.isFullyReturned);
+      }).length,
+    [activeRequisitions, reqLifecycleMap],
   );
 
   const filteredCatalog = useMemo(() => {
@@ -802,13 +1136,18 @@ export function WarehouseRequisitionPanel({
 
   const filteredRequisitions = useMemo(() => {
     return activeRequisitions.filter((r) => {
-      const effective = getEffectiveRequestStatus(r);
+      const lc = reqLifecycleMap.get(r.id);
+      const effective = lc?.effectiveStatus ?? getEffectiveRequestStatus(r);
       if (statusFilter === "pending") return effective === "pending";
-      if (statusFilter === "approved") return effective === "approved";
+      if (statusFilter === "outstanding") return effective === "approved" && (lc?.remainingCount ?? 0) > 0;
+      if (statusFilter === "pending_return") return effective === "approved" && Boolean(lc?.hasPendingReturn);
+      if (statusFilter === "done") {
+        return effective === "approved" && Boolean(lc?.isConsumableOnly || lc?.isFullyReturned);
+      }
       if (statusFilter === "closed") return effective === "rejected" || effective === "expired";
       return true;
     });
-  }, [activeRequisitions, statusFilter]);
+  }, [activeRequisitions, reqLifecycleMap, statusFilter]);
 
   const draftEntries = useMemo(() => {
     return Object.entries(selectedQtyMap)
@@ -977,6 +1316,7 @@ export function WarehouseRequisitionPanel({
           ? "ส่งคำขอคืนอะไหล่ไปยังคลังสินค้าเรียบร้อย รอคลังตรวจสอบรับคืน"
           : "Return request submitted for warehouse approval",
       );
+      const targetReqId = returnTarget?.requisition.id ?? null;
       setReturnQtyMap({});
       setReturnConditionMap({});
       setReturnRemarkMap({});
@@ -984,9 +1324,20 @@ export function WarehouseRequisitionPanel({
       setReturnNote("");
       resetRetEvidence();
       setReturnTarget(null);
-      setPanelView("returns");
+      if (targetReqId) setExpandedId(targetReqId);
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Failed to submit return request");
+    }
+  };
+
+  const handleCancelReturn = async (returnId: string) => {
+    try {
+      await cancelReturn.mutateAsync(returnId);
+      toast.success(
+        lang === "th" ? "ยกเลิกใบแจ้งคืนเรียบร้อย" : "Return request cancelled",
+      );
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Failed to cancel return");
     }
   };
 
@@ -999,7 +1350,7 @@ export function WarehouseRequisitionPanel({
             <Package className="h-4.5 w-4.5" />
           </div>
           <h3 className="font-display text-[17px] font-bold text-ink truncate">
-            {lang === "th" ? "เบิกอะไหล่จากคลังสินค้า" : "Warehouse Parts Requisition"}
+            {lang === "th" ? "เบิก–คืนอะไหล่คลังสินค้า" : "Warehouse Parts & Returns"}
           </h3>
         </div>
 
@@ -1012,13 +1363,12 @@ export function WarehouseRequisitionPanel({
               onChange={(val) => {
                 setScopeFilter(val);
                 setReqPage(1);
-                setRetPage(1);
               }}
               options={[
                 {
                   value: "wo",
                   label: lang === "th" ? "เฉพาะใบงานนี้" : "This WO",
-                  count: woRequisitions.length + woReturns.length,
+                  count: woRequisitions.length,
                 },
                 {
                   value: "all",
@@ -1042,255 +1392,29 @@ export function WarehouseRequisitionPanel({
         </div>
       </div>
 
-      {/* Requisitions & Returns List Card */}
+      {/* Unified Requisition -> Return Lifecycle Card */}
       <div className="rounded-xl border border-line bg-surface overflow-hidden shadow-2xs">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-canvas/50 px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-canvas/50 px-4 py-3 overflow-x-auto no-scrollbar">
           <SegmentedControl
             size="sm"
-            ariaLabel={lang === "th" ? "ประเภทเอกสารคลัง" : "Warehouse document type"}
-            value={panelView}
-            onChange={setPanelView}
+            ariaLabel={lang === "th" ? "กรองสถานะเบิก–คืนอะไหล่" : "Filter requisition lifecycle"}
+            value={statusFilter}
+            onChange={(val) => {
+              setStatusFilter(val);
+              setReqPage(1);
+            }}
             options={[
-              {
-                value: "requisitions",
-                label: lang === "th" ? "ใบขอเบิก" : "Requisitions",
-                count: activeRequisitions.length,
-              },
-              {
-                value: "returns",
-                label: lang === "th" ? "ใบแจ้งคืน" : "Returns",
-                count: activeReturns.length,
-              },
+              { value: "all", label: lang === "th" ? "ทั้งหมด" : "All", count: activeRequisitions.length },
+              { value: "pending", label: lang === "th" ? "รออนุมัติเบิก" : "Pending Issue", count: pendingCount },
+              { value: "outstanding", label: lang === "th" ? "ค้างคืน" : "To Return", count: outstandingCount },
+              { value: "pending_return", label: lang === "th" ? "รอตรวจรับคืน" : "Pending Return", count: pendingReturnCount },
+              { value: "done", label: lang === "th" ? "เสร็จสิ้น" : "Done", count: doneCount },
+              { value: "closed", label: lang === "th" ? "ปฏิเสธ/หมดอายุ" : "Closed" },
             ]}
           />
-
-          {panelView === "requisitions" && (
-            <SegmentedControl
-              size="sm"
-              ariaLabel={lang === "th" ? "กรองสถานะใบขอเบิก" : "Filter requisition status"}
-              value={statusFilter}
-              onChange={(val) => {
-                setStatusFilter(val);
-                setReqPage(1);
-              }}
-              options={[
-                { value: "all", label: lang === "th" ? "ทั้งหมด" : "All", count: activeRequisitions.length },
-                { value: "pending", label: lang === "th" ? "รอคลังอนุมัติ" : "Pending", count: pendingCount },
-                { value: "approved", label: lang === "th" ? "จ่ายของแล้ว" : "Issued", count: approvedCount },
-                { value: "closed", label: lang === "th" ? "ปฏิเสธ/หมดอายุ" : "Closed" },
-              ]}
-            />
-          )}
         </div>
 
-        {panelView === "returns" ? (
-          isReturnsLoading ? (
-            <div className="p-8 text-center text-[13px] text-ink-muted">
-              {lang === "th" ? "กำลังโหลดรายการใบแจ้งคืน..." : "Loading return requests..."}
-            </div>
-          ) : activeReturns.length === 0 ? (
-            <div className="px-6 py-12 text-center space-y-2">
-              <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-chrome text-ink-faint">
-                <RotateCcw className="h-5 w-5" />
-              </div>
-              <p className="text-[14px] font-semibold text-ink">
-                {lang === "th" ? "ยังไม่มีใบแจ้งคืนอะไหล่" : "No return requests yet"}
-              </p>
-              <p className="mx-auto max-w-md text-[12.5px] text-ink-muted">
-                {isWoScoped
-                  ? lang === "th"
-                    ? "ยังไม่มีใบแจ้งคืนที่ผูกกับใบสั่งงานนี้"
-                    : "No return requests linked to this work order yet."
-                  : lang === "th"
-                    ? "สำหรับอะไหล่ที่มีนโยบายคืนคลัง สามารถกดปุ่ม 'ส่งคืนอะไหล่' จากใบขอเบิกที่อนุมัติแล้วได้เลย"
-                    : "For returnable parts, open an approved requisition and click 'Return Parts'."}
-              </p>
-            </div>
-          ) : (
-            <>
-              <div className="divide-y divide-line">
-                {activeReturns
-                  .slice((Math.min(retPage, Math.max(1, Math.ceil(activeReturns.length / LIST_PAGE_SIZE))) - 1) * LIST_PAGE_SIZE, Math.min(retPage, Math.max(1, Math.ceil(activeReturns.length / LIST_PAGE_SIZE))) * LIST_PAGE_SIZE)
-                  .map((ret) => {
-                const isExpanded = expandedReturnId === ret.id;
-                const effectiveRetStatus = getEffectiveRequestStatus(ret);
-                return (
-                  <div key={ret.id}>
-                    <div className="flex w-full items-center justify-between gap-3 px-4 py-3 hover:bg-accent-tint/20 transition">
-                      <button
-                        type="button"
-                        onClick={() => setExpandedReturnId(isExpanded ? null : ret.id)}
-                        className="min-w-0 flex-1 text-left cursor-pointer"
-                      >
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="inline-flex items-center gap-1.5 font-mono text-[12.5px] font-bold text-indigo-700">
-                            <RotateCcw className="h-3.5 w-3.5 text-indigo-600 shrink-0" />
-                            <span>RET-{ret.id.slice(0, 8).toUpperCase()}</span>
-                          </span>
-                          <span
-                            className={cn(
-                              "inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10.5px] font-semibold",
-                              effectiveRetStatus === "approved"
-                                ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                                : effectiveRetStatus === "rejected" || effectiveRetStatus === "expired"
-                                  ? "border-rose-200 bg-rose-50 text-rose-800"
-                                  : "border-amber-200 bg-amber-50 text-amber-800",
-                            )}
-                          >
-                            <span
-                              className={cn(
-                                "h-1.5 w-1.5 rounded-full",
-                                effectiveRetStatus === "approved"
-                                  ? "bg-emerald-500"
-                                  : effectiveRetStatus === "rejected" || effectiveRetStatus === "expired"
-                                    ? "bg-rose-500"
-                                    : "bg-amber-500",
-                              )}
-                            />
-                            {getReturnStatusLabel(effectiveRetStatus, lang)}
-                          </span>
-                          {ret.returnedByName && (
-                            <span className="text-[12.5px] font-medium text-ink">
-                              {ret.returnedByName}
-                            </span>
-                          )}
-                          {ret.returnerName &&
-                          ret.returnerName.trim().toLowerCase() !==
-                            (ret.returnedByName ?? "").trim().toLowerCase() && (
-                            <span className="rounded bg-chrome px-1.5 py-0.2 text-[10.5px] text-ink-muted">
-                              {lang === "th" ? `ผู้คืน: ${ret.returnerName}` : `Returner: ${ret.returnerName}`}
-                            </span>
-                          )}
-                        </div>
-                        <div className="font-mono text-[11px] text-ink-faint mt-0.5 flex flex-wrap items-center gap-x-2">
-                          <span>{formatDateTime(ret.createdAt)}</span>
-                          {ret.actualReturnDate && (
-                            <span className="text-ink-muted">
-                              {lang === "th"
-                                ? `· คืนจริง ${ret.actualReturnDate}`
-                                : `· Returned ${ret.actualReturnDate}`}
-                            </span>
-                          )}
-                          {ret.reviewedByName &&
-                          ret.reviewedByName.trim().toLowerCase() !==
-                            (ret.returnedByName ?? "").trim().toLowerCase()
-                            ? lang === "th"
-                              ? `· ตรวจสอบโดย ${ret.reviewedByName}`
-                              : `· Reviewed by ${ret.reviewedByName}`
-                            : ""}
-                        </div>
-                        {ret.note && (
-                          <div className="mt-1 text-[11.5px] text-ink-muted truncate">
-                            {ret.note}
-                          </div>
-                        )}
-                      </button>
-
-                      <div className="flex items-center gap-2 shrink-0">
-                        {effectiveRetStatus === "pending" &&
-                          canCreateRequisition &&
-                          (!currentUserId ||
-                            !ret.returnedBy ||
-                            ret.returnedBy.toLowerCase() === currentUserId.toLowerCase()) && (
-                          <ConfirmPopover
-                            trigger={
-                              <button
-                                type="button"
-                                disabled={cancelReturn.isPending}
-                                className="cursor-pointer inline-flex items-center gap-1 rounded-[5px] border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100 transition disabled:opacity-50"
-                              >
-                                <XCircle className="h-3 w-3" />
-                                <span>{lang === "th" ? "ยกเลิก" : "Cancel"}</span>
-                              </button>
-                            }
-                            title={lang === "th" ? "ยืนยันยกเลิกใบแจ้งคืน?" : "Cancel this return?"}
-                            description={
-                              lang === "th"
-                                ? `ต้องการยกเลิกใบแจ้งคืน RET-${ret.id.slice(0, 8).toUpperCase()} ใช่หรือไม่?`
-                                : `Cancel return request RET-${ret.id.slice(0, 8).toUpperCase()}?`
-                            }
-                            loading={cancelReturn.isPending}
-                            onConfirm={async () => {
-                              try {
-                                await cancelReturn.mutateAsync(ret.id);
-                                toast.success(
-                                  lang === "th"
-                                    ? "ยกเลิกใบแจ้งคืนเรียบร้อย"
-                                    : "Return request cancelled",
-                                );
-                              } catch (err) {
-                                toast.error(
-                                  err instanceof ApiError ? err.message : "Failed to cancel return",
-                                );
-                              }
-                            }}
-                          />
-                        )}
-
-                        <button
-                          type="button"
-                          onClick={() => setExpandedReturnId(isExpanded ? null : ret.id)}
-                          className="cursor-pointer rounded p-1 text-ink-faint hover:bg-chrome hover:text-ink transition"
-                          aria-label="Toggle return lines"
-                        >
-                          <ChevronDown
-                            className={cn(
-                              "h-4 w-4 transition-transform",
-                              isExpanded && "rotate-180 text-ink",
-                            )}
-                          />
-                        </button>
-                      </div>
-                    </div>
-
-                    {isExpanded && (
-                      <ReturnExpandedLines
-                        returnId={ret.id}
-                        lineById={woLineById}
-                        catalogById={catalogById}
-                      />
-                    )}
-                  </div>
-                );
-              })}
-              </div>
-              {activeReturns.length > LIST_PAGE_SIZE && (() => {
-                const totalRetPages = Math.max(1, Math.ceil(activeReturns.length / LIST_PAGE_SIZE));
-                const safeRetPage = Math.min(retPage, totalRetPages);
-                return (
-                  <div className="flex items-center justify-between border-t border-line bg-canvas/40 px-4 py-2.5 text-[12px] text-ink-muted">
-                    <span>
-                      {lang === "th"
-                        ? `แสดง ${(safeRetPage - 1) * LIST_PAGE_SIZE + 1}–${Math.min(safeRetPage * LIST_PAGE_SIZE, activeReturns.length)} จาก ${activeReturns.length} รายการ`
-                        : `${(safeRetPage - 1) * LIST_PAGE_SIZE + 1}–${Math.min(safeRetPage * LIST_PAGE_SIZE, activeReturns.length)} of ${activeReturns.length}`}
-                    </span>
-                    <div className="inline-flex items-center gap-1">
-                      <button
-                        type="button"
-                        disabled={safeRetPage <= 1}
-                        onClick={() => setRetPage(Math.max(1, safeRetPage - 1))}
-                        className="cursor-pointer flex h-7 w-7 items-center justify-center rounded border border-line bg-surface hover:bg-chrome disabled:opacity-40"
-                      >
-                        <ChevronLeft className="h-3.5 w-3.5" />
-                      </button>
-                      <span className="px-2 font-mono text-[11.5px] font-semibold text-ink">
-                        {safeRetPage} / {totalRetPages}
-                      </span>
-                      <button
-                        type="button"
-                        disabled={safeRetPage >= totalRetPages}
-                        onClick={() => setRetPage(Math.min(totalRetPages, safeRetPage + 1))}
-                        className="cursor-pointer flex h-7 w-7 items-center justify-center rounded border border-line bg-surface hover:bg-chrome disabled:opacity-40"
-                      >
-                        <ChevronRight className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                );
-              })()}
-            </>
-          )
-        ) : reqsLoading ? (
+        {reqsLoading ? (
           <div className="p-8 text-center text-[13px] text-ink-muted">
             {lang === "th" ? "กำลังโหลดรายการขอเบิก..." : "Loading requisitions..."}
           </div>
@@ -1300,7 +1424,7 @@ export function WarehouseRequisitionPanel({
               <Package className="h-5 w-5" />
             </div>
             <p className="text-[14px] font-semibold text-ink">
-              {lang === "th" ? "ยังไม่มีใบขอเบิกในหมวดนี้" : "No warehouse requisitions yet"}
+              {lang === "th" ? "ยังไม่มีรายการในหมวดนี้" : "No warehouse requisitions yet"}
             </p>
             <p className="mx-auto max-w-md text-[12.5px] text-ink-muted">
               {lang === "th"
@@ -1323,7 +1447,13 @@ export function WarehouseRequisitionPanel({
                 .slice((Math.min(reqPage, Math.max(1, Math.ceil(filteredRequisitions.length / LIST_PAGE_SIZE))) - 1) * LIST_PAGE_SIZE, Math.min(reqPage, Math.max(1, Math.ceil(filteredRequisitions.length / LIST_PAGE_SIZE))) * LIST_PAGE_SIZE)
                 .map((req) => {
               const isExpanded = expandedId === req.id;
-              const effectiveStatus = getEffectiveRequestStatus(req);
+              const lc = reqLifecycleMap.get(req.id);
+              const effectiveStatus = lc?.effectiveStatus ?? getEffectiveRequestStatus(req);
+              const linkedReturns = lc?.linkedReturns ?? [];
+              const remainingCount = lc?.remainingCount ?? 0;
+              const hasPendingReturn = lc?.hasPendingReturn ?? false;
+              const isConsumableOnly = lc?.isConsumableOnly ?? false;
+              const isFullyReturned = lc?.isFullyReturned ?? false;
               const isOverdue = effectiveStatus === "approved" && isExpectedReturnOverdue(req.expectedReturnDate);
               return (
                 <div key={req.id}>
@@ -1360,6 +1490,28 @@ export function WarehouseRequisitionPanel({
                           />
                           {getRequisitionStatusLabel(effectiveStatus, lang)}
                         </span>
+                        {effectiveStatus === "approved" && remainingCount > 0 && (
+                          <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10.5px] font-semibold text-amber-800">
+                            {lang === "th"
+                              ? `ค้างคืน ${remainingCount} รายการ`
+                              : `${remainingCount} to return`}
+                          </span>
+                        )}
+                        {effectiveStatus === "approved" && hasPendingReturn && (
+                          <span className="rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10.5px] font-semibold text-indigo-800">
+                            {lang === "th" ? "รอคลังตรวจรับคืน" : "Pending Return"}
+                          </span>
+                        )}
+                        {effectiveStatus === "approved" && remainingCount === 0 && !hasPendingReturn && isFullyReturned && (
+                          <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10.5px] font-semibold text-emerald-700">
+                            {lang === "th" ? "คืนครบแล้ว ✓" : "Returned ✓"}
+                          </span>
+                        )}
+                        {effectiveStatus === "approved" && isConsumableOnly && (
+                          <span className="rounded-full border border-line bg-canvas px-2 py-0.5 text-[10.5px] font-medium text-ink-faint">
+                            {lang === "th" ? "ใช้แล้วหมดไป" : "Consumable"}
+                          </span>
+                        )}
                         {isOverdue && (
                           <span className="rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-700">
                             {lang === "th" ? "เกินกำหนดคืน" : "Overdue"}
@@ -1463,10 +1615,16 @@ export function WarehouseRequisitionPanel({
                     <RequisitionExpandedLines
                       requisition={req}
                       catalogById={catalogById}
+                      lineById={activeLineById}
                       returnTotalsByLineId={returnTotalsByLineId}
+                      linkedReturns={linkedReturns}
+                      returnDetailById={returnDetailById}
                       canCreateReturn={canCreateRequisition}
+                      canCancelReturn={canCreateRequisition}
+                      cancelReturnPending={cancelReturn.isPending}
                       currentUserId={currentUserId}
                       onOpenReturnDrawer={openReturnDrawer}
+                      onCancelReturn={handleCancelReturn}
                     />
                   )}
                 </div>
@@ -1510,6 +1668,137 @@ export function WarehouseRequisitionPanel({
           </>
         )}
       </div>
+
+      {/* Fallback section for any unlinked/orphan returns */}
+      {!returnsLoading && orphanReturns.length > 0 && (
+        <div className="rounded-xl border border-line bg-surface overflow-hidden shadow-2xs">
+          <div className="flex items-center justify-between gap-2 border-b border-line bg-canvas/50 px-4 py-2.5">
+            <div className="flex items-center gap-2 text-[12.5px] font-semibold text-indigo-800">
+              <RotateCcw className="h-3.5 w-3.5 text-indigo-600" />
+              <span>
+                {lang === "th"
+                  ? `ใบแจ้งคืนอื่นที่ไม่ได้จับคู่ใบเบิกในหน้านี้ (${orphanReturns.length})`
+                  : `Other Unlinked Returns (${orphanReturns.length})`}
+              </span>
+            </div>
+          </div>
+          <div className="divide-y divide-line">
+            {orphanReturns.map((ret) => {
+              const isExpanded = expandedOrphanReturnId === ret.id;
+              const effectiveRetStatus = getEffectiveRequestStatus(ret);
+              return (
+                <div key={ret.id}>
+                  <div className="flex w-full items-center justify-between gap-3 px-4 py-3 hover:bg-accent-tint/20 transition">
+                    <button
+                      type="button"
+                      onClick={() => setExpandedOrphanReturnId(isExpanded ? null : ret.id)}
+                      className="min-w-0 flex-1 text-left cursor-pointer"
+                    >
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="inline-flex items-center gap-1.5 font-mono text-[12.5px] font-bold text-indigo-700">
+                          <RotateCcw className="h-3.5 w-3.5 text-indigo-600 shrink-0" />
+                          <span>RET-{ret.id.slice(0, 8).toUpperCase()}</span>
+                        </span>
+                        <span
+                          className={cn(
+                            "inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10.5px] font-semibold",
+                            effectiveRetStatus === "approved"
+                              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                              : effectiveRetStatus === "rejected" || effectiveRetStatus === "expired"
+                                ? "border-rose-200 bg-rose-50 text-rose-800"
+                                : "border-amber-200 bg-amber-50 text-amber-800",
+                          )}
+                        >
+                          <span
+                            className={cn(
+                              "h-1.5 w-1.5 rounded-full",
+                              effectiveRetStatus === "approved"
+                                ? "bg-emerald-500"
+                                : effectiveRetStatus === "rejected" || effectiveRetStatus === "expired"
+                                  ? "bg-rose-500"
+                                  : "bg-amber-500",
+                            )}
+                          />
+                          {getReturnStatusLabel(effectiveRetStatus, lang)}
+                        </span>
+                        {ret.returnedByName && (
+                          <span className="text-[12.5px] font-medium text-ink">
+                            {ret.returnedByName}
+                          </span>
+                        )}
+                      </div>
+                      <div className="font-mono text-[11px] text-ink-faint mt-0.5 flex flex-wrap items-center gap-x-2">
+                        <span>{formatDateTime(ret.createdAt)}</span>
+                        {ret.actualReturnDate && (
+                          <span className="text-ink-muted">
+                            {lang === "th"
+                              ? `· คืนจริง ${ret.actualReturnDate}`
+                              : `· Returned ${ret.actualReturnDate}`}
+                          </span>
+                        )}
+                      </div>
+                      {ret.note && (
+                        <div className="mt-1 text-[11.5px] text-ink-muted truncate">{ret.note}</div>
+                      )}
+                    </button>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      {effectiveRetStatus === "pending" &&
+                        canCreateRequisition &&
+                        (!currentUserId ||
+                          !ret.returnedBy ||
+                          ret.returnedBy.toLowerCase() === currentUserId.toLowerCase()) && (
+                          <ConfirmPopover
+                            trigger={
+                              <button
+                                type="button"
+                                disabled={cancelReturn.isPending}
+                                className="cursor-pointer inline-flex items-center gap-1 rounded-[5px] border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100 transition disabled:opacity-50"
+                              >
+                                <XCircle className="h-3 w-3" />
+                                <span>{lang === "th" ? "ยกเลิก" : "Cancel"}</span>
+                              </button>
+                            }
+                            title={lang === "th" ? "ยืนยันยกเลิกใบแจ้งคืน?" : "Cancel this return?"}
+                            description={
+                              lang === "th"
+                                ? `ต้องการยกเลิกใบแจ้งคืน RET-${ret.id.slice(0, 8).toUpperCase()} ใช่หรือไม่?`
+                                : `Cancel return request RET-${ret.id.slice(0, 8).toUpperCase()}?`
+                            }
+                            loading={cancelReturn.isPending}
+                            onConfirm={() => handleCancelReturn(ret.id)}
+                          />
+                        )}
+
+                      <button
+                        type="button"
+                        onClick={() => setExpandedOrphanReturnId(isExpanded ? null : ret.id)}
+                        className="cursor-pointer rounded p-1 text-ink-faint hover:bg-chrome hover:text-ink transition"
+                        aria-label="Toggle return lines"
+                      >
+                        <ChevronDown
+                          className={cn(
+                            "h-4 w-4 transition-transform",
+                            isExpanded && "rotate-180 text-ink",
+                          )}
+                        />
+                      </button>
+                    </div>
+                  </div>
+
+                  {isExpanded && (
+                    <ReturnExpandedLines
+                      returnId={ret.id}
+                      lineById={activeLineById}
+                      catalogById={catalogById}
+                    />
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Visual Catalog Picker Drawer */}
       <Drawer

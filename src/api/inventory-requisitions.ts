@@ -515,23 +515,25 @@ export function useRequisitionLinesLookup(
 
   const isLoading = queries.some((q) => q.isLoading);
 
-  const { lineIdSet, lineById } = useMemo(() => {
+  const { lineIdSet, lineById, detailById } = useMemo(() => {
     const idSet = new Set<string>();
     const map = new Map<string, InventoryRequisitionLine>();
-    for (const q of queries) {
-      const lines = q.data?.lines;
-      if (!lines) continue;
-      for (const line of lines) {
+    const dMap = new Map<string, InventoryRequisitionDetail>();
+    for (let i = 0; i < uniqueIds.length; i++) {
+      const data = queries[i]?.data;
+      if (!data) continue;
+      dMap.set(uniqueIds[i], data);
+      for (const line of data.lines) {
         const lowerId = line.id.toLowerCase();
         if (!lowerId) continue;
         idSet.add(lowerId);
         map.set(lowerId, line);
       }
     }
-    return { lineIdSet: idSet, lineById: map };
-  }, [queries]);
+    return { lineIdSet: idSet, lineById: map, detailById: dMap };
+  }, [uniqueIds, queries]);
 
-  return { lineIdSet, lineById, isLoading };
+  return { lineIdSet, lineById, detailById, isLoading };
 }
 
 export function useReturnDetailsLookup(
