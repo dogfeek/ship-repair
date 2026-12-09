@@ -13,7 +13,11 @@ import {
 } from "lucide-react";
 import { SegmentedControl } from "@/components/ui/SegmentedControl.tsx";
 import { useOperationsOverview } from "@/api/operations-overview.ts";
-import { useInventoryRequisitions } from "@/api/inventory-requisitions.ts";
+import {
+  extractWorkOrderNumberFromNote,
+  getEffectiveRequestStatus,
+  useInventoryRequisitions,
+} from "@/api/inventory-requisitions.ts";
 import { useLanguage } from "@/contexts/language.tsx";
 import { useCurrentUser } from "@/contexts/current-user.tsx";
 import { hasAnyPermission, isTechnicianOnlyUser, PERMISSIONS } from "@/lib/permissions.ts";
@@ -148,12 +152,22 @@ export function NotificationBell() {
 
     // 3. Pending warehouse requisitions awaiting approval
     if (canReadRequisitions) {
+      const woByNumber = new Map(
+        workOrders
+          .filter((w) => Boolean(w.number))
+          .map((w) => [w.number.trim().toUpperCase(), w]),
+      );
       const firstActiveWo = workOrders.find(
         (w) => w.status !== "completed" && w.status !== "cancelled",
       );
       for (const req of requisitions) {
-        if (req.status === "pending") {
+        if (getEffectiveRequestStatus(req) === "pending") {
           const code = `REQ-${req.id.slice(0, 8).toUpperCase()}`;
+          const woNum = extractWorkOrderNumberFromNote(req.note);
+          const matchedWo = woNum ? woByNumber.get(woNum) : undefined;
+          const targetWo = matchedWo ?? firstActiveWo;
+          const baseContext =
+            lang === "th" ? "รอฝ่ายคลังอนุมัติจ่ายของ" : "Awaiting warehouse approval";
           out.push({
             id: `req-${req.id}`,
             category: "parts",
@@ -161,10 +175,12 @@ export function NotificationBell() {
             tag: lang === "th" ? "รออนุมัติเบิกอะไหล่" : "Parts Approval",
             title: code,
             actor: req.requestedByName || undefined,
-            context: lang === "th" ? "รอฝ่ายคลังอนุมัติจ่ายของ" : "Awaiting warehouse approval",
+            context: matchedWo
+              ? `${matchedWo.vesselName} · #${matchedWo.number} · ${baseContext}`
+              : baseContext,
             date: req.createdAt ? req.createdAt.slice(0, 10) : undefined,
-            to: firstActiveWo
-              ? `/vessels/${firstActiveWo.vesselId}/projects/${firstActiveWo.projectId}/work-orders/${firstActiveWo.id}?tab=parts`
+            to: targetWo
+              ? `/vessels/${targetWo.vesselId}/projects/${targetWo.projectId}/work-orders/${targetWo.id}?tab=parts`
               : "/dashboard",
             icon: Package,
           });

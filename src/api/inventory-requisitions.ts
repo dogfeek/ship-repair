@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, apiClient, BASE_URL, getAuthToken } from "./client.ts";
 
 export interface InventoryCatalogPart {
@@ -360,28 +360,32 @@ export function useInventoryRequisitions(options?: { enabled?: boolean }) {
   });
 }
 
+export async function fetchRequisitionDetail(id: string): Promise<InventoryRequisitionDetail> {
+  const res = await apiClient.get<Record<string, unknown>>(`/inventory/requisitions/${id}`);
+  const reqObj =
+    res.requisition && typeof res.requisition === "object"
+      ? (res.requisition as Record<string, unknown>)
+      : res;
+  const base = normalizeRequisition(reqObj);
+  const rawLines = Array.isArray(res.lines) ? res.lines : [];
+  const lines: InventoryRequisitionLine[] = rawLines
+    .filter((l): l is Record<string, unknown> => Boolean(l && typeof l === "object"))
+    .map((l) => ({
+      id: String(l.id ?? ""),
+      requisitionId: String(l.requisitionId ?? l.requisition_id ?? base.id),
+      partId: String(l.partId ?? l.part_id ?? ""),
+      quantity: num(l.quantity),
+      unitPriceSnapshot: num(l.unitPriceSnapshot ?? l.unit_price_snapshot),
+    }));
+  return { ...base, lines };
+}
+
 export function useInventoryRequisitionDetail(id: string | undefined) {
   return useQuery({
     queryKey: ["inventory", "requisitions", "detail", id],
     queryFn: async (): Promise<InventoryRequisitionDetail | null> => {
       if (!id) return null;
-      const res = await apiClient.get<Record<string, unknown>>(`/inventory/requisitions/${id}`);
-      const reqObj =
-        res.requisition && typeof res.requisition === "object"
-          ? (res.requisition as Record<string, unknown>)
-          : res;
-      const base = normalizeRequisition(reqObj);
-      const rawLines = Array.isArray(res.lines) ? res.lines : [];
-      const lines: InventoryRequisitionLine[] = rawLines
-        .filter((l): l is Record<string, unknown> => Boolean(l && typeof l === "object"))
-        .map((l) => ({
-          id: String(l.id ?? ""),
-          requisitionId: String(l.requisitionId ?? l.requisition_id ?? base.id),
-          partId: String(l.partId ?? l.part_id ?? ""),
-          quantity: num(l.quantity),
-          unitPriceSnapshot: num(l.unitPriceSnapshot ?? l.unit_price_snapshot),
-        }));
-      return { ...base, lines };
+      return fetchRequisitionDetail(id);
     },
     enabled: Boolean(id),
   });
@@ -466,25 +470,102 @@ export function useInventoryReturns(options?: { enabled?: boolean }) {
   });
 }
 
+export async function fetchReturnDetail(id: string): Promise<InventoryReturnDetail> {
+  const res = await apiClient.get<Record<string, unknown>>(`/inventory/returns/${id}`);
+  const retObj =
+    res.return && typeof res.return === "object"
+      ? (res.return as Record<string, unknown>)
+      : res;
+  const base = normalizeReturn(retObj);
+  const rawLines = Array.isArray(res.lines) ? res.lines : [];
+  const lines = rawLines
+    .filter((l): l is Record<string, unknown> => Boolean(l && typeof l === "object"))
+    .map((l) => normalizeReturnLine(l, base.id));
+  return { ...base, lines };
+}
+
 export function useInventoryReturnDetail(id: string | null | undefined) {
   return useQuery({
     queryKey: ["inventory", "returns", "detail", id],
     queryFn: async (): Promise<InventoryReturnDetail | null> => {
       if (!id) return null;
-      const res = await apiClient.get<Record<string, unknown>>(`/inventory/returns/${id}`);
-      const retObj =
-        res.return && typeof res.return === "object"
-          ? (res.return as Record<string, unknown>)
-          : res;
-      const base = normalizeReturn(retObj);
-      const rawLines = Array.isArray(res.lines) ? res.lines : [];
-      const lines = rawLines
-        .filter((l): l is Record<string, unknown> => Boolean(l && typeof l === "object"))
-        .map((l) => normalizeReturnLine(l, base.id));
-      return { ...base, lines };
+      return fetchReturnDetail(id);
     },
     enabled: Boolean(id),
   });
+}
+
+export function useRequisitionLinesLookup(
+  requisitionIds: string[],
+  options?: { enabled?: boolean },
+) {
+  const enabled = options?.enabled ?? true;
+  const uniqueIds = useMemo(
+    () => Array.from(new Set(requisitionIds.map((id) => id.trim()).filter(Boolean))),
+    [requisitionIds],
+  );
+
+  const queries = useQueries({
+    queries: uniqueIds.map((id) => ({
+      queryKey: ["inventory", "requisitions", "detail", id] as const,
+      queryFn: () => fetchRequisitionDetail(id),
+      enabled,
+    })),
+  });
+
+  const isLoading = queries.some((q) => q.isLoading);
+
+  const { lineIdSet, lineById } = useMemo(() => {
+    const idSet = new Set<string>();
+    const map = new Map<string, InventoryRequisitionLine>();
+    for (const q of queries) {
+      const lines = q.data?.lines;
+      if (!lines) continue;
+      for (const line of lines) {
+        const lowerId = line.id.toLowerCase();
+        if (!lowerId) continue;
+        idSet.add(lowerId);
+        map.set(lowerId, line);
+      }
+    }
+    return { lineIdSet: idSet, lineById: map };
+  }, [queries]);
+
+  return { lineIdSet, lineById, isLoading };
+}
+
+export function useReturnDetailsLookup(
+  returnIds: string[],
+  options?: { enabled?: boolean },
+) {
+  const enabled = options?.enabled ?? true;
+  const uniqueIds = useMemo(
+    () => Array.from(new Set(returnIds.map((id) => id.trim()).filter(Boolean))),
+    [returnIds],
+  );
+
+  const queries = useQueries({
+    queries: uniqueIds.map((id) => ({
+      queryKey: ["inventory", "returns", "detail", id] as const,
+      queryFn: () => fetchReturnDetail(id),
+      enabled,
+    })),
+  });
+
+  const isLoading = queries.some((q) => q.isLoading);
+
+  const detailById = useMemo(() => {
+    const map = new Map<string, InventoryReturnDetail>();
+    for (let i = 0; i < uniqueIds.length; i++) {
+      const data = queries[i]?.data;
+      if (data) {
+        map.set(uniqueIds[i], data);
+      }
+    }
+    return map;
+  }, [uniqueIds, queries]);
+
+  return { detailById, isLoading };
 }
 
 export function useInventoryReturnLineTotals(
@@ -604,10 +685,34 @@ export function useCancelInventoryReturn() {
   });
 }
 
-function extractWorkOrderNumberFromNote(note: string | null | undefined): string | null {
+export function extractWorkOrderNumberFromNote(note: string | null | undefined): string | null {
   if (!note) return null;
   const match = /\b(WO-\d+)\b/i.exec(note);
   return match ? match[1].toUpperCase() : null;
+}
+
+export function matchesWorkOrderNote(
+  note: string | null | undefined,
+  workOrderNumber: string | null | undefined,
+): boolean {
+  const normalized = workOrderNumber?.trim().toUpperCase();
+  if (!normalized) return false;
+  return extractWorkOrderNumberFromNote(note) === normalized;
+}
+
+export function ensureWorkOrderNoteTag(
+  note: string | null | undefined,
+  workOrderNumber: string | null | undefined,
+): string | undefined {
+  const trimmedNote = note?.trim() ?? "";
+  const normalizedWo = workOrderNumber?.trim().toUpperCase();
+  if (!normalizedWo) {
+    return trimmedNote || undefined;
+  }
+  if (matchesWorkOrderNote(trimmedNote, normalizedWo)) {
+    return trimmedNote || undefined;
+  }
+  return trimmedNote ? `${normalizedWo} · ${trimmedNote}` : normalizedWo;
 }
 
 /**

@@ -27,8 +27,10 @@ import { useCurrentUser } from "@/contexts/current-user.tsx";
 import { PERMISSIONS } from "@/lib/permissions.ts";
 import { ApiError } from "@/api/client.ts";
 import {
+  ensureWorkOrderNoteTag,
   fetchInventoryImageUrl,
   getEffectiveRequestStatus,
+  matchesWorkOrderNote,
   uploadInventoryImage,
   useCancelInventoryRequisition,
   useCancelInventoryReturn,
@@ -40,6 +42,8 @@ import {
   useInventoryReturnDetail,
   useInventoryReturnLineTotals,
   useInventoryReturns,
+  useRequisitionLinesLookup,
+  useReturnDetailsLookup,
   type InventoryCatalogPart,
   type InventoryRequisition,
   type InventoryRequisitionLine,
@@ -434,8 +438,12 @@ function RequisitionExpandedLines({
 
 function ReturnExpandedLines({
   returnId,
+  lineById,
+  catalogById,
 }: {
   returnId: string;
+  lineById: Map<string, InventoryRequisitionLine>;
+  catalogById: Map<string, InventoryCatalogPart>;
 }) {
   const { lang } = useLanguage();
   const { data: detail, isLoading } = useInventoryReturnDetail(returnId);
@@ -477,13 +485,28 @@ function ReturnExpandedLines({
                     className: "border-emerald-200 bg-emerald-50 text-emerald-700",
                   };
           const isAutoWithheld = Boolean(line.remark && /\[AUTO-WITHHELD\]/i.test(line.remark));
+          const reqLine = lineById.get(line.requisitionLineId.toLowerCase());
+          const part = reqLine ? catalogById.get(reqLine.partId.toLowerCase()) : undefined;
           return (
             <div key={line.id} className="py-2 space-y-1.5 text-[12px]">
               <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="font-mono text-ink-muted truncate">
-                    {lang === "th" ? "รายการเบิกอ้างอิง:" : "Req Line:"} {line.requisitionLineId.slice(0, 8).toUpperCase()}
-                  </span>
+                <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                  {part ? (
+                    <>
+                      <span className="font-medium text-ink truncate">
+                        {part.description}
+                      </span>
+                      {part.partCode && (
+                        <span className="font-mono text-[11px] text-ink-faint shrink-0">
+                          {part.partCode}
+                        </span>
+                      )}
+                    </>
+                  ) : (
+                    <span className="font-mono text-ink-muted truncate">
+                      {lang === "th" ? "รายการเบิกอ้างอิง:" : "Req Line:"} {line.requisitionLineId.slice(0, 8).toUpperCase()}
+                    </span>
+                  )}
                   <span
                     className={cn(
                       "shrink-0 rounded-full border px-1.5 py-0.2 text-[10px] font-semibold",
@@ -494,7 +517,9 @@ function ReturnExpandedLines({
                   </span>
                 </div>
                 <span className="font-mono font-semibold text-ink shrink-0">
-                  {lang === "th" ? `จำนวนคืน ${line.quantity}` : `Qty ${line.quantity}`}
+                  {lang === "th"
+                    ? `จำนวนคืน ${line.quantity}${part?.unit ? ` ${part.unit}` : ""}`
+                    : `Qty ${line.quantity}${part?.unit ? ` ${part.unit}` : ""}`}
                 </span>
               </div>
               {line.remark && (
@@ -561,10 +586,12 @@ function QuickTechPicker({
 }
 
 export function WarehouseRequisitionPanel({
+  workOrderNumber,
   defaultNote = "",
   defaultBorrowerName = "",
   assignedTechnicians = [],
 }: {
+  workOrderNumber?: string;
   defaultNote?: string;
   defaultBorrowerName?: string;
   assignedTechnicians?: string[];
@@ -591,6 +618,7 @@ export function WarehouseRequisitionPanel({
   const createReturn = useCreateInventoryReturn();
   const cancelReturn = useCancelInventoryReturn();
 
+  const [scopeFilter, setScopeFilter] = useState<"wo" | "all">(workOrderNumber ? "wo" : "all");
   const [panelView, setPanelView] = useState<PanelView>("requisitions");
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [search, setSearch] = useState("");
@@ -624,6 +652,52 @@ export function WarehouseRequisitionPanel({
   const [retEvidencePreview, setRetEvidencePreview] = useState<string | null>(null);
   const [retUploading, setRetUploading] = useState(false);
 
+  useEffect(() => {
+    setScopeFilter(workOrderNumber ? "wo" : "all");
+    setReqPage(1);
+    setRetPage(1);
+  }, [workOrderNumber]);
+
+  const woRequisitions = useMemo(() => {
+    if (!workOrderNumber) return requisitions;
+    return requisitions.filter((r) => matchesWorkOrderNote(r.note, workOrderNumber));
+  }, [requisitions, workOrderNumber]);
+
+  const woReqIds = useMemo(() => woRequisitions.map((r) => r.id), [woRequisitions]);
+  const allReturnIds = useMemo(() => returns.map((r) => r.id), [returns]);
+
+  const {
+    lineIdSet: woLineIdSet,
+    lineById: woLineById,
+    isLoading: woLinesLoading,
+  } = useRequisitionLinesLookup(woReqIds, {
+    enabled: canReadRequisitions && Boolean(workOrderNumber) && woReqIds.length > 0,
+  });
+
+  const { detailById: returnDetailById, isLoading: returnDetailsLoading } = useReturnDetailsLookup(
+    allReturnIds,
+    {
+      enabled: canReadRequisitions && Boolean(workOrderNumber) && allReturnIds.length > 0,
+    },
+  );
+
+  const woReturns = useMemo(() => {
+    if (!workOrderNumber) return returns;
+    return returns.filter((ret) => {
+      if (matchesWorkOrderNote(ret.note, workOrderNumber)) return true;
+      const detail = returnDetailById.get(ret.id);
+      if (!detail) return false;
+      return detail.lines.some((l) => woLineIdSet.has(l.requisitionLineId.toLowerCase()));
+    });
+  }, [returns, workOrderNumber, returnDetailById, woLineIdSet]);
+
+  const isWoScoped = Boolean(workOrderNumber) && scopeFilter === "wo";
+  const activeRequisitions = isWoScoped ? woRequisitions : requisitions;
+  const activeReturns = isWoScoped ? woReturns : returns;
+  const isReturnsLoading =
+    returnsLoading ||
+    (isWoScoped && woRequisitions.length > 0 && (woLinesLoading || returnDetailsLoading));
+
   const quickTechNames = useMemo(() => {
     const seen = new Set<string>();
     const names: string[] = [];
@@ -654,12 +728,12 @@ export function WarehouseRequisitionPanel({
     [activeCatalog],
   );
   const pendingCount = useMemo(
-    () => requisitions.filter((r) => getEffectiveRequestStatus(r) === "pending").length,
-    [requisitions],
+    () => activeRequisitions.filter((r) => getEffectiveRequestStatus(r) === "pending").length,
+    [activeRequisitions],
   );
   const approvedCount = useMemo(
-    () => requisitions.filter((r) => getEffectiveRequestStatus(r) === "approved").length,
-    [requisitions],
+    () => activeRequisitions.filter((r) => getEffectiveRequestStatus(r) === "approved").length,
+    [activeRequisitions],
   );
 
   const filteredCatalog = useMemo(() => {
@@ -690,14 +764,14 @@ export function WarehouseRequisitionPanel({
   }, [filteredCatalog, safeCatalogPage]);
 
   const filteredRequisitions = useMemo(() => {
-    return requisitions.filter((r) => {
+    return activeRequisitions.filter((r) => {
       const effective = getEffectiveRequestStatus(r);
       if (statusFilter === "pending") return effective === "pending";
       if (statusFilter === "approved") return effective === "approved";
       if (statusFilter === "closed") return effective === "rejected" || effective === "expired";
       return true;
     });
-  }, [requisitions, statusFilter]);
+  }, [activeRequisitions, statusFilter]);
 
   const draftEntries = useMemo(() => {
     return Object.entries(selectedQtyMap)
@@ -764,7 +838,7 @@ export function WarehouseRequisitionPanel({
         expectedReturnDate: expectedReturnDate || undefined,
         evidenceImagePath: reqEvidenceKey || undefined,
         borrowerName: borrowerName.trim() || undefined,
-        note: reqNote.trim() || undefined,
+        note: ensureWorkOrderNoteTag(reqNote, workOrderNumber),
       });
       toast.success(
         lang === "th"
@@ -859,7 +933,7 @@ export function WarehouseRequisitionPanel({
         evidenceImagePath: retEvidenceKey || undefined,
         returnerName: returnerName.trim() || undefined,
         actualReturnDate: actualReturnDate || undefined,
-        note: returnNote.trim() || undefined,
+        note: ensureWorkOrderNoteTag(returnNote, workOrderNumber),
       });
       toast.success(
         lang === "th"
@@ -893,17 +967,43 @@ export function WarehouseRequisitionPanel({
           </h3>
         </div>
 
-        {canCreateRequisition && (
-          <Button
-            size="sm"
-            variant="primary"
-            onClick={openRequisitionDrawer}
-            className="gap-1.5 shrink-0"
-          >
-            <Plus className="h-4 w-4" />
-            <span>{lang === "th" ? "ขอเบิกอะไหล่" : "Request Parts"}</span>
-          </Button>
-        )}
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          {workOrderNumber && (
+            <SegmentedControl
+              size="sm"
+              ariaLabel={lang === "th" ? "ขอบเขตข้อมูลคลัง" : "Warehouse scope"}
+              value={scopeFilter}
+              onChange={(val) => {
+                setScopeFilter(val);
+                setReqPage(1);
+                setRetPage(1);
+              }}
+              options={[
+                {
+                  value: "wo",
+                  label: lang === "th" ? "เฉพาะใบงานนี้" : "This WO",
+                  count: woRequisitions.length + woReturns.length,
+                },
+                {
+                  value: "all",
+                  label: lang === "th" ? "คลังทั้งหมด" : "All Warehouse",
+                },
+              ]}
+            />
+          )}
+
+          {canCreateRequisition && (
+            <Button
+              size="sm"
+              variant="primary"
+              onClick={openRequisitionDrawer}
+              className="gap-1.5 shrink-0"
+            >
+              <Plus className="h-4 w-4" />
+              <span>{lang === "th" ? "ขอเบิกอะไหล่" : "Request Parts"}</span>
+            </Button>
+          )}
+        </div>
       </div>
 
       {/* Requisitions & Returns List Card */}
@@ -918,12 +1018,12 @@ export function WarehouseRequisitionPanel({
               {
                 value: "requisitions",
                 label: lang === "th" ? "ใบขอเบิก" : "Requisitions",
-                count: requisitions.length,
+                count: activeRequisitions.length,
               },
               {
                 value: "returns",
                 label: lang === "th" ? "ใบแจ้งคืน" : "Returns",
-                count: returns.length,
+                count: activeReturns.length,
               },
             ]}
           />
@@ -938,7 +1038,7 @@ export function WarehouseRequisitionPanel({
                 setReqPage(1);
               }}
               options={[
-                { value: "all", label: lang === "th" ? "ทั้งหมด" : "All", count: requisitions.length },
+                { value: "all", label: lang === "th" ? "ทั้งหมด" : "All", count: activeRequisitions.length },
                 { value: "pending", label: lang === "th" ? "รออนุมัติ" : "Pending", count: pendingCount },
                 { value: "approved", label: lang === "th" ? "อนุมัติแล้ว" : "Approved", count: approvedCount },
                 { value: "closed", label: lang === "th" ? "ปฏิเสธ/หมดอายุ" : "Closed" },
@@ -948,11 +1048,11 @@ export function WarehouseRequisitionPanel({
         </div>
 
         {panelView === "returns" ? (
-          returnsLoading ? (
+          isReturnsLoading ? (
             <div className="p-8 text-center text-[13px] text-ink-muted">
               {lang === "th" ? "กำลังโหลดรายการใบแจ้งคืน..." : "Loading return requests..."}
             </div>
-          ) : returns.length === 0 ? (
+          ) : activeReturns.length === 0 ? (
             <div className="px-6 py-12 text-center space-y-2">
               <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-chrome text-ink-faint">
                 <RotateCcw className="h-5 w-5" />
@@ -961,16 +1061,20 @@ export function WarehouseRequisitionPanel({
                 {lang === "th" ? "ยังไม่มีใบแจ้งคืนอะไหล่" : "No return requests yet"}
               </p>
               <p className="mx-auto max-w-md text-[12.5px] text-ink-muted">
-                {lang === "th"
-                  ? "สำหรับอะไหล่ที่มีนโยบายคืนคลัง สามารถกดปุ่ม 'ส่งคืนอะไหล่' จากใบขอเบิกที่อนุมัติแล้วได้เลย"
-                  : "For returnable parts, open an approved requisition and click 'Return Parts'."}
+                {isWoScoped
+                  ? lang === "th"
+                    ? "ยังไม่มีใบแจ้งคืนที่ผูกกับใบสั่งงานนี้"
+                    : "No return requests linked to this work order yet."
+                  : lang === "th"
+                    ? "สำหรับอะไหล่ที่มีนโยบายคืนคลัง สามารถกดปุ่ม 'ส่งคืนอะไหล่' จากใบขอเบิกที่อนุมัติแล้วได้เลย"
+                    : "For returnable parts, open an approved requisition and click 'Return Parts'."}
               </p>
             </div>
           ) : (
             <>
               <div className="divide-y divide-line">
-                {returns
-                  .slice((Math.min(retPage, Math.max(1, Math.ceil(returns.length / LIST_PAGE_SIZE))) - 1) * LIST_PAGE_SIZE, Math.min(retPage, Math.max(1, Math.ceil(returns.length / LIST_PAGE_SIZE))) * LIST_PAGE_SIZE)
+                {activeReturns
+                  .slice((Math.min(retPage, Math.max(1, Math.ceil(activeReturns.length / LIST_PAGE_SIZE))) - 1) * LIST_PAGE_SIZE, Math.min(retPage, Math.max(1, Math.ceil(activeReturns.length / LIST_PAGE_SIZE))) * LIST_PAGE_SIZE)
                   .map((ret) => {
                 const isExpanded = expandedReturnId === ret.id;
                 const effectiveRetStatus = getEffectiveRequestStatus(ret);
@@ -1102,20 +1206,26 @@ export function WarehouseRequisitionPanel({
                       </div>
                     </div>
 
-                    {isExpanded && <ReturnExpandedLines returnId={ret.id} />}
+                    {isExpanded && (
+                      <ReturnExpandedLines
+                        returnId={ret.id}
+                        lineById={woLineById}
+                        catalogById={catalogById}
+                      />
+                    )}
                   </div>
                 );
               })}
               </div>
-              {returns.length > LIST_PAGE_SIZE && (() => {
-                const totalRetPages = Math.max(1, Math.ceil(returns.length / LIST_PAGE_SIZE));
+              {activeReturns.length > LIST_PAGE_SIZE && (() => {
+                const totalRetPages = Math.max(1, Math.ceil(activeReturns.length / LIST_PAGE_SIZE));
                 const safeRetPage = Math.min(retPage, totalRetPages);
                 return (
                   <div className="flex items-center justify-between border-t border-line bg-canvas/40 px-4 py-2.5 text-[12px] text-ink-muted">
                     <span>
                       {lang === "th"
-                        ? `แสดง ${(safeRetPage - 1) * LIST_PAGE_SIZE + 1}–${Math.min(safeRetPage * LIST_PAGE_SIZE, returns.length)} จาก ${returns.length} รายการ`
-                        : `${(safeRetPage - 1) * LIST_PAGE_SIZE + 1}–${Math.min(safeRetPage * LIST_PAGE_SIZE, returns.length)} of ${returns.length}`}
+                        ? `แสดง ${(safeRetPage - 1) * LIST_PAGE_SIZE + 1}–${Math.min(safeRetPage * LIST_PAGE_SIZE, activeReturns.length)} จาก ${activeReturns.length} รายการ`
+                        : `${(safeRetPage - 1) * LIST_PAGE_SIZE + 1}–${Math.min(safeRetPage * LIST_PAGE_SIZE, activeReturns.length)} of ${activeReturns.length}`}
                     </span>
                     <div className="inline-flex items-center gap-1">
                       <button

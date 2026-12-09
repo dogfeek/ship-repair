@@ -1,4 +1,4 @@
-﻿import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useParams, Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
@@ -103,7 +103,7 @@ import {
 import { getSessionGpsLink, mergeReportAndSessionPhotos, useWorkOrderSessions } from "@/api/work-sessions.ts";
 import { useWorkOrderProgress, useCreateWorkProgress } from "@/api/work-progress.ts";
 import { DispatchTechnicianDrawer } from "@/components/drawers/DispatchTechnicianDrawer.tsx";
-import { useInventoryRequisitions } from "@/api/inventory-requisitions.ts";
+import { matchesWorkOrderNote, useInventoryRequisitions } from "@/api/inventory-requisitions.ts";
 import { WarehouseRequisitionPanel } from "@/components/WarehouseRequisitionPanel.tsx";
 import { WorkOrderDrawer } from "@/components/drawers/WorkOrderDrawer.tsx";
 import { JobPartDrawer } from "@/components/drawers/JobPartDrawer.tsx";
@@ -174,6 +174,13 @@ export default function WorkOrderDetailPage() {
   const { data: warehouseRequisitions = [] } = useInventoryRequisitions({
     enabled: canReadRequisitions,
   });
+  const woWarehouseRequisitions = useMemo(
+    () =>
+      workOrder?.number
+        ? warehouseRequisitions.filter((r) => matchesWorkOrderNote(r.note, workOrder.number))
+        : [],
+    [warehouseRequisitions, workOrder?.number],
+  );
   const updateWorkOrder = useUpdateProjectWorkOrder(projectId, workOrderId);
   const createDispatch = useCreateDispatch();
   const updateDispatch = useUpdateDispatch();
@@ -1108,7 +1115,7 @@ export default function WorkOrderDetailPage() {
               value: "parts",
               label: lang === "th" ? "อะไหล่และอุปกรณ์" : "Job Parts & Materials",
               icon: Package,
-              count: warehouseRequisitions.length,
+              count: woWarehouseRequisitions.length,
             },
             {
               value: "qc",
@@ -2093,6 +2100,7 @@ export default function WorkOrderDetailPage() {
         {activeTab === "parts" && (
           jobParts.length === 0 || isJobPartsUnavailable ? (
             <WarehouseRequisitionPanel
+              workOrderNumber={workOrder.number}
               defaultNote={`${workOrder.number} · ${workOrder.title}`}
               assignedTechnicians={assignedTechnicianNames}
             />
