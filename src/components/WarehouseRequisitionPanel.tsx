@@ -93,6 +93,16 @@ function formatDateTime(iso?: string | null): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+function getCurrentLocalDateYmd(now = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
+function formatLocalDateTime(now = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${getCurrentLocalDateYmd(now)} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+}
+
 function isExpectedReturnOverdue(expectedReturnDate?: string | null): boolean {
   if (!expectedReturnDate) return false;
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(expectedReturnDate.trim());
@@ -643,7 +653,7 @@ export function WarehouseRequisitionPanel({
   const [borrowerName, setBorrowerName] = useState(defaultBorrowerName);
   const [reqNote, setReqNote] = useState(defaultNote);
   const [returnerName, setReturnerName] = useState("");
-  const [actualReturnDate, setActualReturnDate] = useState("");
+  const [returnNow, setReturnNow] = useState<Date>(() => new Date());
   const [returnNote, setReturnNote] = useState("");
   const [reqEvidenceKey, setReqEvidenceKey] = useState<string | null>(null);
   const [reqEvidencePreview, setReqEvidencePreview] = useState<string | null>(null);
@@ -657,6 +667,15 @@ export function WarehouseRequisitionPanel({
     setReqPage(1);
     setRetPage(1);
   }, [workOrderNumber]);
+
+  useEffect(() => {
+    if (!returnTarget) return;
+    setReturnNow(new Date());
+    const timer = window.setInterval(() => {
+      setReturnNow(new Date());
+    }, 15_000);
+    return () => window.clearInterval(timer);
+  }, [returnTarget]);
 
   const woRequisitions = useMemo(() => {
     if (!workOrderNumber) return requisitions;
@@ -880,7 +899,7 @@ export function WarehouseRequisitionPanel({
     setReturnConditionMap(initialCond);
     setReturnRemarkMap({});
     setReturnerName(req.borrowerName || "");
-    setActualReturnDate("");
+    setReturnNow(new Date());
     setReturnNote(req.note || defaultNote);
     setReturnTarget({ requisition: req, lines });
   };
@@ -932,7 +951,7 @@ export function WarehouseRequisitionPanel({
         lines: selectedReturnLines,
         evidenceImagePath: retEvidenceKey || undefined,
         returnerName: returnerName.trim() || undefined,
-        actualReturnDate: actualReturnDate || undefined,
+        actualReturnDate: getCurrentLocalDateYmd(new Date()),
         note: ensureWorkOrderNoteTag(returnNote, workOrderNumber),
       });
       toast.success(
@@ -944,7 +963,6 @@ export function WarehouseRequisitionPanel({
       setReturnConditionMap({});
       setReturnRemarkMap({});
       setReturnerName("");
-      setActualReturnDate("");
       setReturnNote("");
       resetRetEvidence();
       setReturnTarget(null);
@@ -1883,7 +1901,6 @@ export function WarehouseRequisitionPanel({
             setReturnConditionMap({});
             setReturnRemarkMap({});
             setReturnerName("");
-            setActualReturnDate("");
             setReturnNote("");
             resetRetEvidence();
           }
@@ -1954,14 +1971,18 @@ export function WarehouseRequisitionPanel({
               </div>
               <div>
                 <label className="mb-1 block text-[11px] font-medium text-ink-muted">
-                  {lang === "th" ? "วันที่คืนจริง (ถ้ามี)" : "Actual Return Date"}
+                  {lang === "th" ? "วันเวลาที่คืนจริง (อัตโนมัติ)" : "Return Date & Time (Auto)"}
                 </label>
-                <input
-                  type="date"
-                  value={actualReturnDate}
-                  onChange={(e) => setActualReturnDate(e.target.value)}
-                  className="h-8 w-full rounded-md border border-line bg-surface px-2 text-[12px] text-ink outline-none focus:border-accent"
-                />
+                <div className="relative">
+                  <Calendar className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-faint" />
+                  <input
+                    type="text"
+                    readOnly
+                    aria-readonly="true"
+                    value={formatLocalDateTime(returnNow)}
+                    className="h-8 w-full cursor-not-allowed rounded-md border border-line bg-chrome/70 pl-8 pr-2 font-mono text-[12px] text-ink-muted outline-none"
+                  />
+                </div>
               </div>
             </div>
 
