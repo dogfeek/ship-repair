@@ -935,14 +935,14 @@ export function WarehouseRequisitionPanel({
 
   const handleSubmitReturn = async () => {
     if (selectedReturnLines.length === 0 || retUploading) return;
-    const missingDamagedRemark = selectedReturnLines.some(
-      (l) => l.condition === "damaged" && !l.remark,
+    const missingRequiredRemark = selectedReturnLines.some(
+      (l) => (l.condition === "damaged" || l.condition === "lost") && !l.remark,
     );
-    if (missingDamagedRemark) {
+    if (missingRequiredRemark) {
       toast.error(
         lang === "th"
-          ? "กรุณาระบุหมายเหตุอาการชำรุดสำหรับรายการที่เลือกสถานะ 'ชำรุด'"
-          : "Please provide a remark for every damaged item",
+          ? "กรุณาระบุหมายเหตุสำหรับรายการที่เลือกสถานะ 'ชำรุด' หรือ 'สูญหาย'"
+          : "Please provide a remark for every damaged or lost item",
       );
       return;
     }
@@ -2221,6 +2221,7 @@ export function WarehouseRequisitionPanel({
                       </select>
                       <Input
                         value={remark}
+                        required={condition === "damaged" || condition === "lost"}
                         onChange={(e) =>
                           setReturnRemarkMap((prev) => ({
                             ...prev,
@@ -2232,13 +2233,19 @@ export function WarehouseRequisitionPanel({
                             ? lang === "th"
                               ? "ระบุอาการชำรุด * (บังคับ)"
                               : "Damaged remark * (Required)"
-                            : lang === "th"
-                              ? "หมายเหตุรายการ (ถ้ามี)"
-                              : "Line remark (Optional)"
+                            : condition === "lost"
+                              ? lang === "th"
+                                ? "ระบุรายละเอียดการสูญหาย * (บังคับ)"
+                                : "Lost remark * (Required)"
+                              : lang === "th"
+                                ? "หมายเหตุรายการ (ไม่บังคับ)"
+                                : "Line remark (Optional)"
                         }
                         className={cn(
                           "h-7.5 flex-1 min-w-[160px] text-[11.5px]",
-                          condition === "damaged" && !remark.trim() && "border-rose-300 focus:border-rose-500",
+                          (condition === "damaged" || condition === "lost") &&
+                            !remark.trim() &&
+                            "border-rose-300 focus:border-rose-500",
                         )}
                       />
                     </div>

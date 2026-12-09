@@ -642,6 +642,9 @@ export function useCreateInventoryReturn() {
         if (condition === "damaged" && !trimmedRemark) {
           throw new Error("กรุณาระบุหมายเหตุอาการชำรุดสำหรับรายการที่เลือกสถานะ 'ชำรุด'");
         }
+        if (condition === "lost" && !trimmedRemark) {
+          throw new Error("กรุณาระบุหมายเหตุการสูญหายสำหรับรายการที่เลือกสถานะ 'สูญหาย'");
+        }
         return {
           requisitionLineId: l.requisitionLineId,
           quantity: l.quantity,
