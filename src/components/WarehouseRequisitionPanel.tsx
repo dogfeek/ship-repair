@@ -85,6 +85,24 @@ function getReturnPolicyBadge(policy: string | undefined, lang: "th" | "en") {
   };
 }
 
+function getRequisitionStatusLabel(status: string, lang: "th" | "en"): string {
+  const s = status.toLowerCase();
+  if (s === "pending") return lang === "th" ? "รอคลังอนุมัติเบิก" : "Pending Issue";
+  if (s === "approved") return lang === "th" ? "จ่ายของแล้ว" : "Issued";
+  if (s === "rejected") return lang === "th" ? "ปฏิเสธ / ยกเลิกเบิก" : "Rejected";
+  if (s === "expired") return lang === "th" ? "ใบเบิกหมดอายุ" : "Expired";
+  return status;
+}
+
+function getReturnStatusLabel(status: string, lang: "th" | "en"): string {
+  const s = status.toLowerCase();
+  if (s === "pending") return lang === "th" ? "รอคลังตรวจรับคืน" : "Pending Return";
+  if (s === "approved") return lang === "th" ? "รับคืนเข้าคลังแล้ว" : "Returned";
+  if (s === "rejected") return lang === "th" ? "ปฏิเสธรับคืน / ยกเลิก" : "Return Rejected";
+  if (s === "expired") return lang === "th" ? "ใบคืนหมดอายุ" : "Expired";
+  return status;
+}
+
 function formatDateTime(iso?: string | null): string {
   if (!iso) return "—";
   const d = new Date(iso);
@@ -1057,8 +1075,8 @@ export function WarehouseRequisitionPanel({
               }}
               options={[
                 { value: "all", label: lang === "th" ? "ทั้งหมด" : "All", count: activeRequisitions.length },
-                { value: "pending", label: lang === "th" ? "รออนุมัติ" : "Pending", count: pendingCount },
-                { value: "approved", label: lang === "th" ? "อนุมัติแล้ว" : "Approved", count: approvedCount },
+                { value: "pending", label: lang === "th" ? "รอคลังอนุมัติ" : "Pending", count: pendingCount },
+                { value: "approved", label: lang === "th" ? "จ่ายของแล้ว" : "Issued", count: approvedCount },
                 { value: "closed", label: lang === "th" ? "ปฏิเสธ/หมดอายุ" : "Closed" },
               ]}
             />
@@ -1105,12 +1123,13 @@ export function WarehouseRequisitionPanel({
                         className="min-w-0 flex-1 text-left cursor-pointer"
                       >
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-mono text-[12.5px] font-bold text-accent">
-                            RET-{ret.id.slice(0, 8).toUpperCase()}
+                          <span className="inline-flex items-center gap-1.5 font-mono text-[12.5px] font-bold text-indigo-700">
+                            <RotateCcw className="h-3.5 w-3.5 text-indigo-600 shrink-0" />
+                            <span>RET-{ret.id.slice(0, 8).toUpperCase()}</span>
                           </span>
                           <span
                             className={cn(
-                              "inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10.5px] font-semibold uppercase",
+                              "inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10.5px] font-semibold",
                               effectiveRetStatus === "approved"
                                 ? "border-emerald-200 bg-emerald-50 text-emerald-800"
                                 : effectiveRetStatus === "rejected" || effectiveRetStatus === "expired"
@@ -1128,7 +1147,7 @@ export function WarehouseRequisitionPanel({
                                     : "bg-amber-500",
                               )}
                             />
-                            {effectiveRetStatus}
+                            {getReturnStatusLabel(effectiveRetStatus, lang)}
                           </span>
                           {ret.returnedByName && (
                             <span className="text-[12.5px] font-medium text-ink">
@@ -1315,12 +1334,13 @@ export function WarehouseRequisitionPanel({
                       className="min-w-0 flex-1 text-left cursor-pointer"
                     >
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-mono text-[12.5px] font-bold text-accent">
-                          REQ-{req.id.slice(0, 8).toUpperCase()}
+                        <span className="inline-flex items-center gap-1.5 font-mono text-[12.5px] font-bold text-accent">
+                          <Package className="h-3.5 w-3.5 text-accent shrink-0" />
+                          <span>REQ-{req.id.slice(0, 8).toUpperCase()}</span>
                         </span>
                         <span
                           className={cn(
-                            "inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10.5px] font-semibold uppercase",
+                            "inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10.5px] font-semibold",
                             effectiveStatus === "approved"
                               ? "border-emerald-200 bg-emerald-50 text-emerald-800"
                               : effectiveStatus === "rejected" || effectiveStatus === "expired"
@@ -1338,7 +1358,7 @@ export function WarehouseRequisitionPanel({
                                   : "bg-amber-500",
                             )}
                           />
-                          {effectiveStatus}
+                          {getRequisitionStatusLabel(effectiveStatus, lang)}
                         </span>
                         {isOverdue && (
                           <span className="rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-700">
