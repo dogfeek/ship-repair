@@ -162,7 +162,22 @@ export function normalizeTechnicianReport(raw: Record<string, any>): TechnicianR
   const location = raw.location ? String(raw.location) : null;
   const reportNumber = raw.reportNumber || raw.report_number || "";
   const technicianId = raw.technicianId || raw.technician_id || raw.userId || raw.user_id || raw.techId || raw.createdBy || raw.created_by || null;
-  let technicianName = raw.technicianName || raw.technician_name || raw.techName || raw.userName || raw.technician?.name || raw.user?.name || null;
+  let technicianName =
+    raw.technicianNickname ||
+    raw.technician_nickname ||
+    raw.technician?.nickname ||
+    raw.technician?.nickName ||
+    raw.technician?.nick_name ||
+    raw.user?.nickname ||
+    raw.user?.nickName ||
+    raw.user?.nick_name ||
+    raw.technicianName ||
+    raw.technician_name ||
+    raw.techName ||
+    raw.userName ||
+    raw.technician?.name ||
+    raw.user?.name ||
+    null;
 
   if (!technicianName) {
     technicianName = "ช่างเทคนิค";

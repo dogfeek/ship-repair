@@ -155,9 +155,8 @@ function enrichWithTeamNames(dispatches: TechnicianDispatch[], queryClient: Quer
   if (!members || members.length === 0) return dispatches;
   const nameMap = new Map(members.map((m) => [m.id, m.name]));
   return dispatches.map((d) => {
-    if (d.technicianName && d.technicianName.trim() !== "") return d;
     const resolved = nameMap.get(d.technicianId);
-    return resolved ? { ...d, technicianName: resolved } : d;
+    return resolved && resolved.trim() !== "" ? { ...d, technicianName: resolved } : d;
   });
 }
 
@@ -182,7 +181,18 @@ function normalizeDispatch(raw: any, scheduledJobsMap?: Map<string, RawScheduled
       "",
   );
   const technicianName = String(
-    raw?.technicianName ||
+    raw?.technicianNickname ||
+      raw?.technician_nickname ||
+      raw?.teamMember?.nickname ||
+      raw?.teamMember?.nickName ||
+      raw?.teamMember?.nick_name ||
+      raw?.user?.nickname ||
+      raw?.user?.nickName ||
+      raw?.user?.nick_name ||
+      raw?.technician?.nickname ||
+      raw?.technician?.nickName ||
+      raw?.technician?.nick_name ||
+      raw?.technicianName ||
       raw?.technician_name ||
       raw?.teamMember?.name ||
       raw?.userName ||

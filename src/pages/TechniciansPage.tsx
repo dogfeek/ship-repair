@@ -155,6 +155,8 @@ export default function TechniciansPage() {
       const matchQuery =
         !q ||
         (m.name || "").toLowerCase().includes(q) ||
+        (m.fullName || "").toLowerCase().includes(q) ||
+        (m.nickname || "").toLowerCase().includes(q) ||
         (m.profile?.employeeCode || "").toLowerCase().includes(q) ||
         (m.profile?.specialization?.[lang] || "").toLowerCase().includes(q) ||
         (m.profile?.skills || []).some((s) => (s || "").toLowerCase().includes(q));

@@ -407,7 +407,7 @@ export default function WorkOrderDetailPage() {
       const member = teamMembers.find((m) => m.id === disp.technicianId);
       const meta = member?.profile;
       const memberName = member?.name;
-      const resolvedTechName = disp.technicianName || memberName || (lang === "th" ? "ช่างเทคนิค" : "Technician");
+      const resolvedTechName = memberName || disp.technicianName || (lang === "th" ? "ช่างเทคนิค" : "Technician");
       const report = findReportForTech(disp.jobCode, disp.technicianId, resolvedTechName, disp.createdAt, disp.scheduledJobId);
       slots.push({
         key: `disp-${disp.id}`,
@@ -432,17 +432,26 @@ export default function WorkOrderDetailPage() {
     // 2. Map any assigned technicians in workOrder.technicians not already in dispatches
     if (workOrder?.technicians && workOrder.technicians.length > 0) {
       for (const tech of workOrder.technicians) {
-        if (!slots.some((s) => s.technicianId === tech.id || s.technicianName === tech.name)) {
-          const meta = teamMembers.find((member) => member.id === tech.id)?.profile;
-          const prelimReport = findReportForTech("", tech.id, tech.name);
+        const member = teamMembers.find((m) => m.id === tech.id);
+        const resolvedName = member?.name || tech.name;
+        if (
+          !slots.some(
+            (s) =>
+              s.technicianId === tech.id ||
+              s.technicianName === resolvedName ||
+              s.technicianName === tech.name,
+          )
+        ) {
+          const meta = member?.profile;
+          const prelimReport = findReportForTech("", tech.id, resolvedName);
           const slotDate = (prelimReport?.date || workOrder?.scheduleStart || new Date().toISOString()).slice(0, 10);
           const autoJobCode = workOrder.number || prelimReport?.jobCode || "—";
-          const report = prelimReport || findReportForTech(autoJobCode, tech.id, tech.name);
+          const report = prelimReport || findReportForTech(autoJobCode, tech.id, resolvedName);
 
           slots.push({
             key: `tech-${tech.id}`,
             technicianId: tech.id,
-            technicianName: tech.name,
+            technicianName: resolvedName,
             employeeCode: meta?.employeeCode || "—",
             roleTitle: meta?.roleTitle?.[lang] || (lang === "th" ? "ช่างเทคนิคงานซ่อมเรือ" : "Marine Technician"),
             phone: meta?.phone,
@@ -464,7 +473,15 @@ export default function WorkOrderDetailPage() {
         matchedReportIds.add(rep.id);
         const matchedMember = rep.technicianId
           ? teamMembers.find((m) => m.id === rep.technicianId)
-          : teamMembers.find((m) => m.name && rep.technicianName && m.name.toLowerCase() === rep.technicianName.toLowerCase());
+          : teamMembers.find((m) => {
+              if (!rep.technicianName) return false;
+              const target = rep.technicianName.toLowerCase();
+              return (
+                m.name.toLowerCase() === target ||
+                (m.fullName && m.fullName.toLowerCase() === target) ||
+                (m.nickname && m.nickname.toLowerCase() === target)
+              );
+            });
         const repTechId = matchedMember?.id ?? rep.technicianId ?? undefined;
         const repTechName = matchedMember?.name || (rep.technicianName && rep.technicianName !== "ช่างเทคนิค" ? rep.technicianName : "ช่างเทคนิค");
         const meta = matchedMember?.profile;

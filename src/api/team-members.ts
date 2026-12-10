@@ -26,6 +26,8 @@ export type TechnicianProfile = {
 export type TeamMember = {
   id: string;
   name: string;
+  nickname?: string | null;
+  fullName?: string | null;
   employeeCode?: string | number | null;
   phone?: string | null;
   email?: string | null;
@@ -92,6 +94,25 @@ function normalizeProfile(value: unknown, member: Record<string, unknown>): Tech
   return Object.values(result).some((item) => item !== undefined) ? result : undefined;
 }
 
+function readNickname(raw: Record<string, unknown>): string {
+  const sources: Record<string, unknown>[] = [raw];
+  for (const nestedKey of ["employee", "profile", "technicianProfile", "technician_profile"]) {
+    const nested = raw[nestedKey];
+    if (nested && typeof nested === "object") {
+      sources.push(nested as Record<string, unknown>);
+    }
+  }
+  for (const src of sources) {
+    for (const key of ["nickname", "nickName", "nick_name"]) {
+      const candidate = src[key];
+      if (typeof candidate === "string" && candidate.trim()) {
+        return candidate.trim();
+      }
+    }
+  }
+  return "";
+}
+
 function normalizeTeamMember(value: unknown): TeamMember | null {
   if (!value || typeof value !== "object") return null;
   const raw = value as Record<string, unknown>;
@@ -101,15 +122,22 @@ function normalizeTeamMember(value: unknown): TeamMember | null {
     .filter((v): v is string => typeof v === "string" && v.trim().length > 0)
     .map((v) => v.trim())
     .join(" ");
-  const name =
+  const nickname = readNickname(raw);
+  const fullName =
     String(raw.name ?? raw.fullName ?? raw.full_name ?? "").trim() ||
     firstLast ||
+    "";
+  const name =
+    nickname ||
+    fullName ||
     String(raw.username ?? raw.email ?? "").trim() ||
     `#${String(raw.employeeCode ?? raw.employee_code ?? id.slice(0, 6))}`;
   return {
     ...(raw as unknown as TeamMember),
     id,
     name,
+    nickname: nickname || null,
+    fullName: fullName || null,
     employeeCode: (raw.employeeCode ?? raw.employee_code ?? null) as string | number | null,
     phone: typeof raw.phone === "string" ? raw.phone : null,
     email: typeof raw.email === "string" ? raw.email : null,
