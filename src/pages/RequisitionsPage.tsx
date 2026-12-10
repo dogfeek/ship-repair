@@ -107,7 +107,7 @@ export default function RequisitionsPage() {
     <div className="space-y-6">
       <PageHeader
         title={lang === "th" ? "เบิก–คืนอะไหล่ตามใบสั่งงาน" : "Parts Requisitions by Work Order"}
-        subtitle={
+        description={
           lang === "th"
             ? "เลือกใบสั่งงาน (Work Order) เพื่อดูรายการอะไหล่ที่ขอเบิก ส่งคืนอะไหล่ หรือติดตามสถานะจากคลังสินค้า"
             : "Select a work order to view requisitioned parts, submit returns, or track warehouse approvals."
@@ -234,7 +234,7 @@ export default function RequisitionsPage() {
                     <div>{wo.projectName || "—"}</div>
                   </td>
                   <td className="px-4 py-3.5">
-                    <StatusTag status={wo.status} />
+                    <StatusTag value={wo.status} />
                   </td>
                   <td className="px-4 py-3.5">
                     {stats.total === 0 ? (

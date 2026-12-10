@@ -55,7 +55,7 @@ export default function WorkOrderRequisitionsPage() {
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-mono text-xs font-bold text-accent">{wo.number}</span>
-              <StatusTag status={wo.status} />
+              <StatusTag value={wo.status} />
             </div>
             <h1 className="mt-0.5 truncate font-display text-lg font-bold text-ink">
               {wo.title}
