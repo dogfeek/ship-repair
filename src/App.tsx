@@ -9,6 +9,8 @@ import { PERMISSIONS } from "@/lib/permissions.ts";
 const LoginPage = lazy(() => import("@/pages/LoginPage.tsx"));
 const DashboardPage = lazy(() => import("@/pages/DashboardPage.tsx"));
 const VesselsPage = lazy(() => import("@/pages/VesselsPage.tsx"));
+const RequisitionsPage = lazy(() => import("@/pages/RequisitionsPage.tsx"));
+const WorkOrderRequisitionsPage = lazy(() => import("@/pages/WorkOrderRequisitionsPage.tsx"));
 const VesselDetailPage = lazy(() => import("@/pages/VesselDetailPage.tsx"));
 const ProjectDetailPage = lazy(() => import("@/pages/ProjectDetailPage.tsx"));
 const WorkOrderDetailPage = lazy(() => import("@/pages/WorkOrderDetailPage.tsx"));
@@ -80,6 +82,28 @@ export default function App() {
                 element={
                   <RequirePermission anyOf={[PERMISSIONS.WORK_ORDERS_READ, PERMISSIONS.PROJECTS_READ]} hideFromTechnicianOnly>
                     <WorkOrderDetailPage />
+                  </RequirePermission>
+                }
+              />
+              <Route
+                path="requisitions"
+                element={
+                  <RequirePermission
+                    anyOf={[PERMISSIONS.REQUISITIONS_READ, PERMISSIONS.INVENTORY_READ, PERMISSIONS.WORK_ORDERS_READ]}
+                    hideFromTechnicianOnly
+                  >
+                    <RequisitionsPage />
+                  </RequirePermission>
+                }
+              />
+              <Route
+                path="requisitions/:workOrderId"
+                element={
+                  <RequirePermission
+                    anyOf={[PERMISSIONS.REQUISITIONS_READ, PERMISSIONS.INVENTORY_READ, PERMISSIONS.WORK_ORDERS_READ]}
+                    hideFromTechnicianOnly
+                  >
+                    <WorkOrderRequisitionsPage />
                   </RequirePermission>
                 }
               />

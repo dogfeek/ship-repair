@@ -4,6 +4,7 @@ import { motion } from "motion/react";
 import {
   LayoutDashboard,
   Ship,
+  Package,
   Users,
   Wrench,
   FileText,
@@ -70,6 +71,7 @@ export function AppShell() {
   const navItems = [
     { label: t.nav.dashboard, shortLabel: t.nav.shortDashboard, to: "/dashboard", icon: LayoutDashboard, anyOf: [] as readonly string[], hideForTechOnly: true },
     { label: t.nav.vessels, shortLabel: t.nav.shortVessels, to: "/vessels", icon: Ship, anyOf: [PERMISSIONS.PROJECTS_READ, PERMISSIONS.WORK_ORDERS_READ], hideForTechOnly: true },
+    { label: t.nav.requisitions, shortLabel: t.nav.shortRequisitions, to: "/requisitions", icon: Package, anyOf: [PERMISSIONS.REQUISITIONS_READ, PERMISSIONS.INVENTORY_READ, PERMISSIONS.WORK_ORDERS_READ], hideForTechOnly: true },
     { label: t.nav.clients, shortLabel: t.nav.shortClients, to: "/clients", icon: Users, anyOf: [PERMISSIONS.CRM_READ], hideForTechOnly: true },
     { label: t.nav.technicians, shortLabel: t.nav.shortTechnicians, to: "/technicians", icon: Wrench, anyOf: [PERMISSIONS.TEAM_MEMBERS_READ], hideForTechOnly: false },
     { label: t.nav.reports, shortLabel: t.nav.shortReports, to: "/reports", icon: FileText, anyOf: [PERMISSIONS.TECHNICIAN_REPORTS_READ], hideForTechOnly: false },
@@ -129,6 +131,7 @@ export function AppShell() {
         const chordRoutes: Record<string, string> = {
           d: "/dashboard",
           v: "/vessels",
+          p: "/requisitions",
           c: "/clients",
           t: "/technicians",
           r: "/reports",

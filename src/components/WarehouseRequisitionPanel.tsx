@@ -52,7 +52,7 @@ import {
 } from "@/api/inventory-requisitions.ts";
 import { cn } from "@/lib/utils.ts";
 
-type ReqStatusFilter = "all" | "pending_issue" | "outstanding" | "pending_return";
+type ReqStatusFilter = "all" | "pending_issue" | "outstanding" | "pending_return" | "returned";
 type CatalogTab = "in_stock" | "selected" | "all";
 const CATALOG_PAGE_SIZE = 10;
 const LIST_PAGE_SIZE = 20;
@@ -1015,6 +1015,14 @@ export function WarehouseRequisitionPanel({
       }).length,
     [activeRequisitions, reqLifecycleMap],
   );
+  const returnedCount = useMemo(
+    () =>
+      activeRequisitions.filter((r) => {
+        const lc = reqLifecycleMap.get(r.id);
+        return lc?.effectiveStatus === "approved" && lc.isFullyReturned;
+      }).length,
+    [activeRequisitions, reqLifecycleMap],
+  );
 
   const filteredCatalog = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -1055,6 +1063,9 @@ export function WarehouseRequisitionPanel({
       }
       if (statusFilter === "pending_return") {
         return effective === "approved" && Boolean(lc?.hasPendingReturn);
+      }
+      if (statusFilter === "returned") {
+        return effective === "approved" && Boolean(lc?.isFullyReturned);
       }
       return true;
     });
@@ -1290,6 +1301,11 @@ export function WarehouseRequisitionPanel({
                     value: "pending_return",
                     label: lang === "th" ? "รอคลังรับคืน" : "Pending Return",
                     count: pendingReturnCount,
+                  },
+                  {
+                    value: "returned",
+                    label: lang === "th" ? "คืนครบแล้ว" : "Fully Returned",
+                    count: returnedCount,
                   },
                 ] as const
               ).map((opt) => {
