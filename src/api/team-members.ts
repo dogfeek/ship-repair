@@ -94,16 +94,27 @@ function normalizeProfile(value: unknown, member: Record<string, unknown>): Tech
   return Object.values(result).some((item) => item !== undefined) ? result : undefined;
 }
 
-function readNickname(raw: Record<string, unknown>): string {
+function getNestedProfileSources(raw: Record<string, unknown>): Record<string, unknown>[] {
   const sources: Record<string, unknown>[] = [raw];
-  for (const nestedKey of ["employee", "profile", "technicianProfile", "technician_profile"]) {
+  for (const nestedKey of [
+    "userProfile",
+    "user_profile",
+    "employee",
+    "profile",
+    "technicianProfile",
+    "technician_profile",
+  ]) {
     const nested = raw[nestedKey];
     if (nested && typeof nested === "object") {
       sources.push(nested as Record<string, unknown>);
     }
   }
+  return sources;
+}
+
+function readFirstNonEmpty(sources: Record<string, unknown>[], keys: string[]): string {
   for (const src of sources) {
-    for (const key of ["nickname", "nickName", "nick_name"]) {
+    for (const key of keys) {
       const candidate = src[key];
       if (typeof candidate === "string" && candidate.trim()) {
         return candidate.trim();
@@ -118,19 +129,26 @@ function normalizeTeamMember(value: unknown): TeamMember | null {
   const raw = value as Record<string, unknown>;
   const id = String(raw.id ?? "").trim();
   if (!id) return null;
-  const firstLast = [raw.firstName ?? raw.first_name, raw.lastName ?? raw.last_name]
-    .filter((v): v is string => typeof v === "string" && v.trim().length > 0)
-    .map((v) => v.trim())
-    .join(" ");
-  const nickname = readNickname(raw);
-  const fullName =
-    String(raw.name ?? raw.fullName ?? raw.full_name ?? "").trim() ||
-    firstLast ||
-    "";
+
+  const sources = getNestedProfileSources(raw);
+  const nickname = readFirstNonEmpty(sources, ["nickname", "nickName", "nick_name"]);
+  const firstName = readFirstNonEmpty(sources, ["firstName", "first_name"]);
+  const lastName = readFirstNonEmpty(sources, ["lastName", "last_name"]);
+  const firstLast = [firstName, lastName].filter(Boolean).join(" ");
+
+  const username = String(raw.username ?? "").trim();
+  const rawName = String(raw.name ?? raw.fullName ?? raw.full_name ?? "").trim();
+  const isRawNameSameAsUsername =
+    Boolean(rawName) && Boolean(username) && rawName.toLowerCase() === username.toLowerCase();
+
+  const distinctRawName = !isRawNameSameAsUsername ? rawName : "";
+  const fullName = firstLast || distinctRawName || rawName || "";
+
   const name =
     nickname ||
-    fullName ||
-    String(raw.username ?? raw.email ?? "").trim() ||
+    distinctRawName ||
+    firstLast ||
+    rawName ||
     `#${String(raw.employeeCode ?? raw.employee_code ?? id.slice(0, 6))}`;
   return {
     ...(raw as unknown as TeamMember),
