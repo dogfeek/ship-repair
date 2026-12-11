@@ -90,6 +90,12 @@ export function AppShell() {
     navItems[0];
   const ActiveIcon = activeNav?.icon ?? Wrench;
 
+  useEffect(() => {
+    const base = "Cirrus Ship Repair";
+    const section = activeNav?.label;
+    document.title = section ? `${section} · ${base}` : base;
+  }, [activeNav?.label]);
+
   const handleLogout = async () => {
     await logout();
     navigate("/login", { replace: true });

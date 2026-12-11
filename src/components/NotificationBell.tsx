@@ -180,8 +180,8 @@ export function NotificationBell() {
               : baseContext,
             date: req.createdAt ? req.createdAt.slice(0, 10) : undefined,
             to: targetWo
-              ? `/vessels/${targetWo.vesselId}/projects/${targetWo.projectId}/work-orders/${targetWo.id}?tab=parts`
-              : "/dashboard",
+              ? `/requisitions/${targetWo.id}`
+              : "/requisitions",
             icon: Package,
           });
         }

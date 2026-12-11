@@ -1,5 +1,5 @@
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, ExternalLink, Package } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ExternalLink, Package } from "lucide-react";
 import { Button } from "@/components/ui/Button.tsx";
 import { StatusTag } from "@/components/ui/Tag.tsx";
 import { EmptyState } from "@/components/ui/EmptyState.tsx";
@@ -11,7 +11,7 @@ export default function WorkOrderRequisitionsPage() {
   const { workOrderId } = useParams<{ workOrderId: string }>();
   const navigate = useNavigate();
   const { lang } = useLanguage();
-  const { workOrders, isLoading } = useOperationsOverview();
+  const { workOrders, isLoading, isError, refetchAll } = useOperationsOverview();
 
   const wo = workOrders.find((w) => w.id === workOrderId);
 
@@ -21,6 +21,27 @@ export default function WorkOrderRequisitionsPage() {
         <div className="rounded-xl border border-line bg-surface px-6 py-10 text-center text-xs text-ink-muted">
           {lang === "th" ? "กำลังโหลดข้อมูลใบสั่งงาน..." : "Loading work order..."}
         </div>
+      </div>
+    );
+  }
+
+  if (isError && !wo) {
+    return (
+      <div className="mx-auto max-w-5xl px-4 py-5 sm:px-6">
+        <EmptyState
+          icon={AlertTriangle}
+          title={lang === "th" ? "โหลดข้อมูลไม่สำเร็จ" : "Failed to load work order"}
+          description={
+            lang === "th"
+              ? "กรุณาตรวจสอบการเชื่อมต่อแล้วลองใหม่อีกครั้ง"
+              : "Please check your connection and try again."
+          }
+          action={
+            <Button size="sm" variant="secondary" onClick={refetchAll}>
+              {lang === "th" ? "ลองใหม่" : "Retry"}
+            </Button>
+          }
+        />
       </div>
     );
   }

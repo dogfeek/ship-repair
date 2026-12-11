@@ -34,6 +34,7 @@ const queryClient = new QueryClient({
       refetchOnWindowFocus: true,
       refetchOnReconnect: true,
       refetchIntervalInBackground: false,
+      staleTime: 5_000,
       refetchInterval: (query) => {
         const err = query.state.error;
         if (
@@ -45,11 +46,33 @@ const queryClient = new QueryClient({
         ) {
           return false;
         }
-        return 30_000;
+        return 8_000;
       },
     },
   },
 });
+
+if (typeof BroadcastChannel !== "undefined") {
+  try {
+    const syncChannel = new BroadcastChannel("cirrus-ship-repair-sync");
+    syncChannel.onmessage = (event) => {
+      if (event.data?.type === "invalidate") {
+        void queryClient.invalidateQueries();
+      }
+    };
+    queryClient.getMutationCache().subscribe((event) => {
+      if (event.type === "updated" && event.mutation.state.status === "success") {
+        try {
+          syncChannel.postMessage({ type: "invalidate" });
+        } catch {
+          // Ignore closed channel or serialization errors
+        }
+      }
+    });
+  } catch {
+    // Ignore environments where BroadcastChannel is restricted
+  }
+}
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

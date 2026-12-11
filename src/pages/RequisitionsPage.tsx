@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
+  AlertTriangle,
   CheckCircle2,
   ChevronRight,
   Clock,
@@ -31,8 +32,13 @@ export default function RequisitionsPage() {
   const { hasPermission } = useCurrentUser();
   const canReadRequisitions = hasPermission(PERMISSIONS.REQUISITIONS_READ);
 
-  const { workOrders, isLoading: woLoading } = useOperationsOverview();
-  const { data: requisitions = [], isLoading: reqLoading } = useInventoryRequisitions({
+  const { workOrders, isLoading: woLoading, isError: woError, refetchAll } = useOperationsOverview();
+  const {
+    data: requisitions = [],
+    isLoading: reqLoading,
+    isError: reqError,
+    refetch: refetchReqs,
+  } = useInventoryRequisitions({
     enabled: canReadRequisitions,
   });
 
@@ -209,6 +215,28 @@ export default function RequisitionsPage() {
         <div className="rounded-xl border border-line bg-surface px-6 py-10 text-center text-xs text-ink-muted">
           {lang === "th" ? "กำลังโหลดรายการใบสั่งงาน..." : "Loading work orders..."}
         </div>
+      ) : (woError || reqError) && workOrders.length === 0 ? (
+        <EmptyState
+          icon={AlertTriangle}
+          title={lang === "th" ? "โหลดข้อมูลไม่สำเร็จ" : "Failed to load data"}
+          description={
+            lang === "th"
+              ? "กรุณาตรวจสอบการเชื่อมต่อแล้วลองใหม่อีกครั้ง"
+              : "Please check your connection and try again."
+          }
+          action={
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                refetchAll();
+                void refetchReqs();
+              }}
+            >
+              {lang === "th" ? "ลองใหม่" : "Retry"}
+            </Button>
+          }
+        />
       ) : filtered.length === 0 ? (
         <EmptyState
           icon={Package}
