@@ -9,7 +9,6 @@ import {
   Search,
 } from "lucide-react";
 import { PageHeader } from "@/components/ui/PageHeader.tsx";
-import { StatCard } from "@/components/ui/StatCard.tsx";
 import { StatusTag } from "@/components/ui/Tag.tsx";
 import { EmptyState } from "@/components/ui/EmptyState.tsx";
 import { Button } from "@/components/ui/Button.tsx";
@@ -103,43 +102,71 @@ export default function RequisitionsPage() {
 
   const isLoading = woLoading || reqLoading;
 
+  const summaryItems = [
+    {
+      label: lang === "th" ? "ใบงานที่มีการเบิก" : "WOs with Requisitions",
+      value: kpis.woWithReqs,
+      icon: ClipboardList,
+      tone: "text-accent bg-accent-tint",
+    },
+    {
+      label: lang === "th" ? "ใบขอเบิกทั้งหมด" : "Total Requisitions",
+      value: kpis.totalReqs,
+      icon: Package,
+      tone: "text-ink bg-chrome",
+    },
+    {
+      label: lang === "th" ? "รออนุมัติเบิก" : "Pending Issue",
+      value: kpis.pendingReqs,
+      icon: Clock,
+      tone: "text-amber-700 bg-amber-50",
+    },
+    {
+      label: lang === "th" ? "จ่ายของแล้ว" : "Approved / Issued",
+      value: kpis.approvedReqs,
+      icon: CheckCircle2,
+      tone: "text-emerald-700 bg-emerald-50",
+    },
+  ];
+
   return (
-    <div className="space-y-6">
+    <div className="mx-auto max-w-5xl space-y-4 px-4 py-5 sm:px-6">
       <PageHeader
         title={lang === "th" ? "เบิก–คืนอะไหล่ตามใบสั่งงาน" : "Parts Requisitions by Work Order"}
         description={
           lang === "th"
-            ? "เลือกใบสั่งงาน (Work Order) เพื่อดูรายการอะไหล่ที่ขอเบิก ส่งคืนอะไหล่ หรือติดตามสถานะจากคลังสินค้า"
-            : "Select a work order to view requisitioned parts, submit returns, or track warehouse approvals."
+            ? "เลือกใบสั่งงาน (Work Order) เพื่อดูรายการอะไหล่ที่ขอเบิก ส่งคืน หรือติดตามสถานะจากคลัง"
+            : "Select a work order to view requisitioned parts, submit returns, or track approvals."
         }
+        leading={<Package className="h-5 w-5 text-accent" />}
+        className="mb-0"
       />
 
-      <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
-        <StatCard
-          label={lang === "th" ? "ใบสั่งงานที่มีการเบิก" : "WOs with Requisitions"}
-          value={kpis.woWithReqs}
-          icon={ClipboardList}
-        />
-        <StatCard
-          label={lang === "th" ? "ใบขอเบิกทั้งหมด" : "Total Requisitions"}
-          value={kpis.totalReqs}
-          icon={Package}
-        />
-        <StatCard
-          label={lang === "th" ? "รออนุมัติเบิก" : "Pending Issue"}
-          value={kpis.pendingReqs}
-          icon={Clock}
-        />
-        <StatCard
-          label={lang === "th" ? "จ่ายของแล้ว" : "Approved / Issued"}
-          value={kpis.approvedReqs}
-          icon={CheckCircle2}
-        />
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+        {summaryItems.map((item) => {
+          const Icon = item.icon;
+          return (
+            <div
+              key={item.label}
+              className="flex items-center justify-between gap-2 rounded-(--radius-md) border border-line bg-surface px-3.5 py-2.5 shadow-2xs"
+            >
+              <div className="min-w-0">
+                <div className="truncate text-[11px] font-medium text-ink-muted">{item.label}</div>
+                <div className="mt-0.5 font-display text-lg font-bold leading-tight text-ink tabular-nums">
+                  {item.value}
+                </div>
+              </div>
+              <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-lg", item.tone)}>
+                <Icon className="h-4 w-4" />
+              </span>
+            </div>
+          );
+        })}
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="relative flex-1 min-w-[240px] max-w-md">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-faint" />
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="relative flex-1 min-w-[220px] max-w-sm">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-faint" />
           <input
             type="text"
             value={query}
@@ -149,11 +176,11 @@ export default function RequisitionsPage() {
                 ? "ค้นหาเลข WO, ชื่องาน, ชื่อเรือ, โครงการ..."
                 : "Search WO number, title, vessel, project..."
             }
-            className="w-full rounded-lg border border-line bg-surface py-2 pl-9 pr-3 text-sm text-ink outline-none focus:border-accent"
+            className="w-full rounded-lg border border-line bg-surface py-1.5 pl-8 pr-3 text-xs text-ink outline-none focus:border-accent"
           />
         </div>
 
-        <div className="inline-flex flex-wrap items-center gap-1 rounded-lg bg-chrome/70 p-1 text-xs">
+        <div className="inline-flex flex-wrap items-center gap-1 rounded-lg bg-chrome/70 p-0.5 text-xs">
           {(
             [
               { value: "has_req", label: lang === "th" ? "มีรายการเบิก" : "Has Requisitions" },
@@ -166,7 +193,7 @@ export default function RequisitionsPage() {
               type="button"
               onClick={() => setFilterMode(opt.value)}
               className={cn(
-                "cursor-pointer rounded-md px-3 py-1.5 font-medium transition",
+                "cursor-pointer rounded-md px-2.5 py-1 font-medium transition",
                 filterMode === opt.value
                   ? "bg-surface text-ink shadow-2xs"
                   : "text-ink-muted hover:text-ink",
@@ -179,7 +206,7 @@ export default function RequisitionsPage() {
       </div>
 
       {isLoading ? (
-        <div className="rounded-xl border border-line bg-surface px-6 py-12 text-center text-sm text-ink-muted">
+        <div className="rounded-xl border border-line bg-surface px-6 py-10 text-center text-xs text-ink-muted">
           {lang === "th" ? "กำลังโหลดรายการใบสั่งงาน..." : "Loading work orders..."}
         </div>
       ) : filtered.length === 0 ? (
@@ -207,15 +234,15 @@ export default function RequisitionsPage() {
         />
       ) : (
         <div className="overflow-x-auto rounded-xl border border-line bg-surface shadow-2xs">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-line bg-chrome/60 text-xs font-semibold text-ink-muted">
+          <table className="w-full text-left text-[13px]">
+            <thead className="border-b border-line bg-chrome/60 text-[11.5px] font-semibold text-ink-muted">
               <tr>
-                <th className="px-4 py-3">{lang === "th" ? "เลขใบสั่งงาน" : "Work Order"}</th>
-                <th className="px-4 py-3">{lang === "th" ? "ชื่องาน" : "Title"}</th>
-                <th className="px-4 py-3">{lang === "th" ? "เรือ / โครงการ" : "Vessel / Project"}</th>
-                <th className="px-4 py-3">{lang === "th" ? "สถานะใบงาน" : "WO Status"}</th>
-                <th className="px-4 py-3">{lang === "th" ? "สรุปใบเบิก" : "Requisitions"}</th>
-                <th className="px-4 py-3 text-right" />
+                <th className="px-3.5 py-2.5">{lang === "th" ? "เลขใบสั่งงาน" : "Work Order"}</th>
+                <th className="px-3.5 py-2.5">{lang === "th" ? "ชื่องาน" : "Title"}</th>
+                <th className="px-3.5 py-2.5">{lang === "th" ? "เรือ / โครงการ" : "Vessel / Project"}</th>
+                <th className="px-3.5 py-2.5">{lang === "th" ? "สถานะใบงาน" : "WO Status"}</th>
+                <th className="px-3.5 py-2.5">{lang === "th" ? "สรุปใบเบิก" : "Requisitions"}</th>
+                <th className="px-3.5 py-2.5 text-right" />
               </tr>
             </thead>
             <tbody className="divide-y divide-line/60">
@@ -225,25 +252,25 @@ export default function RequisitionsPage() {
                   onClick={() => navigate(`/requisitions/${wo.id}`)}
                   className="cursor-pointer hover:bg-canvas/80 transition"
                 >
-                  <td className="px-4 py-3.5 font-mono text-xs font-bold text-accent">
+                  <td className="px-3.5 py-2.5 font-mono text-xs font-bold text-accent">
                     {wo.number || "—"}
                   </td>
-                  <td className="px-4 py-3.5 font-semibold text-ink">{wo.title}</td>
-                  <td className="px-4 py-3.5 text-xs text-ink-muted">
+                  <td className="px-3.5 py-2.5 font-semibold text-ink">{wo.title}</td>
+                  <td className="px-3.5 py-2.5 text-xs text-ink-muted">
                     <div className="font-medium text-ink">{wo.vesselName || "—"}</div>
                     <div>{wo.projectName || "—"}</div>
                   </td>
-                  <td className="px-4 py-3.5">
+                  <td className="px-3.5 py-2.5">
                     <StatusTag value={wo.status} />
                   </td>
-                  <td className="px-4 py-3.5">
+                  <td className="px-3.5 py-2.5">
                     {stats.total === 0 ? (
                       <span className="text-xs text-ink-faint">
                         {lang === "th" ? "ยังไม่เบิก" : "None"}
                       </span>
                     ) : (
-                      <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                        <span className="rounded-full border border-line bg-canvas px-2.5 py-0.5 font-semibold text-ink">
+                      <div className="flex flex-wrap items-center gap-1 text-[11.5px]">
+                        <span className="rounded-full border border-line bg-canvas px-2 py-0.5 font-semibold text-ink">
                           {stats.total} {lang === "th" ? "ใบ" : "reqs"}
                         </span>
                         {stats.pending > 0 && (
@@ -259,10 +286,10 @@ export default function RequisitionsPage() {
                       </div>
                     )}
                   </td>
-                  <td className="px-4 py-3.5 text-right">
+                  <td className="px-3.5 py-2.5 text-right">
                     <span className="inline-flex items-center gap-1 text-xs font-semibold text-accent">
                       <span>{lang === "th" ? "ดูของที่เบิก" : "View Parts"}</span>
-                      <ChevronRight className="h-4 w-4" />
+                      <ChevronRight className="h-3.5 w-3.5" />
                     </span>
                   </td>
                 </tr>
