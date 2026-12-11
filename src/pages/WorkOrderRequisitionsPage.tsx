@@ -1,4 +1,4 @@
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { AlertTriangle, ArrowLeft, ExternalLink, Package } from "lucide-react";
 import { Button } from "@/components/ui/Button.tsx";
 import { StatusTag } from "@/components/ui/Tag.tsx";
@@ -9,6 +9,8 @@ import { useOperationsOverview } from "@/api/operations-overview.ts";
 
 export default function WorkOrderRequisitionsPage() {
   const { workOrderId } = useParams<{ workOrderId: string }>();
+  const [searchParams] = useSearchParams();
+  const initialRequisitionId = searchParams.get("req") ?? undefined;
   const navigate = useNavigate();
   const { lang } = useLanguage();
   const { workOrders, isLoading, isError, refetchAll } = useOperationsOverview();
@@ -104,6 +106,7 @@ export default function WorkOrderRequisitionsPage() {
         workOrderNumber={wo.number}
         defaultNote={`[${wo.number}] ${wo.title}`}
         assignedTechnicians={(wo.technicians ?? []).map((t) => t.name)}
+        initialRequisitionId={initialRequisitionId}
       />
     </div>
   );

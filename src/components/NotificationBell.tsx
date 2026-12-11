@@ -121,7 +121,10 @@ export function NotificationBell() {
                 ? `ยังมีใบสั่งงานค้าง ${pendingWos.length} รายการ`
                 : `${pendingWos.length} open work order(s) remaining`,
             date: p.berthDepartureDate.slice(0, 10),
-            to: `/vessels/${p.vesselId}/projects/${p.id}`,
+            to:
+              pendingWos.length === 1
+                ? `/vessels/${p.vesselId}/projects/${p.id}/work-orders/${pendingWos[0].id}`
+                : `/vessels/${p.vesselId}/projects/${p.id}`,
             icon: Ship,
           });
         }
@@ -180,7 +183,7 @@ export function NotificationBell() {
               : baseContext,
             date: req.createdAt ? req.createdAt.slice(0, 10) : undefined,
             to: targetWo
-              ? `/requisitions/${targetWo.id}`
+              ? `/requisitions/${targetWo.id}?req=${req.id}`
               : "/requisitions",
             icon: Package,
           });
@@ -205,16 +208,14 @@ export function NotificationBell() {
           context: wo?.vesselName || undefined,
           date: rep.date ? rep.date.slice(0, 10) : undefined,
           preview: rep.parsed?.summary || undefined,
-          to: !isTechOnly && wo
-            ? `/vessels/${wo.vesselId}/projects/${wo.projectId}/work-orders/${wo.id}?tab=qc`
-            : `/reports/${rep.id}`,
+          to: `/reports/${rep.id}`,
           icon: FileText,
         });
       }
     }
 
     return out;
-  }, [canReadOfficeOps, canReadRequisitions, isTechOnly, projects, workOrders, dispatches, requisitions, reports, lang]);
+  }, [canReadOfficeOps, canReadRequisitions, projects, workOrders, dispatches, requisitions, reports, lang]);
 
   const urgentCount = useMemo(() => alerts.filter((a) => a.category === "urgent").length, [alerts]);
   const partsCount = useMemo(() => alerts.filter((a) => a.category === "parts").length, [alerts]);

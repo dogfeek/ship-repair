@@ -784,11 +784,13 @@ export function WarehouseRequisitionPanel({
   defaultNote = "",
   defaultBorrowerName = "",
   assignedTechnicians = [],
+  initialRequisitionId,
 }: {
   workOrderNumber?: string;
   defaultNote?: string;
   defaultBorrowerName?: string;
   assignedTechnicians?: string[];
+  initialRequisitionId?: string;
 } = {}) {
   const { lang } = useLanguage();
   const { currentUserId, hasPermission } = useCurrentUser();
@@ -821,7 +823,14 @@ export function WarehouseRequisitionPanel({
   const [qtyDraftText, setQtyDraftText] = useState<Record<string, string>>({});
   const [statusFilter, setStatusFilter] = useState<ReqStatusFilter>("all");
   const [reqPage, setReqPage] = useState(1);
-  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [expandedId, setExpandedId] = useState<string | null>(initialRequisitionId ?? null);
+
+  useEffect(() => {
+    if (initialRequisitionId) {
+      setExpandedId(initialRequisitionId);
+      setStatusFilter("all");
+    }
+  }, [initialRequisitionId]);
   const [returnTarget, setReturnTarget] = useState<{
     requisition: InventoryRequisition;
     lines: InventoryRequisitionLine[];
