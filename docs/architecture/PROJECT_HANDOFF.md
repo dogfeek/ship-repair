@@ -1,9 +1,10 @@
 # เอกสารส่งมอบงานและสรุปการพัฒนา — Ship Repair Frontend (`ship-repair-system-main`)
 
-> **อัปเดตล่าสุด:** 9 ธันวาคม 2026 (Commit ล่าสุดก่อนเอกสารนี้: `b2346d1`)  
+> **อัปเดตล่าสุด:** 11 ธันวาคม 2026 (Commit ล่าสุดก่อนเอกสารนี้: `7038639`)  
 > **โปรเจกต์:** `ship-repair-frontend` (`ship-repair-system-main`)  
+> **โปรเจกต์คู่ขนาน (ฝ่ายบัญชี):** `cirrus-accounting-web` (`https://github.com/dogfeek/cirrus-accounting-web.git` · Dev Port `6002`)  
 > **Backend API:** `https://api.cirrusmarine.site/api/v1/ems` (`ems-backend` / NestJS + PostgreSQL)  
-> **Deployment:** Vercel (auto-deploy จาก branch `main`)
+> **Deployment:** Vercel (`https://ship-repair-ryxq.vercel.app`, auto-deploy จาก branch `main` + `vercel.json` SPA rewrite)
 
 เอกสารนี้สรุปภาพรวมของระบบ วิธีรันและตรวจสอบโค้ด ฟีเจอร์ที่พัฒนาเสร็จแล้ว รายละเอียดการแก้ปัญหาระบบคลัง ข้อจำกัดปัจจุบันที่ต้องรู้ และแนวทางสำหรับผู้ที่มารับช่วงพัฒนาต่อครับ
 
@@ -55,6 +56,8 @@ npm run build
 | `/vessels/:vesselId` | `src/pages/VesselDetailPage.tsx` | ข้อมูลเรือ, โครงการซ่อม, ใบเสนอราคา (`Quotations`), ต้นทุนรวม |
 | `/vessels/:vesselId/projects/:projectId` | `src/pages/ProjectDetailPage.tsx` | KPI โครงการ, ตาราง Work Orders, ต้นทุนอะไหล่ต่อใบงาน |
 | `/vessels/:vesselId/projects/:projectId/work-orders/:workOrderId` | `src/pages/WorkOrderDetailPage.tsx` | ศูนย์กลางใบสั่งงาน (Scope, Dispatches, Parts, Tech Reports & QC) |
+| `/requisitions` | `src/pages/RequisitionsPage.tsx` | รายการใบสั่งงานสำหรับติดตามการเบิก–คืนอะไหล่ทั้งอู่ (ชั้นที่ 1) |
+| `/requisitions/:workOrderId` | `src/pages/WorkOrderRequisitionsPage.tsx` | รายการเบิก–คืนอะไหล่เฉพาะใบสั่งงานที่เลือก (ชั้นที่ 2) |
 | `/clients` | `src/pages/ClientsPage.tsx` | จัดการลูกค้า / เจ้าของเรือ |
 | `/technicians` | `src/pages/TechniciansPage.tsx` | รายชื่อช่าง, สถานะวันลา, ตารางงานรายบุคคล |
 | `/reports` | `src/pages/FieldReportsPage.tsx` | รายการรายงานช่างภาคสนามทั้งหมด + ตัวกรองและ Drawer |
@@ -113,11 +116,13 @@ npm run build
 
 - `src/api/inventory-requisitions.ts` — Hooks และ Helpers ระบบเบิก–คืนอะไหล่, อัปโหลดรูปหลักฐาน, คำนวณต้นทุนต่อ WO
 - `src/api/job-parts.ts` — โมดูล `/job-parts` เดิม (ปัจจุบัน Backend ปิดเป็น `404` จึง fallback ไป `WarehouseRequisitionPanel`)
-- `src/components/WarehouseRequisitionPanel.tsx` — UI หลักของการเบิก–คืนอะไหล่ในหน้าใบสั่งงาน
+- `src/components/WarehouseRequisitionPanel.tsx` — UI หลักของการเบิก–คืนอะไหล่ (มีตัวกรอง 5 ปุ่มรวม `คืนครบแล้ว`)
+- `src/components/OperationsAnalyticsStrip.tsx` — กราฟ Recharts (`PieChart` สถานะใบสั่งงาน & `BarChart` งานแยกตามเรือ) บน `DashboardPage`
 - `src/components/NotificationBell.tsx` — ศูนย์แจ้งเตือนงานค้าง, ใบเบิกรออนุมัติ, รายงานรอตรวจ
+- `src/pages/RequisitionsPage.tsx` & `src/pages/WorkOrderRequisitionsPage.tsx` — เมนูแยกบน Sidebar สำหรับดูของที่เบิกแบบ 2 ชั้น (`max-w-5xl`)
 - `src/pages/WorkOrderDetailPage.tsx` — หน้าจัดการใบสั่งงาน 4 แท็บ
 - `src/pages/ProjectDetailPage.tsx` & `src/pages/VesselDetailPage.tsx` — หน้าแสดงภาพรวมโครงการ/เรือ พร้อมดึงต้นทุนอะไหล่จาก `useApprovedRequisitionCostByWorkOrder`
-- `database/` & `docs/` — สคริปต์ Migration SQL และเอกสารเชื่อมต่อระบบเดิม (`SYSTEM_OVERVIEW.md`, `INTEGRATION_HANDOFF.md`, `API_ENDPOINTS_NEEDED.md`, `PROGRESS_REPORT_30_02.md`)
+- `database/` & `docs/` — สคริปต์ Migration SQL และเอกสารจัดหมวดใน `docs/architecture/` (`SYSTEM_OVERVIEW.md`, `INTEGRATION_HANDOFF.md`, `API_ENDPOINTS_NEEDED.md`, `MIGRATION_PHASE3_GUIDE.md`) และ `docs/reports/` (`PROGRESS_REPORT_*.md`)
 
 ---
 
@@ -151,9 +156,12 @@ npm run build
 
 ## 7. ประวัติ Commit ล่าสุดบน `main`
 
-- `b2346d1` — `fix(warehouse): clarify requisition and return status badges`
-- `8707aab` — `fix(warehouse): require remark for damaged and lost return items`
-- `c816ad0` — `fix(warehouse): lock return parts date and time to current timestamp`
-- `78543d5` — `fix(warehouse): scope requisitions and returns per work order on frontend`
-- `965b1db` — `fix: remove field report print buttons and resolve 9 QA bugs across dispatch, RBAC, leave, and costing`
-- `2f82a4f` — `feat: sync warehouse v232, auto direct cost, dispatcher QoL, RBAC scoping, and half-day leave`
+- `7038639` — `fix(reports): harden photo parsing and add unambiguous work_session fallback matching`
+- `7f4879c` — `style(requisitions): compact requisitions pages to max-w-5xl container`
+- `eb40ca2` — `feat(dashboard): add Recharts analytics strip, polish hero, and organize docs folder`
+- `afaf6fc` — `docs: rewrite README with full project overview, routes, setup, and links`
+- `d32564b` — `fix(technicians): restore username/email fallback before UUID prefix and add 2026-12-10 report`
+- `716cdbf` — `fix(technicians): read userProfile nickname and avoid falling back to username`
+- `bb89f1d` — `fix(requisitions): fix PageHeader description and StatusTag value props for tsc -b`
+- `2bdc758` — `feat(warehouse): add dedicated Requisitions sidebar flow by work order and returned filter`
+- `c3ded63` — `fix(deploy): add vercel.json SPA rewrite to prevent 404 on refresh`

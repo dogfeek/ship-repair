@@ -129,9 +129,10 @@ ship-repair-system-main/
 
 ## เอกสารเพิ่มเติม (Documentation)
 
-- [docs/architecture/SYSTEM_OVERVIEW.md](docs/architecture/SYSTEM_OVERVIEW.md) — ภาพรวมสถาปัตยกรรมและ Flow การทำงานทั้งระบบ
+- [docs/README.md](docs/README.md) — **ดัชนีเอกสารทั้งหมด** (อ่านเพื่อหาไฟล์ที่ต้องการได้เร็วที่สุด)
 - [docs/architecture/PROJECT_HANDOFF.md](docs/architecture/PROJECT_HANDOFF.md) — สรุปงานที่พัฒนาแล้ว ข้อจำกัดปัจจุบัน และ Backlog ต่อยอด
+- [docs/architecture/SYSTEM_OVERVIEW.md](docs/architecture/SYSTEM_OVERVIEW.md) — ภาพรวมสถาปัตยกรรมและ Flow การทำงานทั้งระบบ
 - [docs/architecture/API_ENDPOINTS_NEEDED.md](docs/architecture/API_ENDPOINTS_NEEDED.md) — ข้อกำหนด Endpoint และ Mapping กับฐานข้อมูล
 - [docs/architecture/INTEGRATION_HANDOFF.md](docs/architecture/INTEGRATION_HANDOFF.md) — เอกสารเชื่อมต่อระหว่าง Web Ship Repair กับ Backend
 - [docs/architecture/MIGRATION_PHASE3_GUIDE.md](docs/architecture/MIGRATION_PHASE3_GUIDE.md) — คู่มือ Migration Phase 3
-- [docs/reports/PROGRESS_REPORT_10_12.md](docs/reports/PROGRESS_REPORT_10_12.md) — รายงานความคืบหน้าล่าสุด (10 ธ.ค. 2026)
+- [docs/reports/PROGRESS_REPORT_11_12.md](docs/reports/PROGRESS_REPORT_11_12.md) — รายงานความคืบหน้าล่าสุด (11 ธ.ค. 2026)
