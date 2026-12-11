@@ -1,4 +1,5 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import { BarChart3, Table2 } from "lucide-react";
 import {
   Bar,
   BarChart,
@@ -15,6 +16,7 @@ import { SpotlightCard } from "@/components/ui/SpotlightCard.tsx";
 import type { OverviewWorkOrder } from "@/api/operations-overview.ts";
 import type { Vessel } from "@/api/vessels.ts";
 import type { Language } from "@/lib/i18n.ts";
+import { cn } from "@/lib/utils.ts";
 
 type WoFilterTarget = "all" | "in_progress" | "open" | "on_hold" | "completed";
 
@@ -88,11 +90,13 @@ export function OperationsAnalyticsStrip({
     [statusData],
   );
 
+  const [vesselView, setVesselView] = useState<"chart" | "table">("chart");
+
   const vesselBarData = useMemo(() => {
     const vesselNameMap = new Map(vessels.map((v) => [v.id, v.name]));
     const byVessel = new Map<
       string,
-      { name: string; active: number; completed: number; total: number }
+      { name: string; fullName: string; active: number; completed: number; total: number }
     >();
 
     for (const wo of nonCancelled) {
@@ -102,6 +106,7 @@ export function OperationsAnalyticsStrip({
       const shortName = fullName.length > 14 ? `${fullName.slice(0, 13)}…` : fullName;
       const curr = byVessel.get(vid) ?? {
         name: shortName,
+        fullName,
         active: 0,
         completed: 0,
         total: 0,
@@ -231,21 +236,107 @@ export function OperationsAnalyticsStrip({
                 : "Active vs completed work orders across top vessels"}
             </p>
           </div>
-          <div className="flex items-center gap-3 text-[11px] font-medium text-ink-muted">
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-xs bg-[#0d9488]" />
-              {lang === "th" ? "กำลังซ่อม" : "Active"}
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-xs bg-[#0b1f3a]" />
-              {lang === "th" ? "เสร็จสิ้น" : "Completed"}
-            </span>
+          <div className="flex flex-wrap items-center gap-3">
+            {vesselView === "chart" && (
+              <div className="flex items-center gap-3 text-[11px] font-medium text-ink-muted">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-xs bg-[#0d9488]" />
+                  {lang === "th" ? "กำลังซ่อม" : "Active"}
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-xs bg-[#0b1f3a]" />
+                  {lang === "th" ? "เสร็จสิ้น" : "Completed"}
+                </span>
+              </div>
+            )}
+            <div
+              role="group"
+              aria-label={lang === "th" ? "รูปแบบการแสดงผล" : "View mode"}
+              className="inline-flex items-center rounded-[7px] border border-line bg-canvas/70 p-0.5"
+            >
+              <button
+                type="button"
+                onClick={() => setVesselView("chart")}
+                aria-pressed={vesselView === "chart"}
+                className={cn(
+                  "inline-flex items-center gap-1 rounded-[5px] px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer",
+                  vesselView === "chart"
+                    ? "bg-surface text-ink shadow-2xs"
+                    : "text-ink-faint hover:text-ink",
+                )}
+              >
+                <BarChart3 className="h-3 w-3" aria-hidden="true" />
+                <span>{lang === "th" ? "กราฟ" : "Chart"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setVesselView("table")}
+                aria-pressed={vesselView === "table"}
+                className={cn(
+                  "inline-flex items-center gap-1 rounded-[5px] px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer",
+                  vesselView === "table"
+                    ? "bg-surface text-ink shadow-2xs"
+                    : "text-ink-faint hover:text-ink",
+                )}
+              >
+                <Table2 className="h-3 w-3" aria-hidden="true" />
+                <span>{lang === "th" ? "ตาราง" : "Table"}</span>
+              </button>
+            </div>
           </div>
         </div>
 
         {vesselBarData.length === 0 ? (
           <div className="flex h-44 items-center justify-center text-xs text-ink-faint">
             {lang === "th" ? "ยังไม่มีข้อมูลงานแยกตามเรือ" : "No vessel workload data"}
+          </div>
+        ) : vesselView === "table" ? (
+          <div className="max-h-44 overflow-auto">
+            <table className="w-full border-collapse text-left text-[12px]">
+              <thead className="sticky top-0 z-10 bg-canvas/95 backdrop-blur-xs">
+                <tr className="border-b border-line text-[10.5px] font-semibold uppercase tracking-wider text-ink-faint">
+                  <th className="py-1.5 pr-2">{lang === "th" ? "ชื่อเรือ" : "Vessel"}</th>
+                  <th className="px-2 py-1.5 text-right">{lang === "th" ? "กำลังซ่อม" : "Active"}</th>
+                  <th className="px-2 py-1.5 text-right">{lang === "th" ? "เสร็จสิ้น" : "Done"}</th>
+                  <th className="px-2 py-1.5 text-right">{lang === "th" ? "รวม" : "Total"}</th>
+                  <th className="py-1.5 pl-2 text-right">{lang === "th" ? "ความคืบหน้า" : "Progress"}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line/70">
+                {vesselBarData.map((row) => {
+                  const pct = row.total > 0 ? Math.round((row.completed / row.total) * 100) : 0;
+                  return (
+                    <tr key={row.fullName} className="hover:bg-canvas/70 transition-colors">
+                      <td className="py-2 pr-2 font-medium text-ink truncate max-w-[180px]" title={row.fullName}>
+                        {row.fullName}
+                      </td>
+                      <td className="px-2 py-2 text-right font-mono font-semibold text-accent tabular-nums">
+                        {row.active}
+                      </td>
+                      <td className="px-2 py-2 text-right font-mono text-ink-muted tabular-nums">
+                        {row.completed}
+                      </td>
+                      <td className="px-2 py-2 text-right font-mono font-semibold text-ink tabular-nums">
+                        {row.total}
+                      </td>
+                      <td className="py-2 pl-2 text-right">
+                        <div className="inline-flex items-center gap-2">
+                          <div className="h-1.5 w-14 overflow-hidden rounded-full bg-chrome">
+                            <div
+                              className="h-full rounded-full bg-accent"
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                          <span className="w-8 text-right font-mono text-[11px] text-ink-muted tabular-nums">
+                            {pct}%
+                          </span>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         ) : (
           <div className="h-44 w-full">

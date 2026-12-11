@@ -1,5 +1,14 @@
-import { forwardRef, type HTMLAttributes, type TdHTMLAttributes, type ThHTMLAttributes } from "react";
+import {
+  forwardRef,
+  type HTMLAttributes,
+  type ReactNode,
+  type TdHTMLAttributes,
+  type ThHTMLAttributes,
+} from "react";
+import { AlignJustify, ArrowDown, ArrowUp, ArrowUpDown, Rows3 } from "lucide-react";
 import { cn } from "@/lib/utils.ts";
+
+export type TableDensity = "comfortable" | "compact";
 
 // Quiet, instrument-panel tables: a tinted header band, hairline rules and
 // hover feedback on the whole row. No sort/filter behaviour lives here --
@@ -19,12 +28,13 @@ Table.displayName = "Table";
 
 export const TableHeader = forwardRef<
   HTMLTableSectionElement,
-  HTMLAttributes<HTMLTableSectionElement>
->(({ className, ...props }, ref) => (
+  HTMLAttributes<HTMLTableSectionElement> & { sticky?: boolean }
+>(({ className, sticky = false, ...props }, ref) => (
   <thead
     ref={ref}
     className={cn(
       "bg-canvas/85 [&_tr]:border-b [&_tr]:border-line [&_tr:hover]:bg-transparent [&_tr:hover]:shadow-none [&_tr]:active:bg-transparent",
+      sticky && "sticky top-0 z-10 bg-canvas/95 backdrop-blur-xs",
       className,
     )}
     {...props}
@@ -99,3 +109,101 @@ export const TableCaption = forwardRef<
   <caption ref={ref} className={cn("mt-3 text-xs text-ink-muted", className)} {...props} />
 ));
 TableCaption.displayName = "TableCaption";
+
+export function SortableTableHead({
+  active,
+  direction,
+  onSort,
+  align = "left",
+  children,
+  className,
+}: {
+  active: boolean;
+  direction: "asc" | "desc";
+  onSort: () => void;
+  align?: "left" | "right";
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <TableHead
+      aria-sort={active ? (direction === "asc" ? "ascending" : "descending") : "none"}
+      className={cn(align === "right" && "text-right", className)}
+    >
+      <button
+        type="button"
+        onClick={onSort}
+        className={cn(
+          "inline-flex w-full items-center gap-1 font-inherit uppercase tracking-inherit transition-colors hover:text-ink cursor-pointer",
+          align === "right" && "justify-end",
+          active ? "text-ink" : "text-ink-faint",
+        )}
+      >
+        <span>{children}</span>
+        {active ? (
+          direction === "asc" ? (
+            <ArrowUp className="h-3 w-3 shrink-0 text-accent" aria-hidden="true" />
+          ) : (
+            <ArrowDown className="h-3 w-3 shrink-0 text-accent" aria-hidden="true" />
+          )
+        ) : (
+          <ArrowUpDown className="h-3 w-3 shrink-0 text-ink-faint/60" aria-hidden="true" />
+        )}
+      </button>
+    </TableHead>
+  );
+}
+
+export function TableDensityToggle({
+  value,
+  onChange,
+  lang,
+  className,
+}: {
+  value: TableDensity;
+  onChange: (next: TableDensity) => void;
+  lang: "th" | "en";
+  className?: string;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label={lang === "th" ? "ความหนาแน่นตาราง" : "Table density"}
+      className={cn(
+        "inline-flex items-center rounded-[7px] border border-line bg-canvas/70 p-0.5",
+        className,
+      )}
+    >
+      <button
+        type="button"
+        onClick={() => onChange("comfortable")}
+        aria-pressed={value === "comfortable"}
+        title={lang === "th" ? "ระยะห่างปกติ" : "Comfortable"}
+        className={cn(
+          "inline-flex items-center gap-1 rounded-[5px] px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer",
+          value === "comfortable"
+            ? "bg-surface text-ink shadow-2xs"
+            : "text-ink-faint hover:text-ink",
+        )}
+      >
+        <Rows3 className="h-3 w-3" aria-hidden="true" />
+        <span className="hidden sm:inline">{lang === "th" ? "ปกติ" : "Normal"}</span>
+      </button>
+      <button
+        type="button"
+        onClick={() => onChange("compact")}
+        aria-pressed={value === "compact"}
+        title={lang === "th" ? "กระชับ" : "Compact"}
+        className={cn(
+          "inline-flex items-center gap-1 rounded-[5px] px-2 py-1 text-[11px] font-medium transition-colors cursor-pointer",
+          value === "compact"
+            ? "bg-surface text-ink shadow-2xs"
+            : "text-ink-faint hover:text-ink",
+        )}
+      >
+        <AlignJustify className="h-3 w-3" aria-hidden="true" />
+        <span className="hidden sm:inline">{lang === "th" ? "กระชับ" : "Compact"}</span>
+      </button>
+    </div>
+  );
+}

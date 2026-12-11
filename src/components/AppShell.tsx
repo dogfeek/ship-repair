@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { Outlet, Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { motion } from "motion/react";
 import {
@@ -16,6 +17,8 @@ import {
   Check,
   Languages,
   Keyboard,
+  Menu,
+  X,
 } from "lucide-react";
 import { useCurrentUser } from "@/contexts/current-user.tsx";
 import { useLanguage } from "@/contexts/language.tsx";
@@ -53,7 +56,12 @@ export function AppShell() {
   });
   const [cmdOpen, setCmdOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [gChordActive, setGChordActive] = useState(false);
+
+  useEffect(() => {
+    setMobileDrawerOpen(false);
+  }, [location.pathname]);
   const gChordTimerRef = useRef<number | null>(null);
   const [isDesktop, setIsDesktop] = useState<boolean>(() =>
     typeof window !== "undefined" ? window.matchMedia("(min-width: 768px)").matches : true,
@@ -401,9 +409,19 @@ export function AppShell() {
 
       {/* Mobile Top Header (md:hidden) */}
       <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between border-b border-white/10 bg-navbar px-4 md:hidden print:hidden">
-        <Link to={isTechOnly ? "/technicians" : "/dashboard"} className="flex items-center text-white">
-          <BrandLogo theme="dark" size="sm" />
-        </Link>
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setMobileDrawerOpen(true)}
+            aria-label={lang === "th" ? "เปิดเมนูนำทาง" : "Open navigation menu"}
+            className="flex h-8 w-8 items-center justify-center rounded-[6px] border border-white/15 bg-white/10 text-white/85 hover:bg-white/20 cursor-pointer"
+          >
+            <Menu className="h-4 w-4" />
+          </button>
+          <Link to={isTechOnly ? "/technicians" : "/dashboard"} className="flex items-center text-white">
+            <BrandLogo theme="dark" size="sm" />
+          </Link>
+        </div>
         <div className="flex items-center gap-2">
           <button
             type="button"
@@ -473,6 +491,116 @@ export function AppShell() {
           onOpenShortcuts={() => setShortcutsOpen(true)}
         />
         <KeyboardShortcutsModal open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
+        <DialogPrimitive.Root open={mobileDrawerOpen} onOpenChange={setMobileDrawerOpen}>
+          <DialogPrimitive.Portal>
+            <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-[#0B1F3A]/50 backdrop-blur-[2px] md:hidden data-[state=open]:animate-in data-[state=open]:fade-in data-[state=closed]:animate-out data-[state=closed]:fade-out" />
+            <DialogPrimitive.Content
+              aria-label={lang === "th" ? "เมนูหลัก" : "Navigation"}
+              className="fixed inset-y-0 left-0 z-50 flex w-[272px] flex-col border-r border-white/10 bg-navbar text-white shadow-2xl focus:outline-none md:hidden data-[state=open]:animate-in data-[state=open]:slide-in-from-left data-[state=closed]:animate-out data-[state=closed]:slide-out-to-left"
+            >
+              <DialogPrimitive.Title className="sr-only">
+                {lang === "th" ? "เมนูหลัก" : "Navigation"}
+              </DialogPrimitive.Title>
+              <DialogPrimitive.Description className="sr-only">
+                {lang === "th" ? "เลือกหน้าสำหรับจัดการงานซ่อมเรือ" : "Navigate ship repair operations"}
+              </DialogPrimitive.Description>
+              <div className="flex h-14 shrink-0 items-center justify-between border-b border-white/10 px-4">
+                <Link
+                  to={isTechOnly ? "/technicians" : "/dashboard"}
+                  onClick={() => setMobileDrawerOpen(false)}
+                  className="flex items-center text-white"
+                >
+                  <BrandLogo theme="dark" size="sm" />
+                </Link>
+                <DialogPrimitive.Close
+                  aria-label={lang === "th" ? "ปิดเมนู" : "Close menu"}
+                  className="flex h-8 w-8 items-center justify-center rounded-[6px] text-white/70 hover:bg-white/10 hover:text-white cursor-pointer"
+                >
+                  <X className="h-4 w-4" />
+                </DialogPrimitive.Close>
+              </div>
+              <nav className="flex-1 overflow-y-auto px-3 py-4">
+                {opsNavItems.length > 0 && (
+                  <div className="space-y-1">
+                    <div className="px-2.5 pb-1.5 font-label text-[10px] font-semibold uppercase tracking-[0.12em] text-white/45">
+                      {lang === "th" ? "ปฏิบัติงาน" : "Operations"}
+                    </div>
+                    {opsNavItems.map((item) => {
+                      const Icon = item.icon;
+                      return (
+                        <NavLink
+                          key={item.to}
+                          to={item.to}
+                          onClick={() => setMobileDrawerOpen(false)}
+                          className={({ isActive }) =>
+                            cn(
+                              "flex items-center gap-3 rounded-[6px] px-3 py-2.5 text-[13.5px] font-medium transition-colors",
+                              isActive
+                                ? "bg-[#132D52] text-white font-semibold border-l-2 border-[#2DD4BF]"
+                                : "text-white/75 hover:bg-[#132D52]/70 hover:text-white",
+                            )
+                          }
+                        >
+                          <Icon className="h-4 w-4 shrink-0 text-[#2DD4BF]" />
+                          <span>{item.label}</span>
+                        </NavLink>
+                      );
+                    })}
+                  </div>
+                )}
+                {opsNavItems.length > 0 && systemNavItems.length > 0 && (
+                  <div className="my-3 border-t border-white/10" />
+                )}
+                {systemNavItems.length > 0 && (
+                  <div className="space-y-1">
+                    <div className="px-2.5 pb-1.5 font-label text-[10px] font-semibold uppercase tracking-[0.12em] text-white/45">
+                      {lang === "th" ? "ข้อมูลหลัก & ตั้งค่า" : "Directory & System"}
+                    </div>
+                    {systemNavItems.map((item) => {
+                      const Icon = item.icon;
+                      return (
+                        <NavLink
+                          key={item.to}
+                          to={item.to}
+                          onClick={() => setMobileDrawerOpen(false)}
+                          className={({ isActive }) =>
+                            cn(
+                              "flex items-center gap-3 rounded-[6px] px-3 py-2.5 text-[13.5px] font-medium transition-colors",
+                              isActive
+                                ? "bg-[#132D52] text-white font-semibold border-l-2 border-[#2DD4BF]"
+                                : "text-white/75 hover:bg-[#132D52]/70 hover:text-white",
+                            )
+                          }
+                        >
+                          <Icon className="h-4 w-4 shrink-0 text-[#2DD4BF]" />
+                          <span>{item.label}</span>
+                        </NavLink>
+                      );
+                    })}
+                  </div>
+                )}
+              </nav>
+              <div className="shrink-0 border-t border-white/10 p-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileDrawerOpen(false);
+                    setCmdOpen(true);
+                  }}
+                  className="flex w-full items-center justify-between rounded-[6px] border border-white/10 bg-white/5 px-3 py-2 text-[12.5px] text-white/75 hover:bg-white/10 hover:text-white cursor-pointer"
+                >
+                  <span className="flex items-center gap-2">
+                    <Search className="h-3.5 w-3.5 text-white/50" />
+                    <span>{lang === "th" ? "ค้นหาด่วน" : "Quick search"}</span>
+                  </span>
+                  <kbd className="rounded border border-white/12 bg-white/6 px-1.5 py-0.5 font-mono text-[10px] text-white/60">
+                    Ctrl+K
+                  </kbd>
+                </button>
+              </div>
+            </DialogPrimitive.Content>
+          </DialogPrimitive.Portal>
+        </DialogPrimitive.Root>
         <BackToTop />
 
         {gChordActive && (

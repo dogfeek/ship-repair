@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { AnimatePresence, motion } from "motion/react";
 import {
@@ -19,10 +19,17 @@ import {
   UserCheck,
   UserPlus,
   X,
+  ChevronDown,
+  ExternalLink,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button.tsx";
 import { BorderBeam } from "@/components/ui/BorderBeam.tsx";
 import { StatCard } from "@/components/ui/StatCard.tsx";
+import {
+  SortableTableHead,
+  TableDensityToggle,
+  type TableDensity,
+} from "@/components/ui/table.tsx";
 import { OperationsAnalyticsStrip } from "@/components/OperationsAnalyticsStrip.tsx";
 import { SegmentedControl } from "@/components/ui/SegmentedControl.tsx";
 import { StatusTag, PriorityTag } from "@/components/ui/Tag.tsx";
@@ -37,6 +44,7 @@ import { cn } from "@/lib/utils.ts";
 
 type ViewMode = "overview" | "board" | "crew";
 type WoFilter = "all" | "unassigned" | "urgent" | "in_progress" | "open" | "on_hold" | "completed";
+type WoSortKey = "number" | "vessel" | "priority" | "status" | "schedule";
 
 function formatShortDate(val: string | null | undefined): string {
   if (!val) return "—";
@@ -72,7 +80,21 @@ export default function DashboardPage() {
   const [viewMode, setViewMode] = useState<ViewMode>("overview");
   const [woFilter, setWoFilter] = useState<WoFilter>("all");
   const [woSearch, setWoSearch] = useState("");
+  const [woSort, setWoSort] = useState<{ key: WoSortKey; dir: "asc" | "desc" }>({
+    key: "priority",
+    dir: "desc",
+  });
+  const [woDensity, setWoDensity] = useState<TableDensity>("comfortable");
+  const [expandedWoId, setExpandedWoId] = useState<string | null>(null);
   const [quickDispatchWo, setQuickDispatchWo] = useState<OverviewWorkOrder | null>(null);
+
+  const toggleWoSort = (key: WoSortKey) => {
+    setWoSort((prev) =>
+      prev.key === key
+        ? { key, dir: prev.dir === "asc" ? "desc" : "asc" }
+        : { key, dir: key === "priority" ? "desc" : "asc" },
+    );
+  };
 
   const {
     vessels,
@@ -170,12 +192,36 @@ export default function DashboardPage() {
       );
     });
     const weight: Record<string, number> = { urgent: 4, high: 3, medium: 2, low: 1 };
-    return [...base].sort(
-      (a, b) =>
-        (weight[getEffectiveWorkOrderPriority(b).priority] ?? 0) -
-        (weight[getEffectiveWorkOrderPriority(a).priority] ?? 0),
-    );
-  }, [activeWorkOrders, completedWorkOrders, woFilter, woSearch, dispatchCountByWo]);
+    const statusWeight: Record<string, number> = {
+      open: 1,
+      in_progress: 2,
+      on_hold: 3,
+      completed: 4,
+      cancelled: 5,
+    };
+    const mult = woSort.dir === "asc" ? 1 : -1;
+    return [...base].sort((a, b) => {
+      if (woSort.key === "number") {
+        return mult * (a.number ?? "").localeCompare(b.number ?? "", undefined, { numeric: true });
+      }
+      if (woSort.key === "vessel") {
+        return mult * (a.vesselName ?? "").localeCompare(b.vesselName ?? "");
+      }
+      if (woSort.key === "status") {
+        return mult * ((statusWeight[a.status] ?? 99) - (statusWeight[b.status] ?? 99));
+      }
+      if (woSort.key === "schedule") {
+        const da = a.scheduleEnd || a.scheduleStart || "9999-12-31";
+        const db = b.scheduleEnd || b.scheduleStart || "9999-12-31";
+        return mult * da.localeCompare(db);
+      }
+      return (
+        mult *
+        ((weight[getEffectiveWorkOrderPriority(a).priority] ?? 0) -
+          (weight[getEffectiveWorkOrderPriority(b).priority] ?? 0))
+      );
+    });
+  }, [activeWorkOrders, completedWorkOrders, woFilter, woSearch, dispatchCountByWo, woSort]);
 
   const statusBreakdown = useMemo(() => {
     const counts = { open: 0, in_progress: 0, on_hold: 0, completed: 0 };
@@ -504,30 +550,33 @@ export default function DashboardPage() {
                     {lang === "th" ? "คิวใบสั่งงานประจำวัน (Work Orders)" : "Daily Work Orders Queue"}
                   </h2>
                 </div>
-                <div className="relative w-full sm:w-64">
-                  <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-faint" />
-                  <input
-                    type="text"
-                    data-page-search="true"
-                    value={woSearch}
-                    onChange={(e) => setWoSearch(e.target.value)}
-                    placeholder={lang === "th" ? "ค้นหาเลข WO, ชื่อเรือ, งาน..." : "Search WO, vessel, title..."}
-                    className="h-8 w-full rounded-(--radius-md) border border-line bg-canvas pl-8 pr-8 text-[12.5px] text-ink placeholder:text-ink-faint focus:border-teal-500 focus:outline-none"
-                  />
-                  {woSearch ? (
-                    <button
-                      type="button"
-                      onClick={() => setWoSearch("")}
-                      aria-label={lang === "th" ? "ล้างคำค้นหา" : "Clear search"}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 text-ink-faint hover:text-ink cursor-pointer"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  ) : (
-                    <kbd className="pointer-events-none hidden sm:inline-flex absolute right-2 top-1/2 -translate-y-1/2 rounded border border-line bg-surface px-1 py-0.2 font-mono text-[10px] text-ink-faint">
-                      /
-                    </kbd>
-                  )}
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="relative w-full sm:w-64">
+                    <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-faint" />
+                    <input
+                      type="text"
+                      data-page-search="true"
+                      value={woSearch}
+                      onChange={(e) => setWoSearch(e.target.value)}
+                      placeholder={lang === "th" ? "ค้นหาเลข WO, ชื่อเรือ, งาน..." : "Search WO, vessel, title..."}
+                      className="h-8 w-full rounded-(--radius-md) border border-line bg-canvas pl-8 pr-8 text-[12.5px] text-ink placeholder:text-ink-faint focus:border-teal-500 focus:outline-none"
+                    />
+                    {woSearch ? (
+                      <button
+                        type="button"
+                        onClick={() => setWoSearch("")}
+                        aria-label={lang === "th" ? "ล้างคำค้นหา" : "Clear search"}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-ink-faint hover:text-ink cursor-pointer"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    ) : (
+                      <kbd className="pointer-events-none hidden sm:inline-flex absolute right-2 top-1/2 -translate-y-1/2 rounded border border-line bg-surface px-1 py-0.2 font-mono text-[10px] text-ink-faint">
+                        /
+                      </kbd>
+                    )}
+                  </div>
+                  <TableDensityToggle value={woDensity} onChange={setWoDensity} lang={lang} />
                 </div>
               </div>
 
@@ -585,90 +634,222 @@ export default function DashboardPage() {
                   {lang === "th" ? "ไม่พบใบสั่งงานตามตัวกรองที่เลือก" : "No matching work orders found"}
                 </p>
               ) : (
-                <div className="overflow-x-auto -mx-2 px-2">
+                <div className="max-h-[540px] overflow-auto -mx-2 px-2">
                   <table className="w-full text-left border-collapse">
-                    <thead>
-                      <tr className="border-b border-line text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
-                        <th className="py-2 pr-3">{lang === "th" ? "ใบงาน" : "Work Order"}</th>
-                        <th className="py-2 px-2">{lang === "th" ? "เรือ / โครงการ" : "Vessel / Project"}</th>
-                        <th className="py-2 px-2">{lang === "th" ? "ความสำคัญ" : "Priority"}</th>
-                        <th className="py-2 px-2">{lang === "th" ? "สถานะ" : "Status"}</th>
-                        <th className="py-2 px-2">{lang === "th" ? "ทีมช่าง" : "Crew"}</th>
-                        <th className="py-2 pl-2 text-right">{lang === "th" ? "กำหนดส่ง" : "Schedule"}</th>
+                    <thead className="sticky top-0 z-10 bg-surface/95 backdrop-blur-xs">
+                      <tr className="border-b border-line">
+                        <th className="w-7 py-2 pr-1" aria-label={lang === "th" ? "ขยายแถว" : "Expand"} />
+                        <SortableTableHead
+                          active={woSort.key === "number"}
+                          direction={woSort.dir}
+                          onSort={() => toggleWoSort("number")}
+                          className="h-9 px-0 pr-3"
+                        >
+                          {lang === "th" ? "ใบงาน" : "Work Order"}
+                        </SortableTableHead>
+                        <SortableTableHead
+                          active={woSort.key === "vessel"}
+                          direction={woSort.dir}
+                          onSort={() => toggleWoSort("vessel")}
+                          className="h-9 px-2"
+                        >
+                          {lang === "th" ? "เรือ / โครงการ" : "Vessel / Project"}
+                        </SortableTableHead>
+                        <SortableTableHead
+                          active={woSort.key === "priority"}
+                          direction={woSort.dir}
+                          onSort={() => toggleWoSort("priority")}
+                          className="h-9 px-2"
+                        >
+                          {lang === "th" ? "ความสำคัญ" : "Priority"}
+                        </SortableTableHead>
+                        <SortableTableHead
+                          active={woSort.key === "status"}
+                          direction={woSort.dir}
+                          onSort={() => toggleWoSort("status")}
+                          className="h-9 px-2"
+                        >
+                          {lang === "th" ? "สถานะ" : "Status"}
+                        </SortableTableHead>
+                        <th className="h-9 px-2 font-label text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-faint">
+                          {lang === "th" ? "ทีมช่าง" : "Crew"}
+                        </th>
+                        <SortableTableHead
+                          active={woSort.key === "schedule"}
+                          direction={woSort.dir}
+                          onSort={() => toggleWoSort("schedule")}
+                          align="right"
+                          className="h-9 px-0 pl-2"
+                        >
+                          {lang === "th" ? "กำหนดส่ง" : "Schedule"}
+                        </SortableTableHead>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-line text-[12.5px]">
                       {filteredWorkOrders.slice(0, 8).map((wo) => {
                         const dispatchCnt = dispatchCountByWo.get(wo.id) ?? 0;
                         const hasCrew = wo.technicians.length > 0 || dispatchCnt > 0;
+                        const isExpanded = expandedWoId === wo.id;
+                        const cellPad = woDensity === "compact" ? "py-1.5" : "py-2.5";
                         return (
-                          <tr key={wo.id} className="hover:bg-chrome/40 transition-colors">
-                            <td className="py-2.5 pr-3 align-top">
-                              <Link
-                                to={`/vessels/${wo.vesselId}/projects/${wo.projectId}/work-orders/${wo.id}`}
-                                className="group block"
-                              >
-                                <span className="inline-block font-mono text-[11px] font-bold text-teal-800 bg-teal-50 border border-teal-200 px-1.5 py-0.5 rounded">
-                                  #{wo.number}
-                                </span>
-                                <div className="mt-1 font-semibold text-ink group-hover:text-teal-700 line-clamp-1">
-                                  {wo.title}
-                                </div>
-                              </Link>
-                            </td>
-                            <td className="py-2.5 px-2 align-top text-ink-muted">
-                              <div className="font-medium text-ink">🚢 {wo.vesselName}</div>
-                              <div className="text-[11.5px] truncate max-w-[180px]">{wo.projectName}</div>
-                            </td>
-                            <td className="py-2.5 px-2 align-top">
-                              <PriorityTag value={getEffectiveWorkOrderPriority(wo).priority} />
-                            </td>
-                            <td className="py-2.5 px-2 align-top">
-                              <StatusTag value={wo.status} />
-                            </td>
-                            <td className="py-2.5 px-2 align-top">
-                              {!hasCrew ? (
-                                canCreateDispatch ? (
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setQuickDispatchWo(wo);
-                                    }}
-                                    className="inline-flex items-center gap-1 rounded bg-rose-50 border border-rose-200 px-2 py-0.5 text-[11px] font-semibold text-rose-800 hover:bg-rose-600 hover:text-white hover:border-rose-600 transition cursor-pointer"
-                                    title={lang === "th" ? "คลิกเพื่อจ่ายงานช่างทันที" : "Click to dispatch technician"}
-                                  >
-                                    <UserPlus className="h-3 w-3" />
-                                    <span>{lang === "th" ? "จ่ายงาน" : "Dispatch"}</span>
-                                  </button>
-                                ) : (
-                                  <span className="inline-block rounded bg-rose-50 border border-rose-200 px-2 py-0.5 text-[11px] font-semibold text-rose-800">
-                                    {lang === "th" ? "รอมอบหมาย" : "Unassigned"}
-                                  </span>
-                                )
-                              ) : (
-                                <div className="flex items-center -space-x-1.5">
-                                  {wo.technicians.slice(0, 3).map((t) => (
-                                    <span
-                                      key={t.id}
-                                      title={t.name}
-                                      className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-white bg-navbar text-[10px] font-bold text-[#5EEAD4]"
-                                    >
-                                      {getInitials(t.name)}
-                                    </span>
-                                  ))}
-                                  {wo.technicians.length === 0 && dispatchCnt > 0 && (
-                                    <span className="rounded bg-teal-50 border border-teal-200 px-1.5 py-0.5 text-[10.5px] font-semibold text-teal-800">
-                                      {dispatchCnt} {lang === "th" ? "คิว" : "slots"}
-                                    </span>
-                                  )}
-                                </div>
+                          <Fragment key={wo.id}>
+                            <tr
+                              className={cn(
+                                "hover:bg-canvas/80 transition-colors",
+                                isExpanded && "bg-canvas/70",
                               )}
-                            </td>
-                            <td className="py-2.5 pl-2 align-top text-right font-mono text-[11px] text-ink-muted whitespace-nowrap">
-                              {formatShortDate(wo.scheduleStart)} → {formatShortDate(wo.scheduleEnd)}
-                            </td>
-                          </tr>
+                            >
+                              <td className={cn(cellPad, "pr-1 align-top")}>
+                                <button
+                                  type="button"
+                                  onClick={() => setExpandedWoId(isExpanded ? null : wo.id)}
+                                  aria-expanded={isExpanded}
+                                  aria-label={lang === "th" ? "ดูรายละเอียดเพิ่มเติม" : "Toggle details"}
+                                  className="mt-0.5 flex h-6 w-6 items-center justify-center rounded-[5px] text-ink-faint transition-colors hover:bg-chrome hover:text-ink cursor-pointer"
+                                >
+                                  <ChevronDown
+                                    className={cn(
+                                      "h-3.5 w-3.5 transition-transform duration-150",
+                                      isExpanded && "rotate-180 text-accent",
+                                    )}
+                                  />
+                                </button>
+                              </td>
+                              <td className={cn(cellPad, "pr-3 align-top")}>
+                                <Link
+                                  to={`/vessels/${wo.vesselId}/projects/${wo.projectId}/work-orders/${wo.id}`}
+                                  className="group block"
+                                >
+                                  <span className="inline-block font-mono text-[11px] font-bold text-teal-800 bg-teal-50 border border-teal-200 px-1.5 py-0.5 rounded">
+                                    #{wo.number}
+                                  </span>
+                                  <div className="mt-1 font-semibold text-ink group-hover:text-teal-700 line-clamp-1">
+                                    {wo.title}
+                                  </div>
+                                </Link>
+                              </td>
+                              <td className={cn(cellPad, "px-2 align-top text-ink-muted")}>
+                                <div className="flex items-center gap-1.5 font-medium text-ink">
+                                  <Ship className="h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" />
+                                  <span className="truncate max-w-[160px]">{wo.vesselName}</span>
+                                </div>
+                                <div className="text-[11.5px] truncate max-w-[180px]">{wo.projectName}</div>
+                              </td>
+                              <td className={cn(cellPad, "px-2 align-top")}>
+                                <PriorityTag value={getEffectiveWorkOrderPriority(wo).priority} />
+                              </td>
+                              <td className={cn(cellPad, "px-2 align-top")}>
+                                <StatusTag value={wo.status} />
+                              </td>
+                              <td className={cn(cellPad, "px-2 align-top")}>
+                                {!hasCrew ? (
+                                  canCreateDispatch ? (
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setQuickDispatchWo(wo);
+                                      }}
+                                      className="inline-flex items-center gap-1 rounded bg-rose-50 border border-rose-200 px-2 py-0.5 text-[11px] font-semibold text-rose-800 hover:bg-rose-600 hover:text-white hover:border-rose-600 transition cursor-pointer"
+                                      title={lang === "th" ? "คลิกเพื่อจ่ายงานช่างทันที" : "Click to dispatch technician"}
+                                    >
+                                      <UserPlus className="h-3 w-3" />
+                                      <span>{lang === "th" ? "จ่ายงาน" : "Dispatch"}</span>
+                                    </button>
+                                  ) : (
+                                    <span className="inline-block rounded bg-rose-50 border border-rose-200 px-2 py-0.5 text-[11px] font-semibold text-rose-800">
+                                      {lang === "th" ? "รอมอบหมาย" : "Unassigned"}
+                                    </span>
+                                  )
+                                ) : (
+                                  <div className="flex items-center -space-x-1.5">
+                                    {wo.technicians.slice(0, 3).map((t) => (
+                                      <span
+                                        key={t.id}
+                                        title={t.name}
+                                        className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-white bg-navbar text-[10px] font-bold text-[#5EEAD4]"
+                                      >
+                                        {getInitials(t.name)}
+                                      </span>
+                                    ))}
+                                    {wo.technicians.length === 0 && dispatchCnt > 0 && (
+                                      <span className="rounded bg-teal-50 border border-teal-200 px-1.5 py-0.5 text-[10.5px] font-semibold text-teal-800">
+                                        {dispatchCnt} {lang === "th" ? "คิว" : "slots"}
+                                      </span>
+                                    )}
+                                  </div>
+                                )}
+                              </td>
+                              <td className={cn(cellPad, "pl-2 align-top text-right font-mono text-[11px] text-ink-muted whitespace-nowrap")}>
+                                {formatShortDate(wo.scheduleStart)} → {formatShortDate(wo.scheduleEnd)}
+                              </td>
+                            </tr>
+                            {isExpanded && (
+                              <tr key={`${wo.id}-detail`} className="bg-canvas/60">
+                                <td colSpan={7} className="px-4 py-3 border-t border-line/60">
+                                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                                    <div className="space-y-1.5 text-[12px] min-w-0">
+                                      <p className="text-ink leading-relaxed">
+                                        <span className="font-semibold text-ink-muted mr-1.5">
+                                          {lang === "th" ? "รายละเอียดงาน:" : "Description:"}
+                                        </span>
+                                        {wo.description?.trim() ||
+                                          (lang === "th" ? "ไม่มีรายละเอียดเพิ่มเติม" : "No additional description")}
+                                      </p>
+                                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] text-ink-muted">
+                                        <span>
+                                          {lang === "th" ? "ช่างที่รับผิดชอบ:" : "Technicians:"}{" "}
+                                          <strong className="text-ink">
+                                            {wo.technicians.length > 0
+                                              ? wo.technicians.map((t) => t.name).join(", ")
+                                              : dispatchCnt > 0
+                                                ? `${dispatchCnt} ${lang === "th" ? "คิวงาน" : "dispatches"}`
+                                                : lang === "th" ? "ยังไม่มอบหมาย" : "Unassigned"}
+                                          </strong>
+                                        </span>
+                                        {wo.clientName && (
+                                          <span>
+                                            {lang === "th" ? "ลูกค้า:" : "Client:"}{" "}
+                                            <strong className="text-ink">{wo.clientName}</strong>
+                                          </span>
+                                        )}
+                                        {wo.berthDepartureDate && (
+                                          <span>
+                                            {lang === "th" ? "กำหนดเรือออก:" : "Departure:"}{" "}
+                                            <strong className="font-mono text-ink">
+                                              {formatShortDate(wo.berthDepartureDate)}
+                                            </strong>
+                                          </span>
+                                        )}
+                                      </div>
+                                    </div>
+
+                                    <div className="flex shrink-0 items-center gap-2">
+                                      {canCreateDispatch && (
+                                        <Button
+                                          size="sm"
+                                          variant="secondary"
+                                          onClick={() => setQuickDispatchWo(wo)}
+                                          className="h-7 px-2.5 text-[11.5px]"
+                                        >
+                                          <UserPlus className="h-3 w-3" />
+                                          <span>{lang === "th" ? "จ่ายงานช่าง" : "Dispatch"}</span>
+                                        </Button>
+                                      )}
+                                      <Link
+                                        to={`/vessels/${wo.vesselId}/projects/${wo.projectId}/work-orders/${wo.id}`}
+                                      >
+                                        <Button size="sm" variant="primary" className="h-7 px-2.5 text-[11.5px]">
+                                          <span>{lang === "th" ? "เปิดใบสั่งงานเต็ม" : "Open Work Order"}</span>
+                                          <ExternalLink className="h-3 w-3" />
+                                        </Button>
+                                      </Link>
+                                    </div>
+                                  </div>
+                                </td>
+                              </tr>
+                            )}
+                          </Fragment>
                         );
                       })}
                     </tbody>

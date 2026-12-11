@@ -14,6 +14,11 @@ import { StatCard, type StatCardTone } from "@/components/ui/StatCard.tsx";
 import { StatusTag } from "@/components/ui/Tag.tsx";
 import { EmptyState } from "@/components/ui/EmptyState.tsx";
 import { Button } from "@/components/ui/Button.tsx";
+import {
+  SortableTableHead,
+  TableDensityToggle,
+  type TableDensity,
+} from "@/components/ui/table.tsx";
 import { useLanguage } from "@/contexts/language.tsx";
 import { useCurrentUser } from "@/contexts/current-user.tsx";
 import { PERMISSIONS } from "@/lib/permissions.ts";
@@ -26,12 +31,26 @@ import {
 import { cn } from "@/lib/utils.ts";
 
 type WoReqFilter = "has_req" | "pending" | "all";
+type ReqSortKey = "number" | "title" | "vessel" | "status" | "total";
 
 export default function RequisitionsPage() {
   const { lang } = useLanguage();
   const navigate = useNavigate();
   const { hasPermission } = useCurrentUser();
   const canReadRequisitions = hasPermission(PERMISSIONS.REQUISITIONS_READ);
+  const [reqSort, setReqSort] = useState<{ key: ReqSortKey; dir: "asc" | "desc" }>({
+    key: "total",
+    dir: "desc",
+  });
+  const [density, setDensity] = useState<TableDensity>("comfortable");
+
+  const toggleReqSort = (key: ReqSortKey) => {
+    setReqSort((prev) =>
+      prev.key === key
+        ? { key, dir: prev.dir === "asc" ? "desc" : "asc" }
+        : { key, dir: key === "total" ? "desc" : "asc" },
+    );
+  };
 
   const { workOrders, isLoading: woLoading, isError: woError, refetchAll } = useOperationsOverview();
   const {
@@ -88,6 +107,7 @@ export default function RequisitionsPage() {
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
+    const mult = reqSort.dir === "asc" ? 1 : -1;
     return enrichedWorkOrders
       .filter(({ wo, stats }) => {
         if (filterMode === "has_req" && stats.total === 0) return false;
@@ -101,11 +121,23 @@ export default function RequisitionsPage() {
         );
       })
       .sort((a, b) => {
-        if (b.stats.pending !== a.stats.pending) return b.stats.pending - a.stats.pending;
-        if (b.stats.total !== a.stats.total) return b.stats.total - a.stats.total;
+        if (reqSort.key === "number") {
+          return mult * (a.wo.number || "").localeCompare(b.wo.number || "", undefined, { numeric: true });
+        }
+        if (reqSort.key === "title") {
+          return mult * (a.wo.title || "").localeCompare(b.wo.title || "");
+        }
+        if (reqSort.key === "vessel") {
+          return mult * (a.wo.vesselName || "").localeCompare(b.wo.vesselName || "");
+        }
+        if (reqSort.key === "status") {
+          return mult * (a.wo.status || "").localeCompare(b.wo.status || "");
+        }
+        if (a.stats.total !== b.stats.total) return mult * (a.stats.total - b.stats.total);
+        if (a.stats.pending !== b.stats.pending) return mult * (a.stats.pending - b.stats.pending);
         return (b.wo.number || "").localeCompare(a.wo.number || "");
       });
-  }, [enrichedWorkOrders, filterMode, query]);
+  }, [enrichedWorkOrders, filterMode, query, reqSort]);
 
   const isLoading = woLoading || reqLoading;
 
@@ -178,28 +210,31 @@ export default function RequisitionsPage() {
           />
         </div>
 
-        <div className="inline-flex flex-wrap items-center gap-1 rounded-lg bg-chrome/70 p-1 text-[12.5px]">
-          {(
-            [
-              { value: "has_req", label: lang === "th" ? "มีรายการเบิก" : "Has Requisitions" },
-              { value: "pending", label: lang === "th" ? "รออนุมัติเบิก" : "Pending Issue" },
-              { value: "all", label: lang === "th" ? "ใบงานทั้งหมด" : "All Work Orders" },
-            ] as const
-          ).map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() => setFilterMode(opt.value)}
-              className={cn(
-                "cursor-pointer rounded-md px-3 py-1 font-medium transition",
-                filterMode === opt.value
-                  ? "bg-surface text-ink shadow-2xs"
-                  : "text-ink-muted hover:text-ink",
-              )}
-            >
-              {opt.label}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex flex-wrap items-center gap-1 rounded-lg bg-chrome/70 p-1 text-[12.5px]">
+            {(
+              [
+                { value: "has_req", label: lang === "th" ? "มีรายการเบิก" : "Has Requisitions" },
+                { value: "pending", label: lang === "th" ? "รออนุมัติเบิก" : "Pending Issue" },
+                { value: "all", label: lang === "th" ? "ใบงานทั้งหมด" : "All Work Orders" },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => setFilterMode(opt.value)}
+                className={cn(
+                  "cursor-pointer rounded-md px-3 py-1 font-medium transition",
+                  filterMode === opt.value
+                    ? "bg-surface text-ink shadow-2xs"
+                    : "text-ink-muted hover:text-ink",
+                )}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+          <TableDensityToggle value={density} onChange={setDensity} lang={lang} />
         </div>
       </div>
 
@@ -253,37 +288,74 @@ export default function RequisitionsPage() {
           }
         />
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-line bg-surface shadow-2xs">
-          <table className="w-full text-left text-[13px]">
-            <thead className="border-b border-line bg-chrome/60 text-[11.5px] font-semibold text-ink-muted">
+        <div className="max-h-[68vh] overflow-auto rounded-xl border border-line bg-surface shadow-2xs">
+          <table className="w-full text-left text-[13px] border-collapse">
+            <thead className="sticky top-0 z-10 border-b border-line bg-canvas/95 backdrop-blur-xs">
               <tr>
-                <th className="px-3.5 py-2.5">{lang === "th" ? "เลขใบสั่งงาน" : "Work Order"}</th>
-                <th className="px-3.5 py-2.5">{lang === "th" ? "ชื่องาน" : "Title"}</th>
-                <th className="px-3.5 py-2.5">{lang === "th" ? "เรือ / โครงการ" : "Vessel / Project"}</th>
-                <th className="px-3.5 py-2.5">{lang === "th" ? "สถานะใบงาน" : "WO Status"}</th>
-                <th className="px-3.5 py-2.5">{lang === "th" ? "สรุปใบเบิก" : "Requisitions"}</th>
+                <SortableTableHead
+                  active={reqSort.key === "number"}
+                  direction={reqSort.dir}
+                  onSort={() => toggleReqSort("number")}
+                  className="px-3.5"
+                >
+                  {lang === "th" ? "เลขใบสั่งงาน" : "Work Order"}
+                </SortableTableHead>
+                <SortableTableHead
+                  active={reqSort.key === "title"}
+                  direction={reqSort.dir}
+                  onSort={() => toggleReqSort("title")}
+                  className="px-3.5"
+                >
+                  {lang === "th" ? "ชื่องาน" : "Title"}
+                </SortableTableHead>
+                <SortableTableHead
+                  active={reqSort.key === "vessel"}
+                  direction={reqSort.dir}
+                  onSort={() => toggleReqSort("vessel")}
+                  className="px-3.5"
+                >
+                  {lang === "th" ? "เรือ / โครงการ" : "Vessel / Project"}
+                </SortableTableHead>
+                <SortableTableHead
+                  active={reqSort.key === "status"}
+                  direction={reqSort.dir}
+                  onSort={() => toggleReqSort("status")}
+                  className="px-3.5"
+                >
+                  {lang === "th" ? "สถานะใบงาน" : "WO Status"}
+                </SortableTableHead>
+                <SortableTableHead
+                  active={reqSort.key === "total"}
+                  direction={reqSort.dir}
+                  onSort={() => toggleReqSort("total")}
+                  className="px-3.5"
+                >
+                  {lang === "th" ? "สรุปใบเบิก" : "Requisitions"}
+                </SortableTableHead>
                 <th className="px-3.5 py-2.5 text-right" />
               </tr>
             </thead>
             <tbody className="divide-y divide-line/60">
-              {filtered.map(({ wo, stats }) => (
+              {filtered.map(({ wo, stats }) => {
+                const cellPad = density === "compact" ? "py-1.5" : "py-2.5";
+                return (
                 <tr
                   key={wo.id}
                   onClick={() => navigate(`/requisitions/${wo.id}`)}
                   className="cursor-pointer hover:bg-canvas/80 transition"
                 >
-                  <td className="px-3.5 py-2.5 font-mono text-xs font-bold text-accent">
+                  <td className={cn("px-3.5 font-mono text-xs font-bold text-accent", cellPad)}>
                     {wo.number || "—"}
                   </td>
-                  <td className="px-3.5 py-2.5 font-semibold text-ink">{wo.title}</td>
-                  <td className="px-3.5 py-2.5 text-xs text-ink-muted">
+                  <td className={cn("px-3.5 font-semibold text-ink", cellPad)}>{wo.title}</td>
+                  <td className={cn("px-3.5 text-xs text-ink-muted", cellPad)}>
                     <div className="font-medium text-ink">{wo.vesselName || "—"}</div>
                     <div>{wo.projectName || "—"}</div>
                   </td>
-                  <td className="px-3.5 py-2.5">
+                  <td className={cn("px-3.5", cellPad)}>
                     <StatusTag value={wo.status} />
                   </td>
-                  <td className="px-3.5 py-2.5">
+                  <td className={cn("px-3.5", cellPad)}>
                     {stats.total === 0 ? (
                       <span className="text-xs text-ink-faint">
                         {lang === "th" ? "ยังไม่เบิก" : "None"}
@@ -306,14 +378,15 @@ export default function RequisitionsPage() {
                       </div>
                     )}
                   </td>
-                  <td className="px-3.5 py-2.5 text-right">
+                  <td className={cn("px-3.5 text-right", cellPad)}>
                     <span className="inline-flex items-center gap-1 text-xs font-semibold text-accent">
                       <span>{lang === "th" ? "ดูของที่เบิก" : "View Parts"}</span>
                       <ChevronRight className="h-3.5 w-3.5" />
                     </span>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
