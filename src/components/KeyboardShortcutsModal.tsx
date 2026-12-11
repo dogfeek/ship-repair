@@ -45,26 +45,25 @@ export function KeyboardShortcutsModal({
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-[#0B1F3A]/30 backdrop-blur-[2px] data-[state=open]:animate-in data-[state=open]:fade-in data-[state=closed]:animate-out data-[state=closed]:fade-out" />
-        <DialogPrimitive.Content className="fixed left-1/2 top-1/2 z-50 flex max-h-[88vh] w-[92vw] max-w-[520px] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-[10px] border border-line bg-surface shadow-[0_20px_50px_-12px_rgba(11,31,58,0.28)] focus:outline-none data-[state=open]:animate-in data-[state=open]:fade-in data-[state=open]:zoom-in-95">
-          {/* Deep Navy Maritime Header */}
-          <div className="relative flex shrink-0 items-start justify-between overflow-hidden border-b border-white/10 bg-navbar px-6 py-4 text-white">
-            <div className="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-accent/15 blur-2xl" />
-            <div className="relative flex items-center gap-2.5">
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 bg-white/10 text-[#2DD4BF]">
+        <DialogPrimitive.Content className="fixed left-1/2 top-1/2 z-50 flex max-h-[88vh] w-[92vw] max-w-[520px] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-[10px] border border-line border-t-2 border-t-navbar bg-surface shadow-[0_20px_50px_-12px_rgba(11,31,58,0.28)] focus:outline-none data-[state=open]:animate-in data-[state=open]:fade-in data-[state=open]:zoom-in-95">
+          {/* Crisp Light Architectural Header */}
+          <div className="relative flex shrink-0 items-start justify-between border-b border-line bg-surface px-6 py-4">
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-8 w-8 items-center justify-center rounded-[7px] border border-line bg-canvas text-ink-muted">
                 <Keyboard className="h-4 w-4" />
               </span>
               <div>
-                <DialogPrimitive.Title className="font-display text-[17px] font-bold tracking-tight text-white">
+                <DialogPrimitive.Title className="font-display text-[17px] font-bold tracking-[-0.015em] text-ink">
                   {lang === "th" ? "คีย์ลัดการใช้งาน (Shortcuts)" : "Keyboard Shortcuts"}
                 </DialogPrimitive.Title>
-                <DialogPrimitive.Description className="text-[12px] text-white/70">
+                <DialogPrimitive.Description className="text-[12px] text-ink-muted">
                   {lang === "th" ? "ทำงานเร็วขึ้นโดยไม่ต้องละมือจากคีย์บอร์ด" : "Navigate and act faster without leaving the keyboard"}
                 </DialogPrimitive.Description>
               </div>
             </div>
             <DialogPrimitive.Close
               aria-label={lang === "th" ? "ปิด" : "Close"}
-              className="relative flex h-8 w-8 items-center justify-center rounded-lg border border-white/15 bg-white/10 text-white/80 transition-colors hover:bg-white/20 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring cursor-pointer"
+              className="flex h-8 w-8 items-center justify-center rounded-[7px] text-ink-faint transition-colors hover:bg-chrome hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring cursor-pointer"
             >
               <X className="h-4 w-4" />
             </DialogPrimitive.Close>

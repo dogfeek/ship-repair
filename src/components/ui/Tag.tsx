@@ -12,8 +12,8 @@ import { useLanguage } from "@/contexts/language.tsx";
 const STATUS_TONE: Record<string, { dot: string; text: string; bg: string; pulse?: boolean }> = {
   planning: { dot: "bg-[#94A3B8]", text: "text-[#475569]", bg: "bg-[#F8FAFC] border-[#E2E8F0]" },
   open: { dot: "bg-[#F59E0B]", text: "text-[#B45309]", bg: "bg-[#FFFBEB] border-[#FDE68A]" },
-  active: { dot: "bg-[#3B82F6]", text: "text-[#1D4ED8]", bg: "bg-[#EFF6FF] border-[#BFDBFE]", pulse: true },
-  in_progress: { dot: "bg-[#3B82F6]", text: "text-[#1D4ED8]", bg: "bg-[#EFF6FF] border-[#BFDBFE]", pulse: true },
+  active: { dot: "bg-[#3B82F6]", text: "text-[#1D4ED8]", bg: "bg-[#EFF6FF] border-[#BFDBFE]" },
+  in_progress: { dot: "bg-[#3B82F6]", text: "text-[#1D4ED8]", bg: "bg-[#EFF6FF] border-[#BFDBFE]" },
   on_hold: { dot: "bg-[#F59E0B]", text: "text-[#B45309]", bg: "bg-[#FFFBEB] border-[#FDE68A]" },
   completed: { dot: "bg-[#10B981]", text: "text-[#047857]", bg: "bg-[#ECFDF5] border-[#A7F3D0]" },
   cancelled: { dot: "bg-[#94A3B8]", text: "text-[#475569]", bg: "bg-[#F8FAFC] border-[#E2E8F0]" },
@@ -55,10 +55,10 @@ export function StatusTag({ value, className }: { value: string; className?: str
   const tone = STATUS_TONE[value] ?? { dot: "bg-[#94A3B8]", text: "text-[#475569]", bg: "bg-[#F8FAFC] border-[#E2E8F0]" };
   const label = STATUS_LABELS[value]?.[lang] ?? value.replace(/_/g, " ");
   return (
-    <span className={cn("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[12px] font-semibold leading-tight whitespace-nowrap", tone.bg, tone.text, className)}>
-      <span className="relative flex h-2 w-2 shrink-0 items-center justify-center" aria-hidden="true">
+    <span className={cn("inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11.5px] font-medium leading-tight whitespace-nowrap", tone.bg, tone.text, className)}>
+      <span className="relative flex h-1.5 w-1.5 shrink-0 items-center justify-center" aria-hidden="true">
         {tone.pulse && <span className={cn("live-dot-pulse absolute inset-0 rounded-full", tone.dot)} />}
-        <span className={cn("relative h-2 w-2 rounded-full", tone.dot)} />
+        <span className={cn("relative h-1.5 w-1.5 rounded-full", tone.dot)} />
       </span>
       {label}
     </span>
@@ -73,9 +73,9 @@ export function PriorityTag({ value, className }: { value: string; className?: s
   return (
     <span className={cn("inline-flex items-center gap-1.5 rounded-[6px] border px-2 py-0.5 text-[11.5px] leading-tight whitespace-nowrap", tone.bg, tone.text, tone.weight, className)}>
       {tone.pulse ? (
-        <span className="relative flex h-2 w-2 shrink-0 items-center justify-center" aria-hidden="true">
+        <span className="relative flex h-1.5 w-1.5 shrink-0 items-center justify-center" aria-hidden="true">
           <span className={cn("live-dot-pulse absolute inset-0 rounded-full", tone.dot)} />
-          <span className={cn("relative h-2 w-2 rounded-full", tone.dot)} />
+          <span className={cn("relative h-1.5 w-1.5 rounded-full", tone.dot)} />
         </span>
       ) : (
         <Icon className="h-3 w-3 shrink-0" aria-hidden="true" />

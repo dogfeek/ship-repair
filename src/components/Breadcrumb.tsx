@@ -30,7 +30,7 @@ export function Breadcrumb({
   };
 
   return (
-    <div className="flex items-center gap-2 sm:gap-2.5 border-b border-line bg-chrome px-3 sm:px-5 py-2 text-[12px] sm:text-[13px] overflow-x-auto no-scrollbar">
+    <div className="flex items-center gap-2 sm:gap-2.5 border-b border-line/80 bg-surface/70 px-3 sm:px-6 py-2 text-[12px] sm:text-[13px] overflow-x-auto no-scrollbar">
       {!hideBack && (
         <>
           <button

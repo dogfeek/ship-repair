@@ -321,7 +321,7 @@ export function CommandPalette({
         <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-[#0B1F3A]/30 backdrop-blur-[2px] data-[state=open]:animate-in data-[state=open]:fade-in data-[state=closed]:animate-out data-[state=closed]:fade-out" />
         <DialogPrimitive.Content
           aria-label={lang === "th" ? "ค้นหาด่วน" : "Quick Search"}
-          className="fixed left-1/2 top-[14%] z-50 w-[92vw] max-w-[560px] -translate-x-1/2 overflow-hidden rounded-[10px] border border-line bg-surface shadow-[0_20px_50px_-12px_rgba(11,31,58,0.28)] focus:outline-none data-[state=open]:animate-in data-[state=open]:fade-in data-[state=open]:zoom-in-95"
+          className="fixed left-1/2 top-[14%] z-50 w-[92vw] max-w-[560px] -translate-x-1/2 overflow-hidden rounded-[12px] border border-line-strong/80 bg-surface shadow-[0_24px_64px_-16px_rgba(11,31,58,0.28)] focus:outline-none data-[state=open]:animate-in data-[state=open]:fade-in data-[state=open]:zoom-in-95"
         >
           <DialogPrimitive.Title className="sr-only">
             {lang === "th" ? "ค้นหาด่วน" : "Command Palette"}
@@ -397,7 +397,7 @@ export function CommandPalette({
                       onClick={() => selectEntry(item)}
                       className={cn(
                         "flex w-full items-center justify-between gap-3 rounded-[6px] px-3 py-2 text-left transition-colors duration-100 cursor-pointer",
-                        isActive ? "bg-accent-tint text-ink" : "text-ink-muted hover:bg-chrome/60",
+                        isActive ? "bg-chrome/90 text-ink" : "text-ink-muted hover:bg-chrome/50",
                       )}
                     >
                       <div className="flex items-center gap-2.5 min-w-0">

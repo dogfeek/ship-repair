@@ -36,7 +36,7 @@ export function FilterToolbar({
   return (
     <div
       className={cn(
-        "rounded-(--radius-lg) border border-line bg-surface p-3.5 shadow-2xs sm:p-4 space-y-3.5",
+        "rounded-[10px] border border-line bg-surface p-3 sm:p-3.5 shadow-[0_1px_2px_rgba(11,31,58,0.03)] space-y-3",
         className,
       )}
     >
@@ -49,7 +49,7 @@ export function FilterToolbar({
             />
             <Input
               data-page-search="true"
-              className="pl-9 pr-8"
+              className="pl-9 pr-8 bg-canvas/55 focus:bg-surface"
               aria-label={searchAriaLabel ?? searchPlaceholder}
               placeholder={searchPlaceholder}
               value={searchValue}

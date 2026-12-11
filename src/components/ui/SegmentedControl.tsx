@@ -53,8 +53,8 @@ export function SegmentedControl<T extends string>({
       role="radiogroup"
       aria-label={ariaLabel}
       className={cn(
-        "relative inline-flex flex-wrap items-center rounded-(--radius-lg) border border-line bg-surface shadow-2xs",
-        size === "sm" ? "gap-0.5 p-0.5" : "gap-1 p-1",
+        "relative inline-flex flex-wrap items-center rounded-[8px] border border-line/90 bg-chrome/80 p-0.5",
+        size === "sm" ? "gap-0.5" : "gap-1",
         className,
       )}
     >
@@ -74,9 +74,9 @@ export function SegmentedControl<T extends string>({
             onClick={() => onChange(opt.value)}
             onKeyDown={(e) => handleKeyDown(idx, e)}
             className={cn(
-              "relative inline-flex cursor-pointer items-center gap-1.5 rounded-(--radius-md) font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring",
+              "relative inline-flex cursor-pointer items-center gap-1.5 rounded-[6px] font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring",
               size === "sm" ? "px-2.5 py-1 text-[11.5px]" : "px-3.5 py-1.5 text-[12.5px]",
-              isActive ? "text-white" : "text-ink-muted hover:text-ink",
+              isActive ? "text-ink" : "text-ink-muted hover:text-ink",
             )}
           >
             {isActive && (
@@ -84,13 +84,13 @@ export function SegmentedControl<T extends string>({
                 layoutId={pillId}
                 aria-hidden="true"
                 transition={{ type: "spring", stiffness: 460, damping: 34 }}
-                className="absolute inset-0 rounded-(--radius-md) bg-navbar shadow-xs"
+                className="absolute inset-0 rounded-[6px] bg-surface shadow-[0_1px_2px_rgba(11,31,58,0.1),0_0_0_1px_rgba(11,31,58,0.04)]"
               />
             )}
             <span className="relative z-10 inline-flex items-center gap-1.5">
               {Icon && (
                 <Icon
-                  className={cn("h-3.5 w-3.5 shrink-0", isActive ? "text-[#2DD4BF]" : "text-ink-faint")}
+                  className={cn("h-3.5 w-3.5 shrink-0", isActive ? "text-accent" : "text-ink-faint")}
                   aria-hidden="true"
                 />
               )}
@@ -100,7 +100,7 @@ export function SegmentedControl<T extends string>({
                   className={cn(
                     "rounded-full px-1.5 py-0.2 font-mono font-semibold tabular-nums transition-colors duration-150",
                     size === "sm" ? "text-[10px]" : "text-[10.5px]",
-                    isActive ? "bg-white/15 text-white" : "bg-chrome text-ink-muted",
+                    isActive ? "bg-accent-tint text-accent-hover" : "bg-surface/80 text-ink-muted",
                   )}
                 >
                   {opt.count}

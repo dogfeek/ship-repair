@@ -8,66 +8,59 @@ export type StatCardTone = "teal" | "sky" | "rose" | "emerald" | "amber" | "neut
 const TONE_STYLES: Record<
   StatCardTone,
   {
-    badge: string;
+    icon: string;
     value: string;
     sublabel: string;
     bar: string;
-    hoverBorder: string;
     dot: string;
   }
 > = {
   teal: {
-    badge: "bg-teal-50 border-teal-200 text-teal-800",
+    icon: "text-teal-700",
     value: "text-ink",
     sublabel: "text-ink-muted",
     bar: "bg-teal-600",
-    hoverBorder: "hover:border-teal-300",
     dot: "bg-teal-500",
   },
   sky: {
-    badge: "bg-sky-50 border-sky-200 text-sky-800",
+    icon: "text-sky-700",
     value: "text-ink",
     sublabel: "text-amber-800",
     bar: "bg-sky-600",
-    hoverBorder: "hover:border-sky-300",
     dot: "bg-sky-500",
   },
   rose: {
-    badge: "bg-rose-50 border-rose-200 text-rose-800",
+    icon: "text-rose-600",
     value: "text-rose-700",
     sublabel: "text-ink-muted",
     bar: "bg-rose-600",
-    hoverBorder: "hover:border-rose-300",
     dot: "bg-rose-500",
   },
   emerald: {
-    badge: "bg-emerald-50 border-emerald-200 text-emerald-800",
+    icon: "text-emerald-700",
     value: "text-emerald-700",
     sublabel: "text-ink-muted",
     bar: "bg-emerald-600",
-    hoverBorder: "hover:border-emerald-300",
     dot: "bg-emerald-500",
   },
   amber: {
-    badge: "bg-amber-50 border-amber-200 text-amber-800",
+    icon: "text-amber-600",
     value: "text-ink",
     sublabel: "text-amber-800",
     bar: "bg-amber-500",
-    hoverBorder: "hover:border-amber-300",
     dot: "bg-amber-500",
   },
   neutral: {
-    badge: "bg-chrome border-line text-ink-muted",
+    icon: "text-ink-faint",
     value: "text-ink-muted",
     sublabel: "text-ink-muted",
     bar: "bg-ink-faint",
-    hoverBorder: "hover:border-line-strong",
     dot: "bg-ink-faint",
   },
 };
 
 /**
- * Clean high-contrast KPI Stat Card powered by Framer Motion spring physics.
+ * Clean high-contrast KPI Stat Card with Stripe/Vercel precision styling.
  */
 export function StatCard({
   label,
@@ -100,45 +93,50 @@ export function StatCard({
       ? Math.max(0, Math.min(100, Math.round(progress)))
       : undefined;
 
+  const hasTopAccent = active || tone === "rose";
+
   const baseClassName = cn(
-    "group relative w-full overflow-hidden rounded-(--radius-lg) border border-line bg-surface p-5 text-left shadow-2xs transition-colors duration-150 hover:shadow-[0_8px_20px_-8px_rgba(11,31,58,0.14)]",
-    styles.hoverBorder,
-    active && "border-accent ring-2 ring-focus-ring/25",
-    onClick && "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring",
+    "group relative w-full overflow-hidden rounded-[10px] border border-line bg-surface p-4.5 text-left shadow-[0_1px_2px_rgba(11,31,58,0.04)] transition-[border-color,box-shadow,background-color] duration-150",
+    hasTopAccent &&
+      "before:absolute before:inset-x-0 before:top-0 before:h-[2px] before:content-['']",
+    active
+      ? "border-accent ring-2 ring-focus-ring/20 before:bg-accent"
+      : tone === "rose"
+        ? "before:bg-rose-500"
+        : undefined,
+    onClick &&
+      "cursor-pointer hover:border-line-strong hover:shadow-[0_4px_12px_-4px_rgba(11,31,58,0.08)] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring",
     className,
   );
 
   const motionProps = {
-    initial: { opacity: 0, y: 14 },
+    initial: { opacity: 0, y: 6 },
     animate: { opacity: 1, y: 0 },
     transition: {
-      type: "spring" as const,
-      stiffness: 380,
-      damping: 30,
-      delay: (index ?? 0) * 0.055,
+      duration: 0.2,
+      ease: [0.16, 1, 0.3, 1] as const,
+      delay: (index ?? 0) * 0.035,
     },
-    whileHover: { y: -3 },
-    whileTap: onClick ? { scale: 0.98 } : undefined,
   };
 
   const content = (
     <>
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[12px] font-semibold text-ink-muted">{label}</span>
-        <span className={cn("relative rounded-md border p-1.5", styles.badge)}>
-          {pulse && (
-            <span
-              aria-hidden="true"
-              className={cn("live-dot-pulse absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full", styles.dot)}
-            />
-          )}
-          <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+        <span className="flex items-center gap-1.5 text-[12px] font-medium text-ink-muted">
+          {pulse && <span aria-hidden="true" className={cn("h-1.5 w-1.5 shrink-0 rounded-full", styles.dot)} />}
+          <span>{label}</span>
         </span>
+        <Icon className={cn("h-4 w-4 shrink-0", styles.icon)} aria-hidden="true" />
       </div>
 
-      <div className="mt-3 flex items-end justify-between gap-2">
+      <div className="mt-2.5 flex items-end justify-between gap-2">
         <div className="min-w-0">
-          <span className={cn("block font-mono text-[28px] font-bold leading-none tabular-nums", styles.value)}>
+          <span
+            className={cn(
+              "block font-display text-[28px] font-bold leading-none tracking-[-0.03em] tabular-nums",
+              styles.value,
+            )}
+          >
             {typeof value === "number" ? <AnimatedNumber value={value} /> : value}
           </span>
           {sublabel && <p className={cn("mt-2 truncate text-[11.5px] font-medium", styles.sublabel)}>{sublabel}</p>}

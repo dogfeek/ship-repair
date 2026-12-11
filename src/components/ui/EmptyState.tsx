@@ -13,7 +13,7 @@ export function EmptyState({
 }) {
   return (
     <div className="flex flex-col items-center justify-center gap-2.5 px-6 py-14 text-center">
-      <div className="flex h-11 w-11 items-center justify-center rounded-lg border border-line bg-chrome text-ink-muted">
+      <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-dashed border-line-strong bg-canvas/70 text-ink-faint">
         <Icon className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
       </div>
       <div className="space-y-1">

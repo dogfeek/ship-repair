@@ -189,8 +189,7 @@ export function TechnicianScheduleDrawer({
         {/* ============================================================== */}
         {/* TECHNICIAN PROFILE HERO (60-30-10 Marine Command Deck)         */}
         {/* ============================================================== */}
-        <div className="rounded-(--radius-lg) border border-[#0b1b33]/20 bg-[#0b1b33] p-4 text-white shadow-sm relative overflow-hidden">
-          <div className="absolute -right-6 -bottom-6 w-32 h-32 rounded-full bg-[#40E0D0]/10 blur-2xl pointer-events-none" />
+        <div className="rounded-[10px] border border-[#1E3A5F] bg-navbar maritime-ruler-bg p-4 text-white shadow-sm relative overflow-hidden">
 
           <div className="flex items-start justify-between gap-3 flex-wrap">
             <div className="flex items-center gap-3">

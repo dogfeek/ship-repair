@@ -80,15 +80,20 @@ export function AppShell() {
     });
   };
 
-  const navItems = [
-    { label: t.nav.dashboard, shortLabel: t.nav.shortDashboard, to: "/dashboard", icon: LayoutDashboard, anyOf: [] as readonly string[], hideForTechOnly: true },
-    { label: t.nav.vessels, shortLabel: t.nav.shortVessels, to: "/vessels", icon: Ship, anyOf: [PERMISSIONS.PROJECTS_READ, PERMISSIONS.WORK_ORDERS_READ], hideForTechOnly: true },
-    { label: t.nav.requisitions, shortLabel: t.nav.shortRequisitions, to: "/requisitions", icon: Package, anyOf: [PERMISSIONS.REQUISITIONS_READ, PERMISSIONS.INVENTORY_READ, PERMISSIONS.WORK_ORDERS_READ], hideForTechOnly: true },
-    { label: t.nav.clients, shortLabel: t.nav.shortClients, to: "/clients", icon: Users, anyOf: [PERMISSIONS.CRM_READ], hideForTechOnly: true },
-    { label: t.nav.technicians, shortLabel: t.nav.shortTechnicians, to: "/technicians", icon: Wrench, anyOf: [PERMISSIONS.TEAM_MEMBERS_READ], hideForTechOnly: false },
-    { label: t.nav.reports, shortLabel: t.nav.shortReports, to: "/reports", icon: FileText, anyOf: [PERMISSIONS.TECHNICIAN_REPORTS_READ], hideForTechOnly: false },
-    { label: t.nav.settings, shortLabel: t.nav.shortSettings, to: "/settings", icon: Tags, anyOf: [PERMISSIONS.WORK_ORDERS_UPDATE, PERMISSIONS.PROJECTS_UPDATE], hideForTechOnly: true },
-  ].filter((item) => (!isTechOnly || !item.hideForTechOnly) && hasAnyPermission(permissions, item.anyOf));
+  const allNavItems = [
+    { label: t.nav.dashboard, shortLabel: t.nav.shortDashboard, to: "/dashboard", icon: LayoutDashboard, anyOf: [] as readonly string[], hideForTechOnly: true, group: "ops" as const },
+    { label: t.nav.vessels, shortLabel: t.nav.shortVessels, to: "/vessels", icon: Ship, anyOf: [PERMISSIONS.PROJECTS_READ, PERMISSIONS.WORK_ORDERS_READ], hideForTechOnly: true, group: "ops" as const },
+    { label: t.nav.requisitions, shortLabel: t.nav.shortRequisitions, to: "/requisitions", icon: Package, anyOf: [PERMISSIONS.REQUISITIONS_READ, PERMISSIONS.INVENTORY_READ, PERMISSIONS.WORK_ORDERS_READ], hideForTechOnly: true, group: "ops" as const },
+    { label: t.nav.technicians, shortLabel: t.nav.shortTechnicians, to: "/technicians", icon: Wrench, anyOf: [PERMISSIONS.TEAM_MEMBERS_READ], hideForTechOnly: false, group: "ops" as const },
+    { label: t.nav.reports, shortLabel: t.nav.shortReports, to: "/reports", icon: FileText, anyOf: [PERMISSIONS.TECHNICIAN_REPORTS_READ], hideForTechOnly: false, group: "ops" as const },
+    { label: t.nav.clients, shortLabel: t.nav.shortClients, to: "/clients", icon: Users, anyOf: [PERMISSIONS.CRM_READ], hideForTechOnly: true, group: "system" as const },
+    { label: t.nav.settings, shortLabel: t.nav.shortSettings, to: "/settings", icon: Tags, anyOf: [PERMISSIONS.WORK_ORDERS_UPDATE, PERMISSIONS.PROJECTS_UPDATE], hideForTechOnly: true, group: "system" as const },
+  ];
+  const navItems = allNavItems.filter(
+    (item) => (!isTechOnly || !item.hideForTechOnly) && hasAnyPermission(permissions, item.anyOf),
+  );
+  const opsNavItems = navItems.filter((item) => item.group === "ops");
+  const systemNavItems = navItems.filter((item) => item.group === "system");
 
   const mobilePrimaryRoutes = ["/dashboard", "/vessels", "/technicians", "/reports"];
   const mobilePrimaryItems = navItems.filter((item) => mobilePrimaryRoutes.includes(item.to));
@@ -244,57 +249,138 @@ export function AppShell() {
         </div>
 
         {/* Navigation Links */}
-        <nav className="flex-1 space-y-1 overflow-y-auto px-2.5 py-4">
-          {!collapsed && (
-            <div className="px-2.5 pb-1.5 font-label text-[10px] font-semibold uppercase tracking-[0.12em] text-white/45">
-              {lang === "th" ? "เมนูปฏิบัติงาน" : "Operations"}
+        <nav className="flex-1 overflow-y-auto px-2.5 py-4">
+          {opsNavItems.length > 0 && (
+            <div className="space-y-1">
+              {!collapsed && (
+                <div className="px-2.5 pb-1.5 font-label text-[10px] font-semibold uppercase tracking-[0.12em] text-white/45">
+                  {lang === "th" ? "ปฏิบัติงาน" : "Operations"}
+                </div>
+              )}
+              {opsNavItems.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    title={collapsed ? item.label : undefined}
+                    aria-label={item.label}
+                    className={({ isActive }) =>
+                      cn(
+                        "group relative flex items-center gap-3 rounded-[6px] px-3 py-2 text-[13.5px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring",
+                        collapsed && "justify-center px-0",
+                        isActive
+                          ? "text-white font-semibold"
+                          : "text-white/75 hover:bg-[#132D52]/70 hover:text-white",
+                      )
+                    }
+                  >
+                    {({ isActive }) => (
+                      <>
+                        {isActive && (
+                          <motion.span
+                            layoutId="sidebar-active-pill"
+                            aria-hidden="true"
+                            transition={{ type: "spring", stiffness: 420, damping: 34 }}
+                            className="absolute inset-0 rounded-[6px] bg-[#132D52]"
+                          >
+                            {!collapsed && (
+                              <span className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r bg-[#2DD4BF]" />
+                            )}
+                          </motion.span>
+                        )}
+                        <Icon
+                          className={cn(
+                            "relative z-10 h-4 w-4 shrink-0 transition-colors duration-150",
+                            isActive ? "text-[#2DD4BF]" : "text-white/70 group-hover:text-white",
+                          )}
+                        />
+                        {!collapsed && <span className="relative z-10 truncate">{item.label}</span>}
+                      </>
+                    )}
+                  </NavLink>
+                );
+              })}
             </div>
           )}
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            return (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                title={collapsed ? item.label : undefined}
-                aria-label={item.label}
-                className={({ isActive }) =>
-                  cn(
-                    "group relative flex items-center gap-3 rounded-[6px] px-3 py-2.5 text-[13.5px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring",
-                    collapsed && "justify-center px-0",
-                    isActive
-                      ? "text-white font-semibold"
-                      : "text-white/75 hover:bg-[#132D52]/70 hover:text-white",
-                  )
-                }
-              >
-                {({ isActive }) => (
-                  <>
-                    {isActive && (
-                      <motion.span
-                        layoutId="sidebar-active-pill"
-                        aria-hidden="true"
-                        transition={{ type: "spring", stiffness: 420, damping: 34 }}
-                        className="absolute inset-0 rounded-[6px] bg-[#132D52]"
-                      >
-                        {!collapsed && (
-                          <span className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r bg-[#2DD4BF]" />
+
+          {opsNavItems.length > 0 && systemNavItems.length > 0 && (
+            <div className="my-3 border-t border-white/8" />
+          )}
+
+          {systemNavItems.length > 0 && (
+            <div className="space-y-1">
+              {!collapsed && (
+                <div className="px-2.5 pb-1.5 font-label text-[10px] font-semibold uppercase tracking-[0.12em] text-white/45">
+                  {lang === "th" ? "ข้อมูลหลัก & ตั้งค่า" : "Directory & System"}
+                </div>
+              )}
+              {systemNavItems.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    title={collapsed ? item.label : undefined}
+                    aria-label={item.label}
+                    className={({ isActive }) =>
+                      cn(
+                        "group relative flex items-center gap-3 rounded-[6px] px-3 py-2 text-[13.5px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring",
+                        collapsed && "justify-center px-0",
+                        isActive
+                          ? "text-white font-semibold"
+                          : "text-white/75 hover:bg-[#132D52]/70 hover:text-white",
+                      )
+                    }
+                  >
+                    {({ isActive }) => (
+                      <>
+                        {isActive && (
+                          <motion.span
+                            layoutId="sidebar-active-pill"
+                            aria-hidden="true"
+                            transition={{ type: "spring", stiffness: 420, damping: 34 }}
+                            className="absolute inset-0 rounded-[6px] bg-[#132D52]"
+                          >
+                            {!collapsed && (
+                              <span className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r bg-[#2DD4BF]" />
+                            )}
+                          </motion.span>
                         )}
-                      </motion.span>
+                        <Icon
+                          className={cn(
+                            "relative z-10 h-4 w-4 shrink-0 transition-colors duration-150",
+                            isActive ? "text-[#2DD4BF]" : "text-white/70 group-hover:text-white",
+                          )}
+                        />
+                        {!collapsed && <span className="relative z-10 truncate">{item.label}</span>}
+                      </>
                     )}
-                    <Icon
-                      className={cn(
-                        "relative z-10 h-4 w-4 shrink-0 transition-colors duration-150",
-                        isActive ? "text-[#2DD4BF]" : "text-white/70 group-hover:text-white",
-                      )}
-                    />
-                    {!collapsed && <span className="relative z-10 truncate">{item.label}</span>}
-                  </>
-                )}
-              </NavLink>
-            );
-          })}
+                  </NavLink>
+                );
+              })}
+            </div>
+          )}
         </nav>
+
+        {/* Quiet Sidebar Footer */}
+        {!collapsed && (
+          <div className="shrink-0 border-t border-white/10 p-2.5">
+            <button
+              type="button"
+              onClick={() => setCmdOpen(true)}
+              className="flex w-full items-center justify-between rounded-[6px] border border-white/10 bg-white/5 px-2.5 py-1.5 text-[12px] text-white/65 transition-colors hover:border-white/20 hover:bg-white/10 hover:text-white cursor-pointer"
+            >
+              <span className="flex items-center gap-2">
+                <Search className="h-3.5 w-3.5 text-white/50" />
+                <span>{lang === "th" ? "ค้นหาด่วน" : "Quick search"}</span>
+              </span>
+              <kbd className="rounded border border-white/12 bg-white/6 px-1.5 py-0.5 font-mono text-[10px] font-medium text-white/60">
+                Ctrl+K
+              </kbd>
+            </button>
+          </div>
+        )}
       </aside>
 
       {/* Mobile Top Header (md:hidden) */}
@@ -323,26 +409,26 @@ export function AppShell() {
 
       {/* Right Main Column */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Desktop Sticky Frosted Glass Top Bar (60px height per spec) */}
-        <header className="sticky top-0 z-20 hidden h-[60px] shrink-0 items-center justify-between border-b border-line bg-white/88 px-6 backdrop-blur-[8px] md:flex print:hidden">
-          <div className="flex items-center gap-3 min-w-0">
-            <span className="flex h-7 w-7 items-center justify-center rounded-[6px] bg-accent-tint border border-[#CCFBF1] text-accent">
-              <ActiveIcon className="h-3.5 w-3.5" />
-            </span>
-            <span className="font-display text-[15px] font-semibold tracking-tight text-ink truncate">
+        {/* Desktop Sticky Frosted Glass Top Bar (56px height) */}
+        <header className="sticky top-0 z-20 hidden h-14 shrink-0 items-center justify-between border-b border-line bg-white/88 px-6 backdrop-blur-[8px] md:flex print:hidden">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <ActiveIcon className="h-4 w-4 shrink-0 text-ink-faint" />
+            <span className="font-display text-[14px] font-semibold tracking-tight text-ink truncate">
               {activeNav?.label ?? t.nav.appTitle}
             </span>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
             <button
               type="button"
               onClick={() => setCmdOpen(true)}
-              className="inline-flex h-8.5 items-center gap-2 rounded-[6px] border border-line-strong bg-canvas px-3 text-[12.5px] text-ink-faint transition-colors duration-150 hover:border-ink-faint hover:bg-surface hover:text-ink cursor-pointer"
+              className="inline-flex h-8 w-52 lg:w-64 items-center justify-between rounded-[7px] border border-line bg-canvas/70 px-2.5 text-[12.5px] text-ink-faint transition-colors duration-150 hover:border-line-strong hover:bg-surface hover:text-ink cursor-pointer"
               title={lang === "th" ? "ค้นหาด่วน (Ctrl+K)" : "Quick Search (Ctrl+K)"}
             >
-              <Search className="h-3.5 w-3.5" />
-              <span className="hidden lg:inline">{lang === "th" ? "ค้นหาด่วน..." : "Quick search..."}</span>
+              <span className="flex items-center gap-2 truncate">
+                <Search className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">{lang === "th" ? "ค้นหาด่วน..." : "Quick search..."}</span>
+              </span>
               <kbd className="rounded border border-line bg-surface px-1.5 py-0.2 font-mono text-[10px] font-medium text-ink-muted">
                 Ctrl+K
               </kbd>
@@ -392,9 +478,9 @@ export function AppShell() {
         <main className="app-canvas flex-1 pb-20 md:pb-8">
           <motion.div
             key={location.pathname}
-            initial={{ opacity: 0, y: 12 }}
+            initial={{ opacity: 0, y: 3 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ type: "spring", stiffness: 360, damping: 32 }}
+            transition={{ duration: 0.14, ease: [0.16, 1, 0.3, 1] }}
           >
             <Outlet />
           </motion.div>

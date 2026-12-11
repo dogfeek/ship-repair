@@ -124,7 +124,7 @@ export function OperationsAnalyticsStrip({
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
-        className="card-hover-lift lg:col-span-5 rounded-(--radius-lg) border border-line bg-surface p-5 shadow-2xs"
+        className="lg:col-span-5 rounded-[10px] border border-line bg-surface p-5 shadow-[0_1px_2px_rgba(11,31,58,0.04)]"
       >
         <div className="mb-3 flex items-center justify-between gap-2">
           <div>
@@ -168,10 +168,15 @@ export function OperationsAnalyticsStrip({
                   </Pie>
                   <Tooltip
                     contentStyle={{
+                      backgroundColor: "#0b1f3a",
+                      border: "1px solid #1e3a5f",
                       borderRadius: "8px",
-                      border: "1px solid #e2e8f0",
+                      color: "#ffffff",
                       fontSize: "12px",
+                      boxShadow: "0 10px 24px -6px rgba(11,31,58,0.35)",
                     }}
+                    itemStyle={{ color: "#e2e8f0" }}
+                    labelStyle={{ color: "#94a3b8", fontWeight: 600 }}
                   />
                 </PieChart>
               </ResponsiveContainer>
@@ -219,7 +224,7 @@ export function OperationsAnalyticsStrip({
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.28, delay: 0.05, ease: [0.16, 1, 0.3, 1] }}
-        className="card-hover-lift lg:col-span-7 rounded-(--radius-lg) border border-line bg-surface p-5 shadow-2xs"
+        className="lg:col-span-7 rounded-[10px] border border-line bg-surface p-5 shadow-[0_1px_2px_rgba(11,31,58,0.04)]"
       >
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -268,10 +273,15 @@ export function OperationsAnalyticsStrip({
                 <Tooltip
                   cursor={{ fill: "rgba(241, 245, 249, 0.7)" }}
                   contentStyle={{
+                    backgroundColor: "#0b1f3a",
+                    border: "1px solid #1e3a5f",
                     borderRadius: "8px",
-                    border: "1px solid #e2e8f0",
+                    color: "#ffffff",
                     fontSize: "12px",
+                    boxShadow: "0 10px 24px -6px rgba(11,31,58,0.35)",
                   }}
+                  itemStyle={{ color: "#e2e8f0" }}
+                  labelStyle={{ color: "#94a3b8", fontWeight: 600 }}
                 />
                 <Bar
                   dataKey="active"

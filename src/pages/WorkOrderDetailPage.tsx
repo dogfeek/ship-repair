@@ -37,6 +37,7 @@ import {
   X,
   ChevronDown,
   RotateCcw,
+  Ship,
 } from "lucide-react";
 import { Breadcrumb } from "@/components/Breadcrumb.tsx";
 import { Button } from "@/components/ui/Button.tsx";
@@ -890,10 +891,7 @@ export default function WorkOrderDetailPage() {
 
       <div className="mx-auto max-w-[1400px] px-4 sm:px-5 pt-4 sm:pt-6">
         {/* Command Deck Hero Card (30% Deep Navy, 10% Turquoise Highlights, 60% Canvas Context) */}
-        <div className="mb-6 rounded-[10px] border border-[#1E3A5F] bg-gradient-to-br from-[#0B1F3A] via-[#132D52] to-[#0B1F3A] p-5 sm:p-6 text-white shadow-[0_1px_2px_0_rgba(11,31,58,0.05)] relative overflow-hidden">
-          {/* Subtle maritime decorative glow */}
-          <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-[#40E0D0]/10 blur-3xl" />
-          <div className="pointer-events-none absolute -left-20 -bottom-20 h-64 w-64 rounded-full bg-[#142945]/50 blur-2xl" />
+        <div className="mb-6 rounded-[10px] border border-[#1E3A5F] bg-navbar maritime-ruler-bg p-5 sm:p-6 text-white shadow-[0_1px_3px_rgba(11,31,58,0.12)] relative overflow-hidden">
 
           {/* Top Header Row: Back button, Title & Actions */}
           <div className="relative z-10 flex flex-wrap items-center justify-between gap-4">
@@ -923,8 +921,9 @@ export default function WorkOrderDetailPage() {
                     </span>
                   )}
                   {vessel?.name && (
-                    <span className="text-[12px] text-white/60 font-medium">
-                      🚢 {vessel.name} {project?.name ? `· ${project.name}` : ""}
+                    <span className="inline-flex items-center text-[12px] text-white/65 font-medium">
+                      <Ship className="h-3.5 w-3.5 inline-block mr-1 text-[#2DD4BF]" aria-hidden="true" />
+                      {vessel.name} {project?.name ? `· ${project.name}` : ""}
                     </span>
                   )}
                 </div>

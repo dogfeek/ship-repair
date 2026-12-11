@@ -45,17 +45,17 @@ export function PageHeader({
   return (
     <div
       className={cn(
-        "animate-stagger-up mb-6 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-line/90 border-l-4 border-l-accent bg-surface/95 px-6 py-5 shadow-[0_2px_10px_rgba(11,27,51,0.04)] backdrop-blur-xs",
+        "animate-stagger-up mb-6 flex flex-wrap items-end justify-between gap-4 border-b border-line pb-5",
         className,
       )}
     >
       <div className="min-w-0">
-        <div className="flex items-center gap-3.5">
+        <div className="flex items-center gap-3">
           {hasBack && (
             <button
               type="button"
               onClick={handleBack}
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-(--radius-md) border border-line bg-canvas text-ink-muted transition hover:border-focus-ring/60 hover:bg-chrome hover:text-ink cursor-pointer shadow-2xs"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[7px] border border-line bg-surface text-ink-muted transition hover:border-line-strong hover:bg-canvas hover:text-ink cursor-pointer shadow-2xs"
               title={backTitle ?? (lang === "th" ? "ย้อนกลับ" : "Back")}
               aria-label={backTitle ?? (lang === "th" ? "ย้อนกลับ" : "Back")}
             >
@@ -63,11 +63,11 @@ export function PageHeader({
             </button>
           )}
           <div className="min-w-0">
-            <h1 className="flex items-center gap-2.5 font-display text-[22px] sm:text-[26px] font-bold leading-tight tracking-normal text-ink">
+            <h1 className="flex items-center gap-2.5 font-display text-[22px] sm:text-[25px] font-bold leading-tight tracking-[-0.02em] text-ink">
               {leading}
               {title}
             </h1>
-            {description && <p className="mt-1.5 text-[13px] leading-relaxed text-ink-muted">{description}</p>}
+            {description && <p className="mt-1 text-[13px] leading-relaxed text-ink-muted">{description}</p>}
           </div>
         </div>
       </div>

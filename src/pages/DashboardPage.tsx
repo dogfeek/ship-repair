@@ -268,28 +268,20 @@ export default function DashboardPage() {
   return (
     <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 space-y-5">
       {/* Maritime Command Header (Deep Navy + Turquoise 60/30/10) */}
-      <div className="animate-stagger-up hero-grid-pattern relative overflow-hidden rounded-(--radius-lg) bg-navbar px-6 py-5 text-white shadow-sm border border-white/10">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -right-20 -top-20 h-64 w-64 rounded-full bg-[#2DD4BF]/12 blur-3xl"
-        />
+      <div className="animate-stagger-up maritime-ruler-bg relative overflow-hidden rounded-[10px] border border-[#1E3A5F] bg-navbar px-6 py-5 text-white shadow-[0_1px_3px_rgba(11,31,58,0.12)]">
         <div className="relative flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <div
               role={isError ? "alert" : "status"}
               className={cn(
-                "inline-flex items-center gap-2 rounded-full border px-3 py-0.5 text-[11px] font-semibold",
-                isError
-                  ? "border-rose-200/40 bg-rose-950/30 text-rose-100"
-                  : "border-white/20 bg-white/10 text-white/90",
+                "inline-flex items-center gap-2 font-mono text-[11px] font-medium uppercase tracking-[0.12em]",
+                isError ? "text-rose-300" : "text-[#2DD4BF]",
               )}
             >
-              <span className="relative flex h-2 w-2">
-                {!isError && (
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#2DD4BF] opacity-75" />
-                )}
-                <span className={cn("relative inline-flex h-2 w-2 rounded-full", isError ? "bg-rose-300" : "bg-[#2DD4BF]")} />
-              </span>
+              <span
+                aria-hidden="true"
+                className={cn("inline-flex h-1.5 w-1.5 rounded-full", isError ? "bg-rose-400" : "bg-[#2DD4BF]")}
+              />
               {isError
                 ? lang === "th" ? "โหลดข้อมูลบางส่วนไม่สำเร็จ" : "Some data could not be loaded"
                 : lang === "th" ? "ภาพรวมการปฏิบัติงาน" : "Operations overview"}
