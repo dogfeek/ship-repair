@@ -149,6 +149,8 @@ function normalizeTeamMember(value: unknown): TeamMember | null {
     distinctRawName ||
     firstLast ||
     rawName ||
+    username ||
+    String(raw.email ?? "").trim() ||
     `#${String(raw.employeeCode ?? raw.employee_code ?? id.slice(0, 6))}`;
   return {
     ...(raw as unknown as TeamMember),
