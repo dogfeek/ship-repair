@@ -164,7 +164,12 @@ function normalizeQuotationDetail(res: unknown): QuotationDetail | null {
     const unitPrice = Number(r.unit_price ?? r.unitPrice ?? r.sell_price ?? r.sellPrice ?? 0);
     const lineTotal = Number(r.total ?? r.line_total ?? r.lineTotal ?? qty * unitPrice);
     lines.push({
-      id: String(r.id ?? crypto.randomUUID()),
+      id: String(
+        r.id ??
+          (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+            ? crypto.randomUUID()
+            : `line-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`),
+      ),
       description: String(r.description ?? r.name ?? r.part_name ?? r.partName ?? "—"),
       quantity: Number.isFinite(qty) ? qty : 1,
       unit: r.unit ? String(r.unit) : null,

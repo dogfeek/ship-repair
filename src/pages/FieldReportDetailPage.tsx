@@ -72,13 +72,19 @@ export default function FieldReportDetailPage() {
   const [revisionOpen, setRevisionOpen] = useState(false);
   const [revisionNote, setRevisionNote] = useState("");
 
+  const matchedSession = useMemo(() => {
+    if (!report) return undefined;
+    return findSessionForReport(report, workSessions);
+  }, [report, workSessions]);
+
   const matchedDispatch = useMemo(() => {
     if (!report) return undefined;
-    if (report.scheduledJobId) {
+    const sjId = report.scheduledJobId || matchedSession?.scheduledJobId;
+    if (sjId) {
       const bySj = dispatches.find(
         (d) =>
           d.scheduledJobId &&
-          d.scheduledJobId.toLowerCase() === report.scheduledJobId!.toLowerCase(),
+          d.scheduledJobId.toLowerCase() === sjId.toLowerCase(),
       );
       if (bySj) return bySj;
     }
@@ -87,12 +93,7 @@ export default function FieldReportDetailPage() {
       (d) => d.workOrderId === report.workOrderId && d.technicianId === report.technicianId,
     );
     return candidates.length === 1 ? candidates[0] : undefined;
-  }, [report, dispatches]);
-
-  const matchedSession = useMemo(() => {
-    if (!report) return undefined;
-    return findSessionForReport(report, workSessions);
-  }, [report, workSessions]);
+  }, [report, matchedSession, dispatches]);
 
   const matchedWorkOrder = useMemo(() => {
     if (!report) return undefined;

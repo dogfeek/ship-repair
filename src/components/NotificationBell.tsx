@@ -21,6 +21,7 @@ import {
 import { useLanguage } from "@/contexts/language.tsx";
 import { useCurrentUser } from "@/contexts/current-user.tsx";
 import { hasAnyPermission, isTechnicianOnlyUser, PERMISSIONS } from "@/lib/permissions.ts";
+import { toLocalDateKey } from "@/lib/date-utils.ts";
 import { cn } from "@/lib/utils.ts";
 
 type AlertCategory = "all" | "urgent" | "parts" | "reports";
@@ -160,15 +161,11 @@ export function NotificationBell() {
           .filter((w) => Boolean(w.number))
           .map((w) => [w.number.trim().toUpperCase(), w]),
       );
-      const firstActiveWo = workOrders.find(
-        (w) => w.status !== "completed" && w.status !== "cancelled",
-      );
       for (const req of requisitions) {
         if (getEffectiveRequestStatus(req) === "pending") {
           const code = `REQ-${req.id.slice(0, 8).toUpperCase()}`;
           const woNum = extractWorkOrderNumberFromNote(req.note);
           const matchedWo = woNum ? woByNumber.get(woNum) : undefined;
-          const targetWo = matchedWo ?? firstActiveWo;
           const baseContext =
             lang === "th" ? "รอฝ่ายคลังอนุมัติจ่ายของ" : "Awaiting warehouse approval";
           out.push({
@@ -181,9 +178,9 @@ export function NotificationBell() {
             context: matchedWo
               ? `${matchedWo.vesselName} · #${matchedWo.number} · ${baseContext}`
               : baseContext,
-            date: req.createdAt ? req.createdAt.slice(0, 10) : undefined,
-            to: targetWo
-              ? `/requisitions/${targetWo.id}?req=${req.id}`
+            date: req.createdAt ? toLocalDateKey(req.createdAt) : undefined,
+            to: matchedWo
+              ? `/requisitions/${matchedWo.id}?req=${req.id}`
               : "/requisitions",
             icon: Package,
           });
@@ -206,7 +203,7 @@ export function NotificationBell() {
           title: woTitle,
           actor: rep.resolvedTechnicianName,
           context: wo?.vesselName || undefined,
-          date: rep.date ? rep.date.slice(0, 10) : undefined,
+          date: rep.date ? toLocalDateKey(rep.date) : undefined,
           preview: rep.parsed?.summary || undefined,
           to: `/reports/${rep.id}`,
           icon: FileText,

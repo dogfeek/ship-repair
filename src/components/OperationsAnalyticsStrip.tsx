@@ -16,7 +16,7 @@ import type { OverviewWorkOrder } from "@/api/operations-overview.ts";
 import type { Vessel } from "@/api/vessels.ts";
 import type { Language } from "@/lib/i18n.ts";
 
-type WoFilterTarget = "all" | "in_progress" | "open";
+type WoFilterTarget = "all" | "in_progress" | "open" | "on_hold" | "completed";
 
 export function OperationsAnalyticsStrip({
   workOrders,
@@ -64,14 +64,14 @@ export function OperationsAnalyticsStrip({
       },
       {
         key: "on_hold" as const,
-        filter: "all" as WoFilterTarget,
+        filter: "on_hold" as WoFilterTarget,
         name: lang === "th" ? "พักงาน" : "On Hold",
         value: counts.on_hold,
         color: "#b45309",
       },
       {
         key: "completed" as const,
-        filter: "all" as WoFilterTarget,
+        filter: "completed" as WoFilterTarget,
         name: lang === "th" ? "เสร็จสิ้น" : "Completed",
         value: counts.completed,
         color: "#047857",

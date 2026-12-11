@@ -852,6 +852,24 @@ export function WarehouseRequisitionPanel({
   const [retEvidencePreview, setRetEvidencePreview] = useState<string | null>(null);
   const [retUploading, setRetUploading] = useState(false);
 
+  const reqEvidencePreviewRef = useRef<string | null>(null);
+  const retEvidencePreviewRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    reqEvidencePreviewRef.current = reqEvidencePreview;
+  }, [reqEvidencePreview]);
+
+  useEffect(() => {
+    retEvidencePreviewRef.current = retEvidencePreview;
+  }, [retEvidencePreview]);
+
+  useEffect(() => {
+    return () => {
+      if (reqEvidencePreviewRef.current) URL.revokeObjectURL(reqEvidencePreviewRef.current);
+      if (retEvidencePreviewRef.current) URL.revokeObjectURL(retEvidencePreviewRef.current);
+    };
+  }, []);
+
   useEffect(() => {
     setScopeFilter(workOrderNumber ? "wo" : "all");
     setReqPage(1);
@@ -1079,6 +1097,15 @@ export function WarehouseRequisitionPanel({
       return true;
     });
   }, [activeRequisitions, reqLifecycleMap, statusFilter]);
+
+  useEffect(() => {
+    if (!initialRequisitionId) return;
+    const idx = filteredRequisitions.findIndex((r) => r.id === initialRequisitionId);
+    if (idx >= 0) {
+      const targetPage = Math.floor(idx / LIST_PAGE_SIZE) + 1;
+      setReqPage(targetPage);
+    }
+  }, [initialRequisitionId, filteredRequisitions]);
 
   const draftEntries = useMemo(() => {
     return Object.entries(selectedQtyMap)

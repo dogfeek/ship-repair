@@ -4,7 +4,8 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { login as apiLogin, fetchMe, ssoHydrate, ssoLogout } from "@/api/auth.ts";
-import { AUTH_TOKEN_STORAGE_KEY, BASE_URL, setAuthToken, setUnauthorizedHandler, ApiError } from "@/api/client.ts";
+import { AUTH_TOKEN_STORAGE_KEY, BASE_URL, getAuthToken, setAuthToken, setUnauthorizedHandler, ApiError } from "@/api/client.ts";
+import { clearInventoryImageUrlCache } from "@/api/inventory-requisitions.ts";
 import type { User } from "@/api/users.ts";
 
 const TOKEN_KEY = AUTH_TOKEN_STORAGE_KEY;
@@ -131,6 +132,7 @@ export function CurrentUserProvider({ children }: { children: ReactNode }) {
   const clearSession = useCallback(() => {
     clearStoredToken();
     clearStoredProfile();
+    clearInventoryImageUrlCache();
     setAuthToken(null);
     setToken(null);
     setUser(null);
@@ -148,6 +150,7 @@ export function CurrentUserProvider({ children }: { children: ReactNode }) {
   const lastExpiredNotice = useRef(0);
   const loggingOut = useRef(false);
   const justLoggedInTokenRef = useRef<string | null>(null);
+  const skipNextSsoHydrateRef = useRef(false);
   const verifying401Ref = useRef<Promise<void> | null>(null);
 
   useEffect(() => {
@@ -159,7 +162,7 @@ export function CurrentUserProvider({ children }: { children: ReactNode }) {
       if (loggingOut.current) return;
       if (verifying401Ref.current) return;
 
-      const currentToken = readStoredToken();
+      const currentToken = getAuthToken();
       if (!currentToken || isTokenExpired(currentToken)) {
         const now = Date.now();
         if (wasAuthenticated.current && now - lastExpiredNotice.current > 3000) {
@@ -170,17 +173,18 @@ export function CurrentUserProvider({ children }: { children: ReactNode }) {
         return;
       }
 
+      const checkedToken = currentToken;
       // Single-flight verification against /auth/me before kicking the user out:
       // prevents a single stray 401 from an unrelated endpoint or cold blip from
       // logging out an otherwise valid 24h session.
       verifying401Ref.current = fetch(`${BASE_URL}/auth/me`, {
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${currentToken}`,
+          Authorization: `Bearer ${checkedToken}`,
         },
       })
         .then((res) => {
-          if (res.status === 401) {
+          if (res.status === 401 && getAuthToken() === checkedToken) {
             const now = Date.now();
             if (wasAuthenticated.current && now - lastExpiredNotice.current > 3000) {
               lastExpiredNotice.current = now;
@@ -202,10 +206,17 @@ export function CurrentUserProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let cancelled = false;
     if (!token) {
+      if (skipNextSsoHydrateRef.current) {
+        skipNextSsoHydrateRef.current = false;
+        setIsLoading(false);
+        return;
+      }
       setIsLoading(true);
       ssoHydrate()
         .then((res) => {
           if (cancelled) return;
+          queryClient.clear();
+          justLoggedInTokenRef.current = res.accessToken;
           writeStoredToken(res.accessToken);
           writeStoredProfile({ user: res.user, roles: res.roles, permissions: res.permissions });
           setAuthToken(res.accessToken);
@@ -266,14 +277,24 @@ export function CurrentUserProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [token, clearSession]);
+  }, [token, clearSession, queryClient]);
 
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {
+      if (event.key === null) {
+        setAuthToken(null);
+        setToken(null);
+        setUser(null);
+        setRoles([]);
+        setPermissions([]);
+        queryClient.clear();
+        return;
+      }
       if (event.key === TOKEN_KEY) {
         const nextToken = event.newValue;
         setAuthToken(nextToken);
         setToken(nextToken);
+        queryClient.clear();
         if (!nextToken) {
           setUser(null);
           setRoles([]);
@@ -290,7 +311,7 @@ export function CurrentUserProvider({ children }: { children: ReactNode }) {
     };
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
-  }, []);
+  }, [queryClient]);
 
   const login = async (username: string, password: string) => {
     let result;
@@ -300,6 +321,8 @@ export function CurrentUserProvider({ children }: { children: ReactNode }) {
       throw err instanceof ApiError ? err : new Error("Login failed");
     }
 
+    skipNextSsoHydrateRef.current = false;
+    queryClient.clear();
     justLoggedInTokenRef.current = result.accessToken;
     writeStoredToken(result.accessToken);
     writeStoredProfile({
@@ -323,6 +346,7 @@ export function CurrentUserProvider({ children }: { children: ReactNode }) {
     } catch {
       // Best-effort -- the local session clears regardless.
     } finally {
+      skipNextSsoHydrateRef.current = true;
       clearSession();
       loggingOut.current = false;
     }

@@ -1,6 +1,7 @@
 // Maps to operations.qc_inspections and operations.technician_reports in database schema
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient, ApiError, BASE_URL } from "./client.ts";
+import { toLocalDateKey } from "@/lib/date-utils.ts";
 
 function isEndpointNotMounted(err: unknown): boolean {
   return err instanceof ApiError && (err.statusCode === 404 || err.statusCode === 405);
@@ -282,7 +283,7 @@ export function normalizeTechnicianReport(raw: Record<string, any>): TechnicianR
     technicianId,
     technicianName,
     jobCode,
-    date: raw.date || raw.shift_date || (raw.createdAt || raw.created_at ? String(raw.createdAt || raw.created_at).slice(0, 10) : ""),
+    date: raw.date || raw.shift_date || toLocalDateKey(String(raw.createdAt || raw.created_at || "")),
     hoursWorked: hoursWorked !== undefined && Number.isFinite(hoursWorked) ? hoursWorked : undefined,
     overtimeHours: Number.isFinite(Number(raw.overtimeHours ?? raw.overtime_hours ?? 0))
       ? Number(raw.overtimeHours ?? raw.overtime_hours ?? 0)

@@ -55,6 +55,18 @@ export function AppShell() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [gChordActive, setGChordActive] = useState(false);
   const gChordTimerRef = useRef<number | null>(null);
+  const [isDesktop, setIsDesktop] = useState<boolean>(() =>
+    typeof window !== "undefined" ? window.matchMedia("(min-width: 768px)").matches : true,
+  );
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const mql = window.matchMedia("(min-width: 768px)");
+    const onChange = () => setIsDesktop(mql.matches);
+    onChange();
+    mql.addEventListener("change", onChange);
+    return () => mql.removeEventListener("change", onChange);
+  }, []);
 
   const toggleCollapsed = () => {
     setCollapsed((prev) => {
@@ -193,9 +205,7 @@ export function AppShell() {
     window.addEventListener("keydown", onKeyDown);
     return () => {
       window.removeEventListener("keydown", onKeyDown);
-      if (gChordTimerRef.current !== null) {
-        window.clearTimeout(gChordTimerRef.current);
-      }
+      clearChord();
     };
   }, [cmdOpen, shortcutsOpen, navigate]);
 
@@ -302,9 +312,11 @@ export function AppShell() {
           >
             <Search className="h-4 w-4" />
           </button>
-          <div className="rounded-[6px] bg-white/95">
-            <NotificationBell />
-          </div>
+          {!isDesktop && (
+            <div className="rounded-[6px] bg-white/95">
+              <NotificationBell />
+            </div>
+          )}
           <UserDropdown variant="avatar" align="end" onLogout={handleLogout} />
         </div>
       </header>
@@ -344,13 +356,20 @@ export function AppShell() {
             >
               <Keyboard className="h-3.5 w-3.5" />
             </button>
-            <NotificationBell />
+            {isDesktop && <NotificationBell />}
             <LanguageToggleLight />
             <UserDropdown variant="pill" align="end" onLogout={handleLogout} />
           </div>
         </header>
 
-        <CommandPalette open={cmdOpen} onOpenChange={setCmdOpen} onOpenShortcuts={() => setShortcutsOpen(true)} />
+        <CommandPalette
+          open={cmdOpen}
+          onOpenChange={(next) => {
+            if (next) setShortcutsOpen(false);
+            setCmdOpen(next);
+          }}
+          onOpenShortcuts={() => setShortcutsOpen(true)}
+        />
         <KeyboardShortcutsModal open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
         <BackToTop />
 

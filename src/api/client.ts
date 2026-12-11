@@ -88,7 +88,8 @@ async function parseResponse<T>(res: Response, path: string): Promise<T> {
     const isAuthLifecyclePath =
       path.startsWith("/auth/login") ||
       path.startsWith("/auth/sso") ||
-      path.startsWith("/auth/logout");
+      path.startsWith("/auth/logout") ||
+      path.startsWith("/auth/me");
     if (res.status === 401 && !isAuthLifecyclePath) {
       unauthorizedHandler?.();
     }

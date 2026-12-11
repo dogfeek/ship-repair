@@ -767,8 +767,14 @@ function buildScheduledJobPayload(
     ...(input.completionNotes ? { completionNotes: input.completionNotes } : {}),
   };
 
+  if (input.scheduledJobNumber?.trim()) {
+    payload.jobNumber = input.scheduledJobNumber.trim();
+  }
+
   if (includeCreateFields) {
-    payload.jobNumber = input.scheduledJobNumber?.trim() || `${woNum}-${initials}-${uniqueSuffix}`;
+    if (!payload.jobNumber) {
+      payload.jobNumber = `${woNum}-${initials}-${uniqueSuffix}`;
+    }
     const resolvedCreatedBy = isUuidLike(createdBy)
       ? createdBy.trim()
       : isUuidLike(input.technicianId)
@@ -914,6 +920,15 @@ export function useUpdateDispatch() {
         throw new Error(`เวลาเริ่มงาน (${merged.startTime}) ต้องมาก่อนเวลาเสร็จงาน (${merged.endTime})`);
       }
 
+      const isReassigningTechnician = Boolean(patch.technicianId && patch.technicianId !== current.technicianId);
+      if (
+        isReassigningTechnician &&
+        (!hasPermission(PERMISSIONS.WORK_ASSIGNMENTS_CREATE) ||
+          !hasPermission(PERMISSIONS.WORK_ASSIGNMENTS_DELETE))
+      ) {
+        throw new Error("ไม่มีสิทธิ์ย้ายช่าง (ต้องมีสิทธิ์สร้างและลบการมอบหมายงาน)");
+      }
+
       const sjRecord = await syncScheduledJobRecord(
         existingSjId,
         {
@@ -949,13 +964,7 @@ export function useUpdateDispatch() {
         : formatAssignmentNotes(merged.taskDescription, nextSjId);
 
       let updatedRaw: unknown;
-      if (patch.technicianId && patch.technicianId !== current.technicianId) {
-        if (
-          !hasPermission(PERMISSIONS.WORK_ASSIGNMENTS_CREATE) ||
-          !hasPermission(PERMISSIONS.WORK_ASSIGNMENTS_DELETE)
-        ) {
-          throw new Error("ไม่มีสิทธิ์ย้ายช่าง (ต้องมีสิทธิ์สร้างและลบการมอบหมายงาน)");
-        }
+      if (isReassigningTechnician) {
         const sjTargetNotes = formatAssignmentNotes(merged.taskDescription, undefined, current.workOrderId);
         const buildRecreatedPayload = (useSjTarget: boolean): Record<string, unknown> => ({
           teamMemberId: patch.technicianId,

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
@@ -21,6 +22,7 @@ import { StatusTag, PriorityTag } from "@/components/ui/Tag.tsx";
 import { useLanguage } from "@/contexts/language.tsx";
 import { useCurrentUser } from "@/contexts/current-user.tsx";
 import { isTechnicianOnlyUser, PERMISSIONS } from "@/lib/permissions.ts";
+import { apiClient } from "@/api/client.ts";
 import type { OverviewWorkOrder } from "@/api/operations-overview.ts";
 import {
   useWorkOrderDispatches,
@@ -60,6 +62,7 @@ export function WorkOrderSideDrawer({
   onEditDispatch?: (wo: OverviewWorkOrder, dispatch: TechnicianDispatch) => void;
 }) {
   const { lang } = useLanguage();
+  const queryClient = useQueryClient();
   const { permissions, roles, hasPermission } = useCurrentUser();
   const isTechOnly = isTechnicianOnlyUser(permissions, roles);
   const canCreateDispatch = hasPermission(PERMISSIONS.WORK_ASSIGNMENTS_CREATE);
@@ -329,6 +332,33 @@ export function WorkOrderSideDrawer({
                                       onConfirm={async () => {
                                         try {
                                           await deleteDispatch.mutateAsync(d.id);
+                                          if (d.technicianId && workOrder?.id && workOrder?.projectId) {
+                                            const remainingForTech = sortedDispatches.filter(
+                                              (other) =>
+                                                other.id !== d.id &&
+                                                other.status !== "cancelled" &&
+                                                other.technicianId === d.technicianId,
+                                            );
+                                            const isOnWo = workOrder.technicians.some(
+                                              (t) => t.id === d.technicianId,
+                                            );
+                                            if (remainingForTech.length === 0 && isOnWo) {
+                                              const nextTechIds = workOrder.technicians
+                                                .map((t) => t.id)
+                                                .filter((id) => id !== d.technicianId);
+                                              try {
+                                                await apiClient.patch(
+                                                  `/projects/${workOrder.projectId}/work-orders/${workOrder.id}`,
+                                                  { technicianIds: nextTechIds },
+                                                );
+                                                void queryClient.invalidateQueries({
+                                                  queryKey: ["projects", workOrder.projectId, "work-orders"],
+                                                });
+                                              } catch {
+                                                // Best-effort sync; shift deletion itself succeeded.
+                                              }
+                                            }
+                                          }
                                           toast.success(lang === "th" ? "ลบกะงานเรียบร้อยแล้ว" : "Shift removed");
                                         } catch (err) {
                                           toast.error(err instanceof Error ? err.message : "Failed to remove shift");

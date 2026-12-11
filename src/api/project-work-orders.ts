@@ -415,12 +415,28 @@ export function useUpdateProjectWorkOrder(projectId: string, id?: string) {
           ...(input.otherCost !== undefined && { otherCost: input.otherCost }),
           ...(input.includeVat !== undefined && { includeVat: input.includeVat }),
         };
+        const hasExplicitMetaUpdate =
+          input.estimatedHours !== undefined ||
+          input.estimatedCost !== undefined ||
+          input.actualHours !== undefined ||
+          input.actualCost !== undefined ||
+          input.laborHours !== undefined ||
+          input.laborRate !== undefined ||
+          input.gasMode !== undefined ||
+          input.gasQty !== undefined ||
+          input.gasUnitPrice !== undefined ||
+          input.gasAmount !== undefined ||
+          input.partsExtraCost !== undefined ||
+          input.otherCost !== undefined ||
+          input.includeVat !== undefined;
         const formattedNotes = formatWorkOrderNotes(
           input.notes !== undefined ? input.notes : existingNotes,
           mergedExtras,
         );
         if (formattedNotes !== undefined) {
           sanitized.notes = formattedNotes;
+        } else if (hasExplicitMetaUpdate) {
+          sanitized.notes = "";
         }
       }
 

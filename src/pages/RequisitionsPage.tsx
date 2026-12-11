@@ -215,7 +215,7 @@ export default function RequisitionsPage() {
         <div className="rounded-xl border border-line bg-surface px-6 py-10 text-center text-xs text-ink-muted">
           {lang === "th" ? "กำลังโหลดรายการใบสั่งงาน..." : "Loading work orders..."}
         </div>
-      ) : (woError || reqError) && workOrders.length === 0 ? (
+      ) : (woError && workOrders.length === 0) || (reqError && requisitions.length === 0) ? (
         <EmptyState
           icon={AlertTriangle}
           title={lang === "th" ? "โหลดข้อมูลไม่สำเร็จ" : "Failed to load data"}

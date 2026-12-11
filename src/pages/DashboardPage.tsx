@@ -31,14 +31,15 @@ import { PERMISSIONS } from "@/lib/permissions.ts";
 import { useLanguage } from "@/contexts/language.tsx";
 import { useOperationsOverview, type OverviewWorkOrder } from "@/api/operations-overview.ts";
 import { getEffectiveWorkOrderPriority } from "@/lib/priority-escalation.ts";
+import { toLocalDateKey } from "@/lib/date-utils.ts";
 import { cn } from "@/lib/utils.ts";
 
 type ViewMode = "overview" | "board" | "crew";
-type WoFilter = "all" | "unassigned" | "urgent" | "in_progress" | "open";
+type WoFilter = "all" | "unassigned" | "urgent" | "in_progress" | "open" | "on_hold" | "completed";
 
 function formatShortDate(val: string | null | undefined): string {
   if (!val) return "—";
-  return val.slice(0, 10);
+  return toLocalDateKey(val) || "—";
 }
 
 function getDaysRemaining(dateStr: string | null | undefined): number | null {
@@ -64,6 +65,9 @@ export default function DashboardPage() {
   const { lang } = useLanguage();
   const { hasPermission } = useCurrentUser();
   const canCreateDispatch = hasPermission(PERMISSIONS.WORK_ASSIGNMENTS_CREATE);
+  const canViewVessels = hasPermission(PERMISSIONS.PROJECTS_READ) || hasPermission(PERMISSIONS.WORK_ORDERS_READ);
+  const canViewTechs = hasPermission(PERMISSIONS.TEAM_MEMBERS_READ);
+  const canViewReports = hasPermission(PERMISSIONS.TECHNICIAN_REPORTS_READ);
   const [viewMode, setViewMode] = useState<ViewMode>("overview");
   const [woFilter, setWoFilter] = useState<WoFilter>("all");
   const [woSearch, setWoSearch] = useState("");
@@ -130,9 +134,20 @@ export default function DashboardPage() {
     [activeWorkOrders],
   );
 
+  const onHoldWorkOrders = useMemo(
+    () => activeWorkOrders.filter((wo) => wo.status === "on_hold"),
+    [activeWorkOrders],
+  );
+
+  const completedWorkOrders = useMemo(
+    () => visibleWorkOrders.filter((wo) => wo.status === "completed"),
+    [visibleWorkOrders],
+  );
+
   const filteredWorkOrders = useMemo(() => {
     const q = woSearch.trim().toLowerCase();
-    const base = activeWorkOrders.filter((wo) => {
+    const sourceList = woFilter === "completed" ? completedWorkOrders : activeWorkOrders;
+    const base = sourceList.filter((wo) => {
       if (woFilter === "unassigned") {
         if (wo.technicians.length > 0 || (dispatchCountByWo.get(wo.id) ?? 0) > 0) return false;
       } else if (woFilter === "urgent") {
@@ -142,6 +157,8 @@ export default function DashboardPage() {
         if (wo.status !== "in_progress") return false;
       } else if (woFilter === "open") {
         if (wo.status !== "open") return false;
+      } else if (woFilter === "on_hold") {
+        if (wo.status !== "on_hold") return false;
       }
       if (!q) return true;
       return (
@@ -157,7 +174,7 @@ export default function DashboardPage() {
         (weight[getEffectiveWorkOrderPriority(b).priority] ?? 0) -
         (weight[getEffectiveWorkOrderPriority(a).priority] ?? 0),
     );
-  }, [activeWorkOrders, woFilter, woSearch, dispatchCountByWo]);
+  }, [activeWorkOrders, completedWorkOrders, woFilter, woSearch, dispatchCountByWo]);
 
   const statusBreakdown = useMemo(() => {
     const counts = { open: 0, in_progress: 0, on_hold: 0, completed: 0 };
@@ -306,22 +323,26 @@ export default function DashboardPage() {
               <RefreshCw className={cn("h-3.5 w-3.5", isFetching && "animate-spin")} />
               <span>{lang === "th" ? "รีเฟรชข้อมูล" : "Refresh"}</span>
             </Button>
-            <Link to="/technicians">
-              <Button
-                variant="secondary"
-                size="sm"
-                className="gap-1.5 border-white/20 bg-white/10 text-white hover:bg-white/20 hover:text-white backdrop-blur-xs"
-              >
-                <Users className="h-3.5 w-3.5" />
-                <span>{lang === "th" ? "ตารางช่าง" : "Crew Schedule"}</span>
-              </Button>
-            </Link>
-            <Link to="/vessels">
-              <Button size="sm" className="gap-1.5 bg-[#14B8A6] text-[#10243A] font-semibold hover:bg-[#2DD4BF]">
-                <Ship className="h-3.5 w-3.5" />
-                <span>{lang === "th" ? "จัดการเรือ & โครงการ" : "Vessels & Projects"}</span>
-              </Button>
-            </Link>
+            {canViewTechs && (
+              <Link to="/technicians">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  className="gap-1.5 border-white/20 bg-white/10 text-white hover:bg-white/20 hover:text-white backdrop-blur-xs"
+                >
+                  <Users className="h-3.5 w-3.5" />
+                  <span>{lang === "th" ? "ตารางช่าง" : "Crew Schedule"}</span>
+                </Button>
+              </Link>
+            )}
+            {canViewVessels && (
+              <Link to="/vessels">
+                <Button size="sm" className="gap-1.5 bg-[#14B8A6] text-[#10243A] font-semibold hover:bg-[#2DD4BF]">
+                  <Ship className="h-3.5 w-3.5" />
+                  <span>{lang === "th" ? "จัดการเรือ & โครงการ" : "Vessels & Projects"}</span>
+                </Button>
+              </Link>
+            )}
           </div>
         </div>
       </div>
@@ -511,6 +532,8 @@ export default function DashboardPage() {
                       count: inProgressWorkOrders.length,
                     },
                     { id: "open", label: lang === "th" ? "เปิดงาน" : "Open", count: openWorkOrders.length },
+                    { id: "on_hold", label: lang === "th" ? "พักงาน" : "On Hold", count: onHoldWorkOrders.length },
+                    { id: "completed", label: lang === "th" ? "เสร็จสิ้น" : "Completed", count: completedWorkOrders.length },
                   ] as const
                 ).map((chip) => (
                   <button
@@ -630,6 +653,20 @@ export default function DashboardPage() {
                       })}
                     </tbody>
                   </table>
+                  {filteredWorkOrders.length > 8 && (
+                    <div className="mt-2.5 flex items-center justify-between border-t border-line pt-2 text-[11.5px] text-ink-muted">
+                      <span>
+                        {lang === "th"
+                          ? `แสดง 8 จาก ${filteredWorkOrders.length} รายการ`
+                          : `Showing 8 of ${filteredWorkOrders.length} work orders`}
+                      </span>
+                      {canViewVessels && (
+                        <Link to="/vessels" className="font-semibold text-teal-700 hover:underline">
+                          {lang === "th" ? "ดูทั้งหมดในหน้าเรือ & โครงการ →" : "View all in Vessels →"}
+                        </Link>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -643,13 +680,15 @@ export default function DashboardPage() {
                     {lang === "th" ? "โครงการซ่อมเรือ & กำหนดเทียบท่า" : "Active Projects & Berth Schedule"}
                   </h2>
                 </div>
-                <Link
-                  to="/vessels"
-                  className="text-[12px] font-semibold text-teal-700 hover:underline flex items-center gap-1"
-                >
-                  <span>{lang === "th" ? "ดูทั้งหมด" : "View all"}</span>
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </Link>
+                {canViewVessels && (
+                  <Link
+                    to="/vessels"
+                    className="text-[12px] font-semibold text-teal-700 hover:underline flex items-center gap-1"
+                  >
+                    <span>{lang === "th" ? "ดูทั้งหมด" : "View all"}</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
+                )}
               </div>
 
               {sortedActiveProjects.length === 0 ? (
@@ -760,9 +799,11 @@ export default function DashboardPage() {
                     {lang === "th" ? "คิวช่างที่กำลังทำงาน" : "Active Crew Dispatches"}
                   </h2>
                 </div>
-                <Link to="/technicians" className="text-[12px] font-semibold text-teal-700 hover:underline">
-                  {lang === "th" ? "ตารางทั้งหมด" : "All"}
-                </Link>
+                {canViewTechs && (
+                  <Link to="/technicians" className="text-[12px] font-semibold text-teal-700 hover:underline">
+                    {lang === "th" ? "ตารางทั้งหมด" : "All"}
+                  </Link>
+                )}
               </div>
               {activeDispatches.length === 0 ? (
                 <p className="py-6 text-center text-[12.5px] text-ink-muted">
@@ -809,13 +850,15 @@ export default function DashboardPage() {
                     {lang === "th" ? "รายงานช่างล่าสุด" : "Recent Field Reports"}
                   </h2>
                 </div>
-                <Link
-                  to="/reports"
-                  className="text-[12px] font-semibold text-teal-700 hover:underline flex items-center gap-1"
-                >
-                  <span>{lang === "th" ? "ดูทั้งหมด" : "View all"}</span>
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </Link>
+                {canViewReports && (
+                  <Link
+                    to="/reports"
+                    className="text-[12px] font-semibold text-teal-700 hover:underline flex items-center gap-1"
+                  >
+                    <span>{lang === "th" ? "ดูทั้งหมด" : "View all"}</span>
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
+                )}
               </div>
 
               {reports.length === 0 ? (
@@ -832,7 +875,7 @@ export default function DashboardPage() {
                       <div className="flex items-center justify-between gap-2 flex-wrap">
                         <span className="font-semibold text-[13px] text-ink">{rep.resolvedTechnicianName}</span>
                         <div className="flex items-center gap-1.5">
-                          {rep.lateMinutes && rep.lateMinutes > 0 && (
+                          {(rep.lateMinutes ?? 0) > 0 && (
                             <span className="rounded bg-rose-50 border border-rose-200 px-1.5 py-0.5 text-[10.5px] font-semibold text-rose-800">
                               {lang === "th" ? `ช้า ${rep.lateMinutes} น.` : `Late ${rep.lateMinutes}m`}
                             </span>
@@ -967,12 +1010,14 @@ export default function DashboardPage() {
                   : "Assigned dispatches and scheduled hours by technician"}
               </p>
             </div>
-            <Link to="/technicians">
-              <Button size="sm" variant="secondary" className="gap-1.5">
-                <Users className="h-3.5 w-3.5" />
-                <span>{lang === "th" ? "ไปหน้าจัดการทีมช่าง" : "Open Technicians Page"}</span>
-              </Button>
-            </Link>
+            {canViewTechs && (
+              <Link to="/technicians">
+                <Button size="sm" variant="secondary" className="gap-1.5">
+                  <Users className="h-3.5 w-3.5" />
+                  <span>{lang === "th" ? "ไปหน้าจัดการทีมช่าง" : "Open Technicians Page"}</span>
+                </Button>
+              </Link>
+            )}
           </div>
 
           {crewLoad.length === 0 ? (

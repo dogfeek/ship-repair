@@ -75,6 +75,7 @@ export function useOperationsOverview() {
     })),
   });
 
+  const projectDataSig = projectQueries.map((q) => `${q.dataUpdatedAt}:${q.data?.length ?? -1}`).join("|");
   const projects: OverviewProject[] = useMemo(() => {
     const out: OverviewProject[] = [];
     vessels.forEach((v, idx) => {
@@ -86,7 +87,8 @@ export function useOperationsOverview() {
       }
     });
     return out;
-  }, [vessels, projectQueries]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vessels, projectDataSig]);
 
   const workOrderQueries = useQueries({
     queries: projects.map((p) => ({
@@ -99,6 +101,7 @@ export function useOperationsOverview() {
     })),
   });
 
+  const workOrderDataSig = workOrderQueries.map((q) => `${q.dataUpdatedAt}:${q.data?.length ?? -1}`).join("|");
   const workOrders: OverviewWorkOrder[] = useMemo(() => {
     const out: OverviewWorkOrder[] = [];
     projects.forEach((p, idx) => {
@@ -119,7 +122,8 @@ export function useOperationsOverview() {
       }
     });
     return out;
-  }, [projects, workOrderQueries]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projects, workOrderDataSig]);
 
   const dispatchesQuery = useAllDispatches({ enabled: canReadDispatches });
   const teamQuery = useTeamMembers({ enabled: canReadTechs });

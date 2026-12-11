@@ -326,7 +326,7 @@ export default function VesselDetailPage() {
       (q) => q.status !== "rejected" && q.status !== "cancelled" && q.status !== "expired",
     );
     const approvedQuotes = activeQuotes.filter(
-      (q) => q.status === "approved" || q.status === "accepted",
+      (q) => q.status === "approved" || q.status === "accepted" || q.status === "converted",
     );
     const revenueSourceList = approvedQuotes.length > 0 ? approvedQuotes : activeQuotes;
     const quotedRevenue = revenueSourceList.reduce((sum, q) => sum + (q.total || 0), 0);

@@ -7,7 +7,7 @@ export function isProtectedApiUrl(url: string): boolean {
   return Boolean(url) && url.startsWith(BASE_URL);
 }
 
-export async function fetchAuthenticatedImageAsDataUrl(url: string): Promise<string> {
+export async function fetchAuthenticatedImageAsDataUrl(url: string): Promise<string | null> {
   if (!isProtectedApiUrl(url)) return url;
   try {
     const token = getAuthToken();
@@ -16,16 +16,16 @@ export async function fetchAuthenticatedImageAsDataUrl(url: string): Promise<str
       headers.Authorization = `Bearer ${token}`;
     }
     const res = await fetch(url, { method: "GET", headers });
-    if (!res.ok) return url;
+    if (!res.ok) return null;
     const blob = await res.blob();
-    return await new Promise<string>((resolve) => {
+    return await new Promise<string | null>((resolve) => {
       const reader = new FileReader();
-      reader.onloadend = () => resolve(typeof reader.result === "string" ? reader.result : url);
-      reader.onerror = () => resolve(url);
+      reader.onloadend = () => resolve(typeof reader.result === "string" ? reader.result : null);
+      reader.onerror = () => resolve(null);
       reader.readAsDataURL(blob);
     });
   } catch {
-    return url;
+    return null;
   }
 }
 

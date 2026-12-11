@@ -161,7 +161,19 @@ export function getEffectiveRequestStatus(rec: {
   return isInventoryRequestExpired(rec) ? "expired" : rec.status.toLowerCase();
 }
 
+const MAX_IMAGE_CACHE_SIZE = 60;
 const inventoryImageUrlCache = new Map<string, string>();
+
+export function clearInventoryImageUrlCache(): void {
+  for (const url of inventoryImageUrlCache.values()) {
+    try {
+      window.URL.revokeObjectURL(url);
+    } catch {
+      // Ignore revoke errors
+    }
+  }
+  inventoryImageUrlCache.clear();
+}
 
 export async function uploadInventoryImage(file: File): Promise<{ storageKey: string }> {
   if (!file.type.startsWith("image/")) {
@@ -233,6 +245,20 @@ export async function fetchInventoryImageUrl(storageKey: string): Promise<string
   }
   const blob = await response.blob();
   const objectUrl = window.URL.createObjectURL(blob);
+  if (inventoryImageUrlCache.size >= MAX_IMAGE_CACHE_SIZE) {
+    const oldestKey = inventoryImageUrlCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      const oldestUrl = inventoryImageUrlCache.get(oldestKey);
+      if (oldestUrl) {
+        try {
+          window.URL.revokeObjectURL(oldestUrl);
+        } catch {
+          // Ignore revoke errors
+        }
+      }
+      inventoryImageUrlCache.delete(oldestKey);
+    }
+  }
   inventoryImageUrlCache.set(cleanKey, objectUrl);
   return objectUrl;
 }
@@ -574,10 +600,10 @@ export function useInventoryReturnLineTotals(
   returns: InventoryReturn[],
   options?: { enabled?: boolean },
 ) {
-  const activeReturns = returns.filter(
-    (r) => r.status === "approved" || r.status === "pending",
-  );
-  const activeKey = activeReturns.map((r) => `${r.id}:${r.status}`).join(",");
+  const activeReturns = returns
+    .map((r) => ({ ret: r, effStatus: getEffectiveRequestStatus(r) }))
+    .filter(({ effStatus }) => effStatus === "approved" || effStatus === "pending");
+  const activeKey = activeReturns.map(({ ret, effStatus }) => `${ret.id}:${effStatus}`).join(",");
 
   return useQuery({
     queryKey: ["inventory", "returns", "line-totals", activeKey],
@@ -586,19 +612,19 @@ export function useInventoryReturnLineTotals(
       if (activeReturns.length === 0) return totals;
 
       const details = await Promise.all(
-        activeReturns.map((r) =>
-          apiClient.get<Record<string, unknown>>(`/inventory/returns/${r.id}`).catch(() => null),
+        activeReturns.map(({ ret }) =>
+          apiClient.get<Record<string, unknown>>(`/inventory/returns/${ret.id}`).catch(() => null),
         ),
       );
 
       for (let i = 0; i < details.length; i++) {
         const res = details[i];
-        const status = activeReturns[i].status;
+        const status = activeReturns[i].effStatus;
         if (!res) continue;
         const rawLines = Array.isArray(res.lines) ? res.lines : [];
         for (const rawLine of rawLines) {
           if (!rawLine || typeof rawLine !== "object") continue;
-          const line = normalizeReturnLine(rawLine as Record<string, unknown>, activeReturns[i].id);
+          const line = normalizeReturnLine(rawLine as Record<string, unknown>, activeReturns[i].ret.id);
           const key = line.requisitionLineId.toLowerCase();
           if (!key) continue;
           if (!totals[key]) {

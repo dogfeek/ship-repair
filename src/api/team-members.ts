@@ -223,10 +223,14 @@ export function useCreateTechnician() {
       let resolvedRoleId = input.roleId;
       if (!resolvedRoleId) {
         const rolesRes = await apiClient.get<unknown>("/settings/roles").catch(() => null);
+        const rawData =
+          rolesRes && typeof rolesRes === "object"
+            ? (rolesRes as Record<string, unknown>).data
+            : undefined;
         const roleList = Array.isArray(rolesRes)
           ? rolesRes
-          : rolesRes && typeof rolesRes === "object"
-            ? ((rolesRes as Record<string, unknown>).data as unknown[]) ?? []
+          : Array.isArray(rawData)
+            ? rawData
             : [];
         const techRole = roleList.find(
           (r): r is Record<string, unknown> =>

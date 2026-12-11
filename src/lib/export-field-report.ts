@@ -93,7 +93,7 @@ export async function openFieldReportPrint(input: FieldReportPrintInput): Promis
       if (!dataUrl) return "";
       return `
         <div class="photo-card">
-          <img src="${dataUrl}" alt="Photo ${idx + 1}" />
+          <img src="${escapeHtml(dataUrl)}" alt="Photo ${idx + 1}" />
           <div class="photo-caption">${isTh ? "ภาพประกอบหน้างาน" : "Field Photo"} #${idx + 1}</div>
         </div>
       `;

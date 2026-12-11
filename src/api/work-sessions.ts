@@ -1,6 +1,7 @@
 // Maps to GET /work-sessions in ems-backend (hr.work_sessions)
 import { useQuery } from "@tanstack/react-query";
 import { apiClient, BASE_URL } from "./client.ts";
+import { toLocalDateKey } from "@/lib/date-utils.ts";
 
 export type WorkSession = {
   id: string;
@@ -109,13 +110,13 @@ export function findSessionForReport(
     if (bySj.length === 1) return bySj[0];
   }
 
-  const reportDay = (report.date || report.createdAt || "").slice(0, 10);
+  const reportDay = toLocalDateKey(report.date || report.createdAt);
   if (techId && report.workOrderId && /^\d{4}-\d{2}-\d{2}$/.test(reportDay)) {
     const woId = report.workOrderId.toLowerCase();
     const byDay = sessions.filter((s) => {
       if (s.teamMemberId.toLowerCase() !== techId) return false;
       if (s.workOrderId?.toLowerCase() !== woId) return false;
-      const sessionDay = (s.checkInAt || s.createdAt || "").slice(0, 10);
+      const sessionDay = toLocalDateKey(s.checkInAt || s.createdAt);
       return sessionDay === reportDay;
     });
     if (byDay.length === 1) return byDay[0];

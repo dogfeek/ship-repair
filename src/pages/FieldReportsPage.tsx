@@ -101,11 +101,12 @@ export default function FieldReportsPage() {
   const updateDispatch = useUpdateDispatch();
 
   const findMatchedDispatch = (rep: (typeof reports)[number]) => {
-    if (rep.scheduledJobId) {
+    const sjId = rep.scheduledJobId || rep.matchedSession?.scheduledJobId;
+    if (sjId) {
       const bySj = dispatches.find(
         (d) =>
           d.scheduledJobId &&
-          d.scheduledJobId.toLowerCase() === rep.scheduledJobId!.toLowerCase(),
+          d.scheduledJobId.toLowerCase() === sjId.toLowerCase(),
       );
       if (bySj) return bySj;
     }

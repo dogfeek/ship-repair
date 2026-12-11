@@ -453,7 +453,7 @@ export default function ProjectDetailPage() {
         q.status !== "expired",
     );
     const approvedProjectQuotes = activeProjectQuotes.filter(
-      (q) => q.status === "approved" || q.status === "accepted",
+      (q) => q.status === "approved" || q.status === "accepted" || q.status === "converted",
     );
     const quoteList = approvedProjectQuotes.length > 0 ? approvedProjectQuotes : activeProjectQuotes;
     const quotedRevenue = quoteList.reduce((sum, q) => sum + (q.total || 0), 0);

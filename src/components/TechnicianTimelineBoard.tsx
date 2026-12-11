@@ -308,17 +308,25 @@ export function TechnicianTimelineBoard({
       const openHalf = hasAmLeave
         ? { startTime: WORKING_HOURS.AFTERNOON_START, endTime: WORKING_HOURS.AFTERNOON_END }
         : { startTime: WORKING_HOURS.MORNING_START, endTime: WORKING_HOURS.MORNING_END };
-      const halfOverlaps = booked.some(
-        (d) => d.startTime < openHalf.endTime && d.endTime > openHalf.startTime,
-      );
-      if (halfOverlaps) {
+      const halfFreeSlots = getAvailableTimeRanges({
+        technicianId: tech.id,
+        date: ymd,
+        dispatches: realDispatches,
+      })
+        .filter((s) => s.startTime < openHalf.endTime && s.endTime > openHalf.startTime)
+        .map((s) => ({
+          startTime: s.startTime > openHalf.startTime ? s.startTime : openHalf.startTime,
+          endTime: s.endTime < openHalf.endTime ? s.endTime : openHalf.endTime,
+        }))
+        .filter((s) => s.startTime < s.endTime);
+      if (halfFreeSlots.length === 0) {
         return {
           status: "full_with_leave" as const,
           freeSlot: null,
           bookedCount: booked.length,
         };
       }
-      return { status: "partial" as const, freeSlot: openHalf, bookedCount: booked.length };
+      return { status: "partial" as const, freeSlot: halfFreeSlots[0], bookedCount: booked.length };
     }
     const dayFreeSlots = getAvailableTimeRanges({
       technicianId: tech.id,
@@ -754,7 +762,7 @@ export function TechnicianTimelineBoard({
                         ? "bg-[#F0FDFA] outline-[1.5px] -outline-offset-2 outline-dashed outline-[#0D9488]"
                         : dayEval?.status === "partial"
                           ? "bg-[#FFFBEB] outline-[1.5px] -outline-offset-2 outline-dashed outline-[#D97706]"
-                          : dayEval?.status === "full"
+                          : dayEval?.status === "full" || dayEval?.status === "full_with_leave"
                             ? "bg-[#FEF2F2] outline-[1.5px] -outline-offset-2 outline-dashed outline-[#DC2626]"
                             : dayEval?.status === "on_leave"
                               ? "bg-purple-50 outline-[1.5px] -outline-offset-2 outline-dashed outline-purple-400"
@@ -824,6 +832,7 @@ export function TechnicianTimelineBoard({
                               dayEval.status === "free" && "border-[#0D9488] bg-[#F0FDFA] text-[#0F766E]",
                               dayEval.status === "partial" && "border-[#D97706] bg-[#FFFBEB] text-[#B45309]",
                               dayEval.status === "full" && "border-[#DC2626] bg-[#FEF2F2] text-[#B91C1C]",
+                              dayEval.status === "full_with_leave" && "border-[#DC2626] bg-[#FEF2F2] text-[#B91C1C]",
                               (dayEval.status === "inactive" || dayEval.status === "out_of_range" || dayEval.status === "on_leave") &&
                                 "border-[#94A3B8] bg-white text-[#475569]",
                             )}
@@ -837,6 +846,8 @@ export function TechnicianTimelineBoard({
                                 : `Free ${dayEval.freeSlot.startTime}–${dayEval.freeSlot.endTime}`)}
                             {dayEval.status === "full" &&
                               (lang === "th" ? "คิวเต็ม (เวลาชน)" : "Fully booked (Overlap)")}
+                            {dayEval.status === "full_with_leave" &&
+                              (lang === "th" ? "ลาครึ่งวัน · เต็มแล้ว" : "Half-day leave · Full")}
                             {dayEval.status === "inactive" &&
                               (lang === "th" ? "ช่างไม่พร้อมงาน (Inactive)" : "Technician inactive")}
                             {dayEval.status === "on_leave" &&
@@ -1061,6 +1072,7 @@ export function TechnicianTimelineBoard({
                                 cellEval.status === "free" && "border-[#0D9488] bg-[#F0FDFA] text-[#0F766E]",
                                 cellEval.status === "partial" && "border-[#D97706] bg-[#FFFBEB] text-[#B45309]",
                                 cellEval.status === "full" && "border-[#DC2626] bg-[#FEF2F2] text-[#B91C1C]",
+                                cellEval.status === "full_with_leave" && "border-[#DC2626] bg-[#FEF2F2] text-[#B91C1C]",
                                 cellEval.status === "on_leave" && "border-purple-400 bg-purple-50 text-purple-800",
                                 (cellEval.status === "inactive" || cellEval.status === "out_of_range") &&
                                   "border-[#94A3B8] bg-white text-[#475569]",
@@ -1073,6 +1085,8 @@ export function TechnicianTimelineBoard({
                                 `${lang === "th" ? "ว่าง" : "Free"} ${cellEval.freeSlot.startTime}-${cellEval.freeSlot.endTime}`}
                               {cellEval.status === "full" &&
                                 (lang === "th" ? "คิวเต็ม" : "Full")}
+                              {cellEval.status === "full_with_leave" &&
+                                (lang === "th" ? "ลาครึ่งวัน·เต็ม" : "Leave · Full")}
                               {cellEval.status === "on_leave" &&
                                 (lang === "th" ? "ลางาน" : "On Leave")}
                               {cellEval.status === "inactive" &&
