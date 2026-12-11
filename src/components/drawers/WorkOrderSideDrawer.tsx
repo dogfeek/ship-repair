@@ -8,7 +8,6 @@ import {
   ExternalLink,
   FileText,
   Lock,
-  Package,
   Pencil,
   Plus,
   Trash2,
@@ -28,7 +27,6 @@ import {
   useDeleteDispatch,
   type TechnicianDispatch,
 } from "@/api/technician-dispatches.ts";
-import { useProjectJobParts } from "@/api/job-parts.ts";
 import { useProjectTechnicianReports, parseTechnicianReportDescription } from "@/api/project-qc.ts";
 import { cn } from "@/lib/utils.ts";
 
@@ -78,10 +76,6 @@ export function WorkOrderSideDrawer({
   const scheduledJobIds = Array.from(
     new Set(dispatches.map((d) => d.scheduledJobId).filter((id): id is string => Boolean(id))),
   );
-  const { data: jobParts = [] } = useProjectJobParts(
-    open ? workOrder?.projectId : undefined,
-    open ? workOrder?.id : undefined,
-  );
   const { data: reports = [] } = useProjectTechnicianReports(
     open ? workOrder?.projectId : undefined,
     open ? workOrder?.id : undefined,
@@ -123,8 +117,6 @@ export function WorkOrderSideDrawer({
     );
     return candidates.length === 1 ? candidates[0] : undefined;
   };
-
-  const woParts = jobParts.filter((p) => !workOrder || p.workOrderId === workOrder.id);
 
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
@@ -353,37 +345,6 @@ export function WorkOrderSideDrawer({
                     </div>
                   )}
                 </div>
-
-                {/* Parts Summary (only shown when parts actually exist) */}
-                {woParts.length > 0 && (
-                  <div className="rounded-[10px] border border-line bg-surface p-4 shadow-[0_1px_2px_0_rgba(11,31,58,0.05)] space-y-2.5">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2 text-[13px] font-semibold text-ink">
-                        <Package className="h-4 w-4 text-accent" />
-                        <span>{lang === "th" ? "รายการเบิกอะไหล่" : "Parts & Materials"}</span>
-                      </div>
-                      <span className="rounded-full bg-chrome px-2 py-0.5 font-mono text-[11px] font-semibold text-ink-muted">
-                        {woParts.length}
-                      </span>
-                    </div>
-
-                    <div className="divide-y divide-line">
-                      {woParts.map((p) => (
-                        <div key={p.id} className="flex items-center justify-between gap-2 py-2 text-[12.5px]">
-                          <div className="min-w-0">
-                            <div className="font-medium text-ink truncate">{p.partName}</div>
-                            <div className="font-mono text-[11px] text-ink-faint">
-                              {lang === "th" ? "ขอ" : "Req"} {p.quantityRequested} · {lang === "th" ? "เบิก" : "Iss"} {p.quantityIssued} · {lang === "th" ? "ใช้" : "Used"} {p.quantityUsed} {p.unit}
-                            </div>
-                          </div>
-                          <span className="shrink-0 rounded bg-chrome px-2 py-0.5 font-mono text-[11px] font-semibold text-ink-muted">
-                            {p.status}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
 
                 {/* Field Reports Preview */}
                 <div className="rounded-[10px] border border-line bg-surface p-4 shadow-[0_1px_2px_0_rgba(11,31,58,0.05)] space-y-2.5">

@@ -80,7 +80,6 @@ export function useCreateVesselProject(vesselId: string) {
       void queryClient.invalidateQueries({ queryKey: ["projects"] });
       void queryClient.invalidateQueries({ queryKey: ["technician-dispatches"] });
       void queryClient.invalidateQueries({ queryKey: ["technician-reports"] });
-      void queryClient.invalidateQueries({ queryKey: ["job-parts"] });
     },
   });
 }
@@ -94,7 +93,6 @@ export function useUpdateVesselProject(vesselId: string, projectId: string) {
       void queryClient.invalidateQueries({ queryKey: ["projects"] });
       void queryClient.invalidateQueries({ queryKey: ["technician-dispatches"] });
       void queryClient.invalidateQueries({ queryKey: ["technician-reports"] });
-      void queryClient.invalidateQueries({ queryKey: ["job-parts"] });
     },
   });
 }
@@ -108,7 +106,6 @@ export function useDeleteVesselProject(vesselId: string) {
       void queryClient.invalidateQueries({ queryKey: ["projects"] });
       void queryClient.invalidateQueries({ queryKey: ["technician-dispatches"] });
       void queryClient.invalidateQueries({ queryKey: ["technician-reports"] });
-      void queryClient.invalidateQueries({ queryKey: ["job-parts"] });
     },
   });
 }
