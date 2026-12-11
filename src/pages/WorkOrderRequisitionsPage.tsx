@@ -19,7 +19,7 @@ export default function WorkOrderRequisitionsPage() {
 
   if (isLoading) {
     return (
-      <div className="mx-auto max-w-5xl px-4 py-5 sm:px-6">
+      <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6">
         <div className="rounded-xl border border-line bg-surface px-6 py-10 text-center text-xs text-ink-muted">
           {lang === "th" ? "กำลังโหลดข้อมูลใบสั่งงาน..." : "Loading work order..."}
         </div>
@@ -29,7 +29,7 @@ export default function WorkOrderRequisitionsPage() {
 
   if (isError && !wo) {
     return (
-      <div className="mx-auto max-w-5xl px-4 py-5 sm:px-6">
+      <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6">
         <EmptyState
           icon={AlertTriangle}
           title={lang === "th" ? "โหลดข้อมูลไม่สำเร็จ" : "Failed to load work order"}
@@ -50,7 +50,7 @@ export default function WorkOrderRequisitionsPage() {
 
   if (!wo) {
     return (
-      <div className="mx-auto max-w-5xl px-4 py-5 sm:px-6">
+      <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6">
         <EmptyState
           icon={Package}
           title={lang === "th" ? "ไม่พบใบสั่งงานนี้" : "Work order not found"}
@@ -66,7 +66,7 @@ export default function WorkOrderRequisitionsPage() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl space-y-4 px-4 py-5 sm:px-6">
+    <div className="mx-auto max-w-[1440px] space-y-5 px-4 py-6 sm:px-6">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface px-4 py-3 shadow-2xs">
         <div className="flex items-center gap-3 min-w-0">
           <Button

@@ -10,6 +10,7 @@ import {
   Search,
 } from "lucide-react";
 import { PageHeader } from "@/components/ui/PageHeader.tsx";
+import { StatCard, type StatCardTone } from "@/components/ui/StatCard.tsx";
 import { StatusTag } from "@/components/ui/Tag.tsx";
 import { EmptyState } from "@/components/ui/EmptyState.tsx";
 import { Button } from "@/components/ui/Button.tsx";
@@ -108,35 +109,35 @@ export default function RequisitionsPage() {
 
   const isLoading = woLoading || reqLoading;
 
-  const summaryItems = [
+  const summaryItems: { label: string; value: number; icon: typeof ClipboardList; tone: StatCardTone }[] = [
     {
       label: lang === "th" ? "ใบงานที่มีการเบิก" : "WOs with Requisitions",
       value: kpis.woWithReqs,
       icon: ClipboardList,
-      tone: "text-accent bg-accent-tint",
+      tone: "teal",
     },
     {
       label: lang === "th" ? "ใบขอเบิกทั้งหมด" : "Total Requisitions",
       value: kpis.totalReqs,
       icon: Package,
-      tone: "text-ink bg-chrome",
+      tone: "sky",
     },
     {
       label: lang === "th" ? "รออนุมัติเบิก" : "Pending Issue",
       value: kpis.pendingReqs,
       icon: Clock,
-      tone: "text-amber-700 bg-amber-50",
+      tone: "amber",
     },
     {
       label: lang === "th" ? "จ่ายของแล้ว" : "Approved / Issued",
       value: kpis.approvedReqs,
       icon: CheckCircle2,
-      tone: "text-emerald-700 bg-emerald-50",
+      tone: "emerald",
     },
   ];
 
   return (
-    <div className="mx-auto max-w-5xl space-y-4 px-4 py-5 sm:px-6">
+    <div className="mx-auto max-w-[1440px] space-y-5 px-4 py-6 sm:px-6">
       <PageHeader
         title={lang === "th" ? "เบิก–คืนอะไหล่ตามใบสั่งงาน" : "Parts Requisitions by Work Order"}
         description={
@@ -148,31 +149,22 @@ export default function RequisitionsPage() {
         className="mb-0"
       />
 
-      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-        {summaryItems.map((item) => {
-          const Icon = item.icon;
-          return (
-            <div
-              key={item.label}
-              className="flex items-center justify-between gap-2 rounded-(--radius-md) border border-line bg-surface px-3.5 py-2.5 shadow-2xs"
-            >
-              <div className="min-w-0">
-                <div className="truncate text-[11px] font-medium text-ink-muted">{item.label}</div>
-                <div className="mt-0.5 font-display text-lg font-bold leading-tight text-ink tabular-nums">
-                  {item.value}
-                </div>
-              </div>
-              <span className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-lg", item.tone)}>
-                <Icon className="h-4 w-4" />
-              </span>
-            </div>
-          );
-        })}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {summaryItems.map((item, idx) => (
+          <StatCard
+            key={item.label}
+            index={idx}
+            label={item.label}
+            value={item.value}
+            icon={item.icon}
+            tone={item.tone}
+          />
+        ))}
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <div className="relative flex-1 min-w-[220px] max-w-sm">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-faint" />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="relative flex-1 min-w-[240px] max-w-md">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-faint" />
           <input
             type="text"
             value={query}
@@ -182,11 +174,11 @@ export default function RequisitionsPage() {
                 ? "ค้นหาเลข WO, ชื่องาน, ชื่อเรือ, โครงการ..."
                 : "Search WO number, title, vessel, project..."
             }
-            className="w-full rounded-lg border border-line bg-surface py-1.5 pl-8 pr-3 text-xs text-ink outline-none focus:border-accent"
+            className="w-full rounded-lg border border-line bg-surface py-2 pl-9 pr-3 text-[13px] text-ink outline-none focus:border-accent"
           />
         </div>
 
-        <div className="inline-flex flex-wrap items-center gap-1 rounded-lg bg-chrome/70 p-0.5 text-xs">
+        <div className="inline-flex flex-wrap items-center gap-1 rounded-lg bg-chrome/70 p-1 text-[12.5px]">
           {(
             [
               { value: "has_req", label: lang === "th" ? "มีรายการเบิก" : "Has Requisitions" },
@@ -199,7 +191,7 @@ export default function RequisitionsPage() {
               type="button"
               onClick={() => setFilterMode(opt.value)}
               className={cn(
-                "cursor-pointer rounded-md px-2.5 py-1 font-medium transition",
+                "cursor-pointer rounded-md px-3 py-1 font-medium transition",
                 filterMode === opt.value
                   ? "bg-surface text-ink shadow-2xs"
                   : "text-ink-muted hover:text-ink",
