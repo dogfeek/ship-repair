@@ -80,6 +80,50 @@ export function getSessionPhotoKind(
   return null;
 }
 
+export function findSessionForReport(
+  report: {
+    workSessionId?: string | null;
+    scheduledJobId?: string | null;
+    workOrderId?: string | null;
+    technicianId?: string | null;
+    date?: string | null;
+    createdAt?: string | null;
+  },
+  sessions: readonly WorkSession[],
+): WorkSession | undefined {
+  if (report.workSessionId) {
+    const targetId = report.workSessionId.toLowerCase();
+    const exact = sessions.find((s) => s.id.toLowerCase() === targetId);
+    if (exact) return exact;
+  }
+
+  const techId = report.technicianId ? report.technicianId.toLowerCase() : null;
+
+  if (report.scheduledJobId) {
+    const sjId = report.scheduledJobId.toLowerCase();
+    const bySj = sessions.filter(
+      (s) =>
+        s.scheduledJobId?.toLowerCase() === sjId &&
+        (!techId || s.teamMemberId.toLowerCase() === techId),
+    );
+    if (bySj.length === 1) return bySj[0];
+  }
+
+  const reportDay = (report.date || report.createdAt || "").slice(0, 10);
+  if (techId && report.workOrderId && /^\d{4}-\d{2}-\d{2}$/.test(reportDay)) {
+    const woId = report.workOrderId.toLowerCase();
+    const byDay = sessions.filter((s) => {
+      if (s.teamMemberId.toLowerCase() !== techId) return false;
+      if (s.workOrderId?.toLowerCase() !== woId) return false;
+      const sessionDay = (s.checkInAt || s.createdAt || "").slice(0, 10);
+      return sessionDay === reportDay;
+    });
+    if (byDay.length === 1) return byDay[0];
+  }
+
+  return undefined;
+}
+
 function toNullableCoord(v: unknown): number | null {
   if (v === null || v === undefined || v === "") return null;
   const n = Number(v);

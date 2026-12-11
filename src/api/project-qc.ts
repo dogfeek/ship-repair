@@ -211,7 +211,17 @@ export function normalizeTechnicianReport(raw: Record<string, any>): TechnicianR
     return `${BASE_URL}/storage/files/${cleanKey}`;
   };
 
-  const rawPhotos = raw.photos || raw.photoUrls || raw.photo_urls;
+  let rawPhotos = raw.photos || raw.photoUrls || raw.photo_urls;
+  if (typeof rawPhotos === "string" && rawPhotos.trim().startsWith("[")) {
+    try {
+      rawPhotos = JSON.parse(rawPhotos);
+    } catch {
+      rawPhotos = [];
+    }
+  } else if (rawPhotos && typeof rawPhotos === "object" && !Array.isArray(rawPhotos)) {
+    const obj = rawPhotos as Record<string, unknown>;
+    rawPhotos = obj.data ?? obj.items ?? [];
+  }
   const photosList: string[] = [];
   const rawPdf =
     raw.pdfUrl ||
@@ -225,7 +235,23 @@ export function normalizeTechnicianReport(raw: Record<string, any>): TechnicianR
 
   if (Array.isArray(rawPhotos)) {
     for (const p of rawPhotos) {
-      const pStr = typeof p === "string" ? p : (p?.storageKey || p?.url || p?.path || "");
+      const pStr =
+        typeof p === "string"
+          ? p
+          : p && typeof p === "object"
+            ? String(
+                p.storageKey ||
+                  p.storage_key ||
+                  p.fileKey ||
+                  p.file_key ||
+                  p.key ||
+                  p.url ||
+                  p.path ||
+                  p.filePath ||
+                  p.file_path ||
+                  "",
+              )
+            : "";
       if (pStr) {
         if (pStr.toLowerCase().endsWith(".pdf") || pStr.includes("application/pdf")) {
           pdfUrl = pdfUrl || toStorageUrl(pStr);

@@ -37,7 +37,7 @@ import {
   useTechnicianReport,
 } from "@/api/project-qc.ts";
 import { useUpdateDispatch } from "@/api/technician-dispatches.ts";
-import { mergeReportAndSessionPhotos } from "@/api/work-sessions.ts";
+import { findSessionForReport, mergeReportAndSessionPhotos } from "@/api/work-sessions.ts";
 import { cn } from "@/lib/utils.ts";
 
 function formatDateTime(iso?: string | null): string {
@@ -90,10 +90,8 @@ export default function FieldReportDetailPage() {
   }, [report, dispatches]);
 
   const matchedSession = useMemo(() => {
-    if (!report?.workSessionId) return undefined;
-    return workSessions.find(
-      (s) => s.id.toLowerCase() === report.workSessionId!.toLowerCase(),
-    );
+    if (!report) return undefined;
+    return findSessionForReport(report, workSessions);
   }, [report, workSessions]);
 
   const matchedWorkOrder = useMemo(() => {

@@ -7,6 +7,7 @@ import { normalizeProjectWorkOrder, type ProjectWorkOrder } from "./project-work
 import { useAllDispatches } from "./technician-dispatches.ts";
 import { useTeamMembers } from "./team-members.ts";
 import {
+  findSessionForReport,
   mergeReportAndSessionPhotos,
   useAllWorkSessions,
   type WorkSession,
@@ -164,7 +165,9 @@ export function useOperationsOverview() {
           memberName ||
           (r.technicianName && r.technicianName !== "ช่างเทคนิค" ? r.technicianName : "Technician");
 
-        const matchedSession = r.workSessionId ? sessionById.get(r.workSessionId.toLowerCase()) : undefined;
+        const matchedSession =
+          (r.workSessionId ? sessionById.get(r.workSessionId.toLowerCase()) : undefined) ??
+          findSessionForReport(r, workSessions);
         const effectiveSjId = r.scheduledJobId || matchedSession?.scheduledJobId || undefined;
         const matchedDispatch = effectiveSjId ? dispatchByScheduledJobId.get(effectiveSjId.toLowerCase()) : undefined;
 
