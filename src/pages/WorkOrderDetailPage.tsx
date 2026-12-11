@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from "react";
+﻿import { useState, useMemo, useEffect } from "react";
 import { useParams, Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
@@ -21,8 +21,6 @@ import {
   RefreshCw,
   Send,
   FileText,
-  Globe,
-  Printer,
   Check,
   Layers,
   Ticket,
@@ -76,16 +74,6 @@ import {
   type DispatchStatus,
   type DispatchRole,
 } from "@/api/technician-dispatches.ts";
-import {
-  useProjectJobParts,
-  useDeleteJobPart,
-  useRequestJobPart,
-  useIssueJobPart,
-  useUseJobPart,
-  useReturnJobPart,
-  useJobPartWarehouses,
-  type JobPart,
-} from "@/api/job-parts.ts";
 import { useCurrentUser } from "@/contexts/current-user.tsx";
 import { PERMISSIONS } from "@/lib/permissions.ts";
 import {
@@ -106,12 +94,8 @@ import { DispatchTechnicianDrawer } from "@/components/drawers/DispatchTechnicia
 import { matchesWorkOrderNote, useInventoryRequisitions } from "@/api/inventory-requisitions.ts";
 import { WarehouseRequisitionPanel } from "@/components/WarehouseRequisitionPanel.tsx";
 import { WorkOrderDrawer } from "@/components/drawers/WorkOrderDrawer.tsx";
-import { JobPartDrawer } from "@/components/drawers/JobPartDrawer.tsx";
-import { Drawer } from "@/components/ui/Drawer.tsx";
-import { Field } from "@/components/ui/Field.tsx";
 import { Input, Textarea } from "@/components/ui/Input.tsx";
 import { useLanguage } from "@/contexts/language.tsx";
-import { openPartsRequisitionPrint } from "@/lib/print-parts-slip.ts";
 import { cn } from "@/lib/utils.ts";
 import { toast } from "sonner";
 import { ApiError } from "@/api/client.ts";
@@ -126,19 +110,11 @@ export default function WorkOrderDetailPage() {
   const { data: project } = useVesselProject(vesselId, projectId);
   const { data: workOrder, isLoading, refetch } = useProjectWorkOrder(projectId, workOrderId);
   const { data: workTypes = [] } = useWorkTypes();
-  const [partsViewScope, setPartsViewScope] = useState<"wo" | "all">("wo");
   const { data: dispatches = [] } = useWorkOrderDispatches(workOrderId);
   const dispatchScheduledJobIds = useMemo(
     () => Array.from(new Set(dispatches.map((d) => d.scheduledJobId).filter((id): id is string => Boolean(id)))),
     [dispatches],
   );
-  const { data: jobParts = [], error: jobPartsError } = useProjectJobParts(
-    projectId,
-    partsViewScope === "wo" ? workOrderId : undefined,
-  );
-  const isJobPartsUnavailable =
-    jobPartsError instanceof ApiError &&
-    (jobPartsError.statusCode === 404 || jobPartsError.statusCode === 405);
   const { data: workSessions = [], isLoading: isWorkSessionsLoading } = useWorkOrderSessions(
     workOrderId,
     dispatchScheduledJobIds,
@@ -164,9 +140,6 @@ export default function WorkOrderDetailPage() {
   const { data: approvedLeaves = [] } = useApprovedLeaveRequests({
     enabled: canCreateDispatch && hasPermission(PERMISSIONS.LEAVE_READ),
   });
-  const canCreateParts = hasPermission(PERMISSIONS.INVENTORY_CREATE);
-  const canManageParts = canCreateParts || hasPermission(PERMISSIONS.INVENTORY_UPDATE);
-  const canCancelParts = hasPermission(PERMISSIONS.INVENTORY_UPDATE) || hasPermission(PERMISSIONS.INVENTORY_DELETE);
   const canReviewReport =
     hasPermission(PERMISSIONS.TECHNICIAN_REPORTS_APPROVE) ||
     hasPermission(PERMISSIONS.TECHNICIAN_REPORTS_UPDATE);
@@ -185,13 +158,7 @@ export default function WorkOrderDetailPage() {
   const createDispatch = useCreateDispatch();
   const updateDispatch = useUpdateDispatch();
   const deleteDispatch = useDeleteDispatch();
-  const deleteJobPart = useDeleteJobPart(projectId);
-  const requestJobPart = useRequestJobPart(projectId);
-  const issueJobPart = useIssueJobPart(projectId);
-  const useJobPart = useUseJobPart(projectId);
-  const returnJobPart = useReturnJobPart(projectId);
   const reviewReport = useReviewTechnicianReport();
-  const { data: warehouses = [] } = useJobPartWarehouses();
 
   const rawTabParam = searchParams.get("tab");
   const initialTab: "scope" | "dispatches" | "parts" | "qc" =
@@ -230,15 +197,6 @@ export default function WorkOrderDetailPage() {
   const [dispatchDrawerOpen, setDispatchDrawerOpen] = useState(false);
   const [editingDispatch, setEditingDispatch] = useState<TechnicianDispatch | null>(null);
   const [workOrderDrawerOpen, setWorkOrderDrawerOpen] = useState(false);
-  const [jobPartDrawerOpen, setJobPartDrawerOpen] = useState(false);
-  const [partActionState, setPartActionState] = useState<{
-    mode: "issue" | "use" | "return";
-    part: JobPart;
-    quantity: string;
-    teamMemberId: string;
-    warehouseId: string;
-    notes: string;
-  } | null>(null);
   const [previewPhotoUrl, setPreviewPhotoUrl] = useState<string | null>(null);
   const [prefillTechId, setPrefillTechId] = useState<string | null>(null);
   const [duplicatingDispatchId, setDuplicatingDispatchId] = useState<string | null>(null);
@@ -407,23 +365,23 @@ export default function WorkOrderDetailPage() {
       const member = teamMembers.find((m) => m.id === disp.technicianId);
       const meta = member?.profile;
       const memberName = member?.name;
-      const resolvedTechName = memberName || disp.technicianName || (lang === "th" ? "ช่างเทคนิค" : "Technician");
+      const resolvedTechName = memberName || disp.technicianName || (lang === "th" ? "เธเนเธฒเธเน€เธ—เธเธเธดเธ" : "Technician");
       const report = findReportForTech(disp.jobCode, disp.technicianId, resolvedTechName, disp.createdAt, disp.scheduledJobId);
       slots.push({
         key: `disp-${disp.id}`,
         technicianId: disp.technicianId,
         technicianName: resolvedTechName,
-        employeeCode: meta?.employeeCode || "—",
-        roleTitle: meta?.roleTitle?.[lang] || (DISPATCH_ROLE_LABELS[disp.role as keyof typeof DISPATCH_ROLE_LABELS]?.[lang] ?? (lang === "th" ? "ช่างเทคนิคงานซ่อมเรือ" : "Marine Technician")),
+        employeeCode: meta?.employeeCode || "โ€”",
+        roleTitle: meta?.roleTitle?.[lang] || (DISPATCH_ROLE_LABELS[disp.role as keyof typeof DISPATCH_ROLE_LABELS]?.[lang] ?? (lang === "th" ? "เธเนเธฒเธเน€เธ—เธเธเธดเธเธเธฒเธเธเนเธญเธกเน€เธฃเธทเธญ" : "Marine Technician")),
         phone: meta?.phone,
-        jobCode: disp.scheduledJobNumber || disp.jobCode || workOrder?.number || disp.workOrderNumber || "—",
+        jobCode: disp.scheduledJobNumber || disp.jobCode || workOrder?.number || disp.workOrderNumber || "โ€”",
         date: disp.date || report?.date || workOrder?.scheduleStart?.slice(0, 10) || "",
         startTime: disp.startTime,
         endTime: disp.endTime,
         hours: disp.hours,
         location: disp.location
           ? (DISPATCH_LOCATIONS.find((l) => l.value === disp.location)?.[lang] || disp.location)
-          : (lang === "th" ? "ห้องเครื่องยนต์ใหญ่" : "Main Engine Room"),
+          : (lang === "th" ? "เธซเนเธญเธเน€เธเธฃเธทเนเธญเธเธขเธเธ•เนเนเธซเธเน" : "Main Engine Room"),
         dispatch: disp,
         report,
       });
@@ -445,22 +403,22 @@ export default function WorkOrderDetailPage() {
           const meta = member?.profile;
           const prelimReport = findReportForTech("", tech.id, resolvedName);
           const slotDate = (prelimReport?.date || workOrder?.scheduleStart || new Date().toISOString()).slice(0, 10);
-          const autoJobCode = workOrder.number || prelimReport?.jobCode || "—";
+          const autoJobCode = workOrder.number || prelimReport?.jobCode || "โ€”";
           const report = prelimReport || findReportForTech(autoJobCode, tech.id, resolvedName);
 
           slots.push({
             key: `tech-${tech.id}`,
             technicianId: tech.id,
             technicianName: resolvedName,
-            employeeCode: meta?.employeeCode || "—",
-            roleTitle: meta?.roleTitle?.[lang] || (lang === "th" ? "ช่างเทคนิคงานซ่อมเรือ" : "Marine Technician"),
+            employeeCode: meta?.employeeCode || "โ€”",
+            roleTitle: meta?.roleTitle?.[lang] || (lang === "th" ? "เธเนเธฒเธเน€เธ—เธเธเธดเธเธเธฒเธเธเนเธญเธกเน€เธฃเธทเธญ" : "Marine Technician"),
             phone: meta?.phone,
             jobCode: autoJobCode,
             date: slotDate,
             startTime: "08:00",
             endTime: "17:00",
             hours: 8,
-            location: lang === "th" ? "ห้องเครื่องยนต์ใหญ่" : "Main Engine Room",
+            location: lang === "th" ? "เธซเนเธญเธเน€เธเธฃเธทเนเธญเธเธขเธเธ•เนเนเธซเธเน" : "Main Engine Room",
             report,
           });
         }
@@ -483,11 +441,11 @@ export default function WorkOrderDetailPage() {
               );
             });
         const repTechId = matchedMember?.id ?? rep.technicianId ?? undefined;
-        const repTechName = matchedMember?.name || (rep.technicianName && rep.technicianName !== "ช่างเทคนิค" ? rep.technicianName : "ช่างเทคนิค");
+        const repTechName = matchedMember?.name || (rep.technicianName && rep.technicianName !== "เธเนเธฒเธเน€เธ—เธเธเธดเธ" ? rep.technicianName : "เธเนเธฒเธเน€เธ—เธเธเธดเธ");
         const meta = matchedMember?.profile;
 
         const repDate = (rep.date || rep.createdAt || workOrder?.scheduleStart || new Date().toISOString()).slice(0, 10);
-        const autoJobCode = rep.jobCode || workOrder?.number || "—";
+        const autoJobCode = rep.jobCode || workOrder?.number || "โ€”";
 
         slots.push({
           key: `rep-${rep.id}`,
@@ -496,14 +454,14 @@ export default function WorkOrderDetailPage() {
           employeeCode: meta?.employeeCode || (repTechId ? repTechId.slice(0, 6).toUpperCase() : "TECH"),
           roleTitle:
             meta?.roleTitle?.[lang] ||
-            (lang === "th" ? "ช่างผู้ส่งมอบงาน" : "Reporting Technician"),
+            (lang === "th" ? "เธเนเธฒเธเธเธนเนเธชเนเธเธกเธญเธเธเธฒเธ" : "Reporting Technician"),
           phone: meta?.phone,
           jobCode: autoJobCode,
           date: repDate,
           startTime: "08:00",
           endTime: "17:00",
           hours: 8,
-          location: lang === "th" ? "ห้องเครื่องยนต์ใหญ่" : "Main Engine Room",
+          location: lang === "th" ? "เธซเนเธญเธเน€เธเธฃเธทเนเธญเธเธขเธเธ•เนเนเธซเธเน" : "Main Engine Room",
           report: rep,
         });
       }
@@ -518,18 +476,18 @@ export default function WorkOrderDetailPage() {
 
     // 4. Fallback if empty
     if (slots.length === 0) {
-      const fallbackJobCode = workOrder?.number || "—";
+      const fallbackJobCode = workOrder?.number || "โ€”";
       slots.push({
         key: "unassigned",
-        technicianName: lang === "th" ? "ยังไม่ได้ระบุช่าง" : "Unassigned",
-        employeeCode: "—",
-        roleTitle: lang === "th" ? "ยังไม่มีการจ่ายงานช่าง" : "No crew assigned",
+        technicianName: lang === "th" ? "เธขเธฑเธเนเธกเนเนเธ”เนเธฃเธฐเธเธธเธเนเธฒเธ" : "Unassigned",
+        employeeCode: "โ€”",
+        roleTitle: lang === "th" ? "เธขเธฑเธเนเธกเนเธกเธตเธเธฒเธฃเธเนเธฒเธขเธเธฒเธเธเนเธฒเธ" : "No crew assigned",
         jobCode: fallbackJobCode,
         date: workOrder?.scheduleStart?.slice(0, 10) || "",
         startTime: "08:00",
         endTime: "17:00",
         hours: 8,
-        location: lang === "th" ? "ห้องเครื่องยนต์ใหญ่" : "Main Engine Room",
+        location: lang === "th" ? "เธซเนเธญเธเน€เธเธฃเธทเนเธญเธเธขเธเธ•เนเนเธซเธเน" : "Main Engine Room",
       });
     }
 
@@ -542,7 +500,7 @@ export default function WorkOrderDetailPage() {
     for (const slot of techAssignmentSlots) {
       if (slot.key === "unassigned") continue;
       const trimmed = slot.technicianName.trim();
-      if (!trimmed || trimmed === "ช่างเทคนิค" || trimmed === "Technician") continue;
+      if (!trimmed || trimmed === "เธเนเธฒเธเน€เธ—เธเธเธดเธ" || trimmed === "Technician") continue;
       const key = trimmed.toLowerCase();
       if (seen.has(key)) continue;
       seen.add(key);
@@ -564,16 +522,6 @@ export default function WorkOrderDetailPage() {
     return workTypes.find((wt) => wt.id === workOrder.workTypeId)?.name;
   }, [workOrder?.workTypeId, workTypes]);
 
-  const unreturnedPartsCount = useMemo(
-    () =>
-      (jobParts as JobPart[]).filter(
-        (p) =>
-          p.workOrderId === workOrderId &&
-          Math.max(0, p.quantityIssued - p.quantityUsed - p.quantityReturned) > 0,
-      ).length,
-    [jobParts, workOrderId],
-  );
-
   const [confirmState, setConfirmState] = useState<{
     title: string;
     description: string;
@@ -585,7 +533,7 @@ export default function WorkOrderDetailPage() {
   const executePatchWorkOrder = async (field: "status" | "priority", value: string) => {
     try {
       await updateWorkOrder.mutateAsync({ [field]: value } as never);
-      toast.success(lang === "th" ? "อัปเดตสถานะสำเร็จ" : "Updated successfully");
+      toast.success(lang === "th" ? "เธญเธฑเธเน€เธ”เธ•เธชเธ–เธฒเธเธฐเธชเธณเน€เธฃเนเธ" : "Updated successfully");
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Failed to update");
     }
@@ -594,27 +542,13 @@ export default function WorkOrderDetailPage() {
   const patchWorkOrder = async (field: "status" | "priority", value: string) => {
     if (field === "status" && value === "cancelled") {
       setConfirmState({
-        title: lang === "th" ? "ยกเลิกใบสั่งงานนี้?" : "Cancel this work order?",
+        title: lang === "th" ? "เธขเธเน€เธฅเธดเธเนเธเธชเธฑเนเธเธเธฒเธเธเธตเน?" : "Cancel this work order?",
         description:
           lang === "th"
-            ? "คุณแน่ใจหรือไม่ว่าต้องการยกเลิกใบสั่งงานนี้? การยกเลิกจะมีผลต่อตารางงานช่างและพัสดุที่เกี่ยวข้อง"
+            ? "เธเธธเธ“เนเธเนเนเธเธซเธฃเธทเธญเนเธกเนเธงเนเธฒเธ•เนเธญเธเธเธฒเธฃเธขเธเน€เธฅเธดเธเนเธเธชเธฑเนเธเธเธฒเธเธเธตเน? เธเธฒเธฃเธขเธเน€เธฅเธดเธเธเธฐเธกเธตเธเธฅเธ•เนเธญเธ•เธฒเธฃเธฒเธเธเธฒเธเธเนเธฒเธเนเธฅเธฐเธเธฑเธชเธ”เธธเธ—เธตเนเน€เธเธตเนเธขเธงเธเนเธญเธ"
             : "Are you sure you want to cancel this work order?",
-        confirmLabel: lang === "th" ? "ยืนยันการยกเลิก" : "Cancel Work Order",
+        confirmLabel: lang === "th" ? "เธขเธทเธเธขเธฑเธเธเธฒเธฃเธขเธเน€เธฅเธดเธ" : "Cancel Work Order",
         tone: "danger",
-        onConfirm: () => executePatchWorkOrder(field, value),
-      });
-      return;
-    }
-
-    if (field === "status" && value === "completed" && unreturnedPartsCount > 0) {
-      setConfirmState({
-        title: lang === "th" ? "ปิดใบสั่งงานทั้งที่ยังค้างอะไหล่?" : "Complete work order with unreturned parts?",
-        description:
-          lang === "th"
-            ? `ยังมีอะไหล่ที่เบิกออกแล้วแต่ยังไม่ได้บันทึกใช้จริงหรือส่งคืนคลัง ${unreturnedPartsCount} รายการ ต้องการปิดใบสั่งงานนี้เลยหรือไม่?`
-            : `There are still ${unreturnedPartsCount} issued part(s) not marked as Used or Returned. Complete this work order anyway?`,
-        confirmLabel: lang === "th" ? "ปิดใบสั่งงาน" : "Complete Anyway",
-        tone: "warning",
         onConfirm: () => executePatchWorkOrder(field, value),
       });
       return;
@@ -623,12 +557,12 @@ export default function WorkOrderDetailPage() {
     await executePatchWorkOrder(field, value);
   };
 
-  const executeApproveFinalDelivery = async () => {
+  const handleApproveFinalDelivery = async () => {
     try {
       await updateWorkOrder.mutateAsync({ status: "completed" });
       toast.success(
         lang === "th"
-          ? "ผู้จัดการโครงการลงนามอนุมัติส่งมอบงานเรียบร้อย (ปิดใบงานสมบูรณ์)"
+          ? "เธเธนเนเธเธฑเธ”เธเธฒเธฃเนเธเธฃเธเธเธฒเธฃเธฅเธเธเธฒเธกเธญเธเธธเธกเธฑเธ•เธดเธชเนเธเธกเธญเธเธเธฒเธเน€เธฃเธตเธขเธเธฃเนเธญเธข (เธเธดเธ”เนเธเธเธฒเธเธชเธกเธเธนเธฃเธ“เน)"
           : "Work order approved and closed successfully!",
       );
     } catch (err) {
@@ -636,30 +570,13 @@ export default function WorkOrderDetailPage() {
     }
   };
 
-  const handleApproveFinalDelivery = async () => {
-    if (unreturnedPartsCount > 0) {
-      setConfirmState({
-        title: lang === "th" ? "อนุมัติปิดใบสั่งงานทั้งที่ยังค้างอะไหล่?" : "Approve & close with unreturned parts?",
-        description:
-          lang === "th"
-            ? `ยังมีอะไหล่ที่เบิกออกแล้วแต่ยังไม่ได้บันทึกใช้จริงหรือส่งคืนคลัง ${unreturnedPartsCount} รายการ ต้องการอนุมัติปิดใบสั่งงานนี้เลยหรือไม่?`
-            : `There are still ${unreturnedPartsCount} issued part(s) not marked as Used or Returned. Approve and close anyway?`,
-        confirmLabel: lang === "th" ? "อนุมัติปิดใบงาน" : "Approve & Close",
-        tone: "warning",
-        onConfirm: executeApproveFinalDelivery,
-      });
-      return;
-    }
-    await executeApproveFinalDelivery();
-  };
-
   const handleUpdateDispatchStatus = async (dispatchId: string, status: DispatchStatus) => {
     try {
       await updateDispatch.mutateAsync({ id: dispatchId, status });
-      toast.success(lang === "th" ? "อัปเดตสถานะงานช่างเรียบร้อย" : "Dispatch status updated");
+      toast.success(lang === "th" ? "เธญเธฑเธเน€เธ”เธ•เธชเธ–เธฒเธเธฐเธเธฒเธเธเนเธฒเธเน€เธฃเธตเธขเธเธฃเนเธญเธข" : "Dispatch status updated");
     } catch (err) {
       const msg = err instanceof Error ? err.message : "";
-      toast.error(msg || (lang === "th" ? "เกิดข้อผิดพลาด" : "Failed to update"));
+      toast.error(msg || (lang === "th" ? "เน€เธเธดเธ”เธเนเธญเธเธดเธ”เธเธฅเธฒเธ”" : "Failed to update"));
     }
   };
 
@@ -689,10 +606,10 @@ export default function WorkOrderDetailPage() {
         }
       }
 
-      toast.success(lang === "th" ? "ลบการมอบหมายงานเรียบร้อย" : "Dispatch removed");
+      toast.success(lang === "th" ? "เธฅเธเธเธฒเธฃเธกเธญเธเธซเธกเธฒเธขเธเธฒเธเน€เธฃเธตเธขเธเธฃเนเธญเธข" : "Dispatch removed");
     } catch (err) {
       const msg = err instanceof Error ? err.message : "";
-      toast.error(msg || (lang === "th" ? "เกิดข้อผิดพลาด" : "Failed to remove"));
+      toast.error(msg || (lang === "th" ? "เน€เธเธดเธ”เธเนเธญเธเธดเธ”เธเธฅเธฒเธ”" : "Failed to remove"));
     }
   };
 
@@ -708,7 +625,7 @@ export default function WorkOrderDetailPage() {
     if (woMaxDate && nextDate > woMaxDate) {
       toast.error(
         lang === "th"
-          ? `ไม่สามารถจ่ายงานซ้ำ: วันที่ ${nextDate} เกินกำหนดสิ้นสุดใบสั่งงาน (${woMaxDate})`
+          ? `เนเธกเนเธชเธฒเธกเธฒเธฃเธ–เธเนเธฒเธขเธเธฒเธเธเนเธณ: เธงเธฑเธเธ—เธตเน ${nextDate} เน€เธเธดเธเธเธณเธซเธเธ”เธชเธดเนเธเธชเธธเธ”เนเธเธชเธฑเนเธเธเธฒเธ (${woMaxDate})`
           : `Cannot repeat: ${nextDate} exceeds work order end date (${woMaxDate})`,
       );
       return;
@@ -724,7 +641,7 @@ export default function WorkOrderDetailPage() {
     if (leaveConflict) {
       toast.error(
         lang === "th"
-          ? `ไม่สามารถจ่ายงานซ้ำ: ช่าง ${disp.technicianName} ลางานวันที่ ${nextDate} (${formatLeaveSummary(leaveConflict, lang)})`
+          ? `เนเธกเนเธชเธฒเธกเธฒเธฃเธ–เธเนเธฒเธขเธเธฒเธเธเนเธณ: เธเนเธฒเธ ${disp.technicianName} เธฅเธฒเธเธฒเธเธงเธฑเธเธ—เธตเน ${nextDate} (${formatLeaveSummary(leaveConflict, lang)})`
           : `Cannot repeat: ${disp.technicianName} is on leave on ${nextDate} (${formatLeaveSummary(leaveConflict, lang)})`,
       );
       return;
@@ -741,7 +658,7 @@ export default function WorkOrderDetailPage() {
     if (conflict) {
       toast.error(
         lang === "th"
-          ? `ช่าง ${disp.technicianName} ติดงาน${conflict.vesselName ? ` ที่เรือ "${conflict.vesselName}"` : ""} ในวันที่ ${nextDate} (${conflict.startTime}-${conflict.endTime} น.)`
+          ? `เธเนเธฒเธ ${disp.technicianName} เธ•เธดเธ”เธเธฒเธ${conflict.vesselName ? ` เธ—เธตเนเน€เธฃเธทเธญ "${conflict.vesselName}"` : ""} เนเธเธงเธฑเธเธ—เธตเน ${nextDate} (${conflict.startTime}-${conflict.endTime} เธ.)`
           : `${disp.technicianName} is already scheduled on ${nextDate} (${conflict.startTime}-${conflict.endTime})`,
       );
       return;
@@ -768,12 +685,12 @@ export default function WorkOrderDetailPage() {
       });
       toast.success(
         lang === "th"
-          ? `จ่ายงานซ้ำไปยังวันที่ ${nextDate} เรียบร้อย`
+          ? `เธเนเธฒเธขเธเธฒเธเธเนเธณเนเธเธขเธฑเธเธงเธฑเธเธ—เธตเน ${nextDate} เน€เธฃเธตเธขเธเธฃเนเธญเธข`
           : `Repeated dispatch for ${nextDate}`,
       );
     } catch (err) {
       const msg = err instanceof Error ? err.message : "";
-      toast.error(msg || (lang === "th" ? "ไม่สามารถจ่ายงานซ้ำได้" : "Failed to repeat dispatch"));
+      toast.error(msg || (lang === "th" ? "เนเธกเนเธชเธฒเธกเธฒเธฃเธ–เธเนเธฒเธขเธเธฒเธเธเนเธณเนเธ”เน" : "Failed to repeat dispatch"));
     } finally {
       setDuplicatingDispatchId(null);
     }
@@ -862,38 +779,17 @@ export default function WorkOrderDetailPage() {
       const matchingDispatches = dispatches.filter((d) => d.technicianId === techId);
       await Promise.all(matchingDispatches.map((d) => deleteDispatch.mutateAsync(d.id)));
 
-      toast.success(lang === "th" ? "นำช่างออกจากใบงานเรียบร้อย" : "Technician removed from work order");
+      toast.success(lang === "th" ? "เธเธณเธเนเธฒเธเธญเธญเธเธเธฒเธเนเธเธเธฒเธเน€เธฃเธตเธขเธเธฃเนเธญเธข" : "Technician removed from work order");
       refetch();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : (lang === "th" ? "ไม่สามารถนำช่างออกได้" : "Failed to remove technician"));
+      toast.error(err instanceof Error ? err.message : (lang === "th" ? "เนเธกเนเธชเธฒเธกเธฒเธฃเธ–เธเธณเธเนเธฒเธเธญเธญเธเนเธ”เน" : "Failed to remove technician"));
     }
-  };
-
-  const handleCancelJobPart = (part: JobPart) => {
-    setConfirmState({
-      title: lang === "th" ? "ยกเลิกการขอเบิกอะไหล่?" : "Cancel part requisition?",
-      description:
-        lang === "th"
-          ? `ต้องการยกเลิกการขอเบิก "${part.partName}" (${part.quantityRequested} ${part.unit}) ใช่หรือไม่?`
-          : `Cancel requisition for "${part.partName}" (${part.quantityRequested} ${part.unit})?`,
-      confirmLabel: lang === "th" ? "ยกเลิกการขอเบิก" : "Cancel Requisition",
-      tone: "danger",
-      onConfirm: async () => {
-        try {
-          await deleteJobPart.mutateAsync(part.id);
-          toast.success(lang === "th" ? `ยกเลิกการขอเบิก "${part.partName}" เรียบร้อย` : "Part requisition cancelled");
-        } catch (err) {
-          const msg = err instanceof Error ? err.message : "";
-          toast.error(msg || (lang === "th" ? "ไม่สามารถยกเลิกการขอเบิกได้" : "Failed to cancel requisition"));
-        }
-      },
-    });
   };
 
   if (isLoading) {
     return (
       <div className="mx-auto max-w-[1400px] p-8 text-center text-ink-muted">
-        {lang === "th" ? "กำลังโหลดข้อมูลใบสั่งงาน…" : "Loading work order details…"}
+        {lang === "th" ? "เธเธณเธฅเธฑเธเนเธซเธฅเธ”เธเนเธญเธกเธนเธฅเนเธเธชเธฑเนเธเธเธฒเธโ€ฆ" : "Loading work order detailsโ€ฆ"}
       </div>
     );
   }
@@ -901,7 +797,7 @@ export default function WorkOrderDetailPage() {
   if (!workOrder) {
     return (
       <div className="mx-auto max-w-[1400px] p-8 text-center">
-        <p className="text-danger">{lang === "th" ? "ไม่พบข้อมูลใบสั่งงาน" : "Work order not found"}</p>
+        <p className="text-danger">{lang === "th" ? "เนเธกเนเธเธเธเนเธญเธกเธนเธฅเนเธเธชเธฑเนเธเธเธฒเธ" : "Work order not found"}</p>
         <Button onClick={() => refetch()} className="mt-4">
           {t.common.tryAgain}
         </Button>
@@ -915,8 +811,6 @@ export default function WorkOrderDetailPage() {
   const workNat = workOrder.workNature as WorkNature | undefined;
   const workNatureLabel = workNat && WORK_NATURE_LABELS[workNat] ? WORK_NATURE_LABELS[workNat][lang] : null;
 
-  // Parts filtered strictly for this specific work order
-  const relatedParts = (jobParts as JobPart[]).filter((p: JobPart) => p.workOrderId === workOrderId);
   const priorityMeta = getEffectiveWorkOrderPriority(workOrder);
 
   return (
@@ -925,8 +819,8 @@ export default function WorkOrderDetailPage() {
       <Breadcrumb
         items={[
           { label: t.nav.vessels, to: "/vessels" },
-          { label: vessel?.name ?? (lang === "th" ? "เรือ" : "Vessel"), to: `/vessels/${vesselId}` },
-          { label: project?.name ?? (lang === "th" ? "โครงการ" : "Project"), to: `/vessels/${vesselId}/projects/${projectId}` },
+          { label: vessel?.name ?? (lang === "th" ? "เน€เธฃเธทเธญ" : "Vessel"), to: `/vessels/${vesselId}` },
+          { label: project?.name ?? (lang === "th" ? "เนเธเธฃเธเธเธฒเธฃ" : "Project"), to: `/vessels/${vesselId}/projects/${projectId}` },
           { label: `#${workOrder.number} - ${workOrder.title}` },
         ]}
       />
@@ -945,8 +839,8 @@ export default function WorkOrderDetailPage() {
                 type="button"
                 onClick={() => navigate(`/vessels/${vesselId}/projects/${projectId}`)}
                 className="flex h-10 w-10 shrink-0 items-center justify-center rounded-(--radius-md) border border-white/15 bg-white/5 text-white/80 transition hover:border-[#40E0D0]/50 hover:bg-white/10 hover:text-white cursor-pointer shadow-xs mt-0.5 sm:mt-0"
-                title={lang === "th" ? "กลับไปหน้าโครงการ" : "Back to project"}
-                aria-label={lang === "th" ? "กลับไปหน้าโครงการ" : "Back to project"}
+                title={lang === "th" ? "เธเธฅเธฑเธเนเธเธซเธเนเธฒเนเธเธฃเธเธเธฒเธฃ" : "Back to project"}
+                aria-label={lang === "th" ? "เธเธฅเธฑเธเนเธเธซเธเนเธฒเนเธเธฃเธเธเธฒเธฃ" : "Back to project"}
               >
                 <ArrowLeft className="h-4 w-4" />
               </button>
@@ -967,7 +861,7 @@ export default function WorkOrderDetailPage() {
                   )}
                   {vessel?.name && (
                     <span className="text-[12px] text-white/60 font-medium">
-                      🚢 {vessel.name} {project?.name ? `· ${project.name}` : ""}
+                      ๐ข {vessel.name} {project?.name ? `ยท ${project.name}` : ""}
                     </span>
                   )}
                 </div>
@@ -984,7 +878,7 @@ export default function WorkOrderDetailPage() {
                   className="gap-2 bg-[#0D9488] text-white font-semibold hover:bg-[#0F766E] shadow-xs transition-all h-9.5 px-4"
                 >
                   <Plus className="h-4 w-4" />
-                  <span>{lang === "th" ? "กระจายงานให้ช่าง" : "Dispatch Technician"}</span>
+                  <span>{lang === "th" ? "เธเธฃเธฐเธเธฒเธขเธเธฒเธเนเธซเนเธเนเธฒเธ" : "Dispatch Technician"}</span>
                 </Button>
               )}
 
@@ -1031,11 +925,11 @@ export default function WorkOrderDetailPage() {
                     )}
                     title={
                       lang === "th"
-                        ? "ระบบปรับระดับความสำคัญขึ้นอัตโนมัติตามกำหนดส่ง"
+                        ? "เธฃเธฐเธเธเธเธฃเธฑเธเธฃเธฐเธ”เธฑเธเธเธงเธฒเธกเธชเธณเธเธฑเธเธเธถเนเธเธญเธฑเธ•เนเธเธกเธฑเธ•เธดเธ•เธฒเธกเธเธณเธซเธเธ”เธชเนเธ"
                         : "Auto-escalated based on remaining deadline"
                     }
                   >
-                    ⚡ {lang === "th" ? "อัตโนมัติ" : "Auto"} · {formatDeadlineTag(priorityMeta.daysLeft, lang)}
+                    โก {lang === "th" ? "เธญเธฑเธ•เนเธเธกเธฑเธ•เธด" : "Auto"} ยท {formatDeadlineTag(priorityMeta.daysLeft, lang)}
                   </span>
                 )}
               </div>
@@ -1044,21 +938,21 @@ export default function WorkOrderDetailPage() {
             {/* Assigned Crew */}
             <div className="rounded-(--radius-md) border border-white/10 bg-white/5 p-3 backdrop-blur-xs">
               <p className="text-[10.5px] font-bold uppercase tracking-wider text-white/60">
-                {lang === "th" ? "ทีมช่างที่รับผิดชอบ" : "Assigned Crew"}
+                {lang === "th" ? "เธ—เธตเธกเธเนเธฒเธเธ—เธตเนเธฃเธฑเธเธเธดเธ”เธเธญเธ" : "Assigned Crew"}
               </p>
               <div className="mt-2 flex items-center gap-1.5 font-semibold text-white text-[13px] truncate">
                 <UserCheck className="h-4 w-4 text-[#40E0D0] shrink-0" />
                 <span className="truncate">
                   {uniqueCrewNames.length === 0
-                    ? (lang === "th" ? "ยังไม่ได้ระบุช่าง" : "Unassigned")
+                    ? (lang === "th" ? "เธขเธฑเธเนเธกเนเนเธ”เนเธฃเธฐเธเธธเธเนเธฒเธ" : "Unassigned")
                     : uniqueCrewNames.length <= 2
                     ? uniqueCrewNames.join(", ")
-                    : (lang === "th" ? `${uniqueCrewNames.length} คน` : `${uniqueCrewNames.length} Technicians`)}
+                    : (lang === "th" ? `${uniqueCrewNames.length} เธเธ` : `${uniqueCrewNames.length} Technicians`)}
                 </span>
               </div>
               {uniqueCrewNames.length === 0 ? (
                 <p className="mt-1 text-[11px] text-white/50 truncate">
-                  {lang === "th" ? "มอบหมายผ่านปุ่มจ่ายงาน" : "Assign via Dispatch"}
+                  {lang === "th" ? "เธกเธญเธเธซเธกเธฒเธขเธเนเธฒเธเธเธธเนเธกเธเนเธฒเธขเธเธฒเธ" : "Assign via Dispatch"}
                 </p>
               ) : uniqueCrewNames.length > 2 ? (
                 <p className="mt-1 text-[11px] text-white/55 truncate" title={uniqueCrewNames.join(", ")}>
@@ -1075,14 +969,14 @@ export default function WorkOrderDetailPage() {
                 <span>{workOrder.scheduleStart}</span>
               </div>
               <p className="mt-1 font-mono text-[11px] text-white/50">
-                {lang === "th" ? "ถึง" : "to"} {workOrder.scheduleEnd}
+                {lang === "th" ? "เธ–เธถเธ" : "to"} {workOrder.scheduleEnd}
               </p>
             </div>
 
             {/* Actual Hours Worked (from Check-In / Check-Out Work Sessions) */}
             <div className="rounded-(--radius-md) border border-white/10 bg-white/5 p-3 backdrop-blur-xs">
               <p className="text-[10.5px] font-bold uppercase tracking-wider text-white/60">
-                {lang === "th" ? "ชั่วโมงทำงานจริง" : "Actual Hours Worked"}
+                {lang === "th" ? "เธเธฑเนเธงเนเธกเธเธ—เธณเธเธฒเธเธเธฃเธดเธ" : "Actual Hours Worked"}
               </p>
               <div className="mt-2 flex items-baseline gap-1 font-mono text-[17px] font-bold text-white">
                 <Clock className="h-4 w-4 text-[#40E0D0] self-center" />
@@ -1092,17 +986,17 @@ export default function WorkOrderDetailPage() {
               <p className="mt-1 text-[11px] text-white/50">
                 {workSessions.length === 0
                   ? lang === "th"
-                    ? "ยังไม่มีการเช็กอิน"
+                    ? "เธขเธฑเธเนเธกเนเธกเธตเธเธฒเธฃเน€เธเนเธเธญเธดเธ"
                     : "No check-ins yet"
                   : `${
                       lang === "th"
-                        ? `${workSessions.length} รอบลงเวลา`
+                        ? `${workSessions.length} เธฃเธญเธเธฅเธเน€เธงเธฅเธฒ`
                         : `${workSessions.length} ${workSessions.length === 1 ? "session" : "sessions"}`
                     }${
                       actualWorkedStats.activeSessions > 0
                         ? lang === "th"
-                          ? " · กำลังทำงาน"
-                          : " · active"
+                          ? " ยท เธเธณเธฅเธฑเธเธ—เธณเธเธฒเธ"
+                          : " ยท active"
                         : ""
                     }`}
               </p>
@@ -1112,31 +1006,31 @@ export default function WorkOrderDetailPage() {
 
         {/* Tab Navigation (Ordered by Operational Lifecycle: Scope -> Dispatches -> Parts -> QC) */}
         <SegmentedControl
-          ariaLabel={lang === "th" ? "แท็บใบสั่งงาน" : "Work order sections"}
+          ariaLabel={lang === "th" ? "เนเธ—เนเธเนเธเธชเธฑเนเธเธเธฒเธ" : "Work order sections"}
           value={activeTab}
           onChange={setActiveTab}
           className="mb-6 max-w-full overflow-x-auto no-scrollbar whitespace-nowrap"
           options={[
             {
               value: "scope",
-              label: lang === "th" ? "ขอบเขตงาน & ระบบเรือ" : "Scope & Vessel Systems",
+              label: lang === "th" ? "เธเธญเธเน€เธเธ•เธเธฒเธ & เธฃเธฐเธเธเน€เธฃเธทเธญ" : "Scope & Vessel Systems",
               icon: Wrench,
             },
             {
               value: "dispatches",
-              label: lang === "th" ? "การกระจายงานให้ช่าง" : "Technician Dispatches",
+              label: lang === "th" ? "เธเธฒเธฃเธเธฃเธฐเธเธฒเธขเธเธฒเธเนเธซเนเธเนเธฒเธ" : "Technician Dispatches",
               icon: Clock,
               count: rosterCrew.length,
             },
             {
               value: "parts",
-              label: lang === "th" ? "อะไหล่และอุปกรณ์" : "Job Parts & Materials",
+              label: lang === "th" ? "เธญเธฐเนเธซเธฅเนเนเธฅเธฐเธญเธธเธเธเธฃเธ“เน" : "Job Parts & Materials",
               icon: Package,
               count: woWarehouseRequisitions.length,
             },
             {
               value: "qc",
-              label: lang === "th" ? "รายงานช่าง & ตรวจสอบคุณภาพ" : "Tech Reports & QC",
+              label: lang === "th" ? "เธฃเธฒเธขเธเธฒเธเธเนเธฒเธ & เธ•เธฃเธงเธเธชเธญเธเธเธธเธ“เธ เธฒเธ" : "Tech Reports & QC",
               icon: ShieldCheck,
             },
           ]}
@@ -1153,13 +1047,13 @@ export default function WorkOrderDetailPage() {
                     <Sun className="h-5 w-5 text-amber-500" />
                     <span>
                       {lang === "th"
-                        ? "ตารางเวลาการกระจายงานช่างซ่อมบำรุง"
+                        ? "เธ•เธฒเธฃเธฒเธเน€เธงเธฅเธฒเธเธฒเธฃเธเธฃเธฐเธเธฒเธขเธเธฒเธเธเนเธฒเธเธเนเธญเธกเธเธณเธฃเธธเธ"
                         : "Technician Working Schedule"}
                     </span>
                   </h3>
                   <p className="mt-1 text-[13px] text-ink-muted">
                     {lang === "th"
-                      ? "กำหนดช่างผู้รับผิดชอบ, วันที่ และช่วงเวลา (รอบกะปกติ 08:00-17:00 น. หรือเลือกเวลานอกกะได้ตามจริง)"
+                      ? "เธเธณเธซเธเธ”เธเนเธฒเธเธเธนเนเธฃเธฑเธเธเธดเธ”เธเธญเธ, เธงเธฑเธเธ—เธตเน เนเธฅเธฐเธเนเธงเธเน€เธงเธฅเธฒ (เธฃเธญเธเธเธฐเธเธเธ•เธด 08:00-17:00 เธ. เธซเธฃเธทเธญเน€เธฅเธทเธญเธเน€เธงเธฅเธฒเธเธญเธเธเธฐเนเธ”เนเธ•เธฒเธกเธเธฃเธดเธ)"
                       : "Assign technicians, working dates, and hours (Standard 08:00-17:00 or flexible shifts)"}
                   </p>
                 </div>
@@ -1171,7 +1065,7 @@ export default function WorkOrderDetailPage() {
                       className="gap-2 bg-accent text-white hover:bg-accent/90"
                     >
                       <Plus className="h-4 w-4" />
-                      {lang === "th" ? "กระจายงานให้ช่าง" : "Dispatch Technician"}
+                      {lang === "th" ? "เธเธฃเธฐเธเธฒเธขเธเธฒเธเนเธซเนเธเนเธฒเธ" : "Dispatch Technician"}
                     </Button>
                   )}
                 </div>
@@ -1181,23 +1075,23 @@ export default function WorkOrderDetailPage() {
               <div className="mt-5 rounded-(--radius-md) border border-line bg-surface p-4">
                 <div className="flex items-center justify-between text-[11px] font-semibold text-ink-muted">
                   <span className="flex items-center gap-1 text-accent">
-                    <Sunrise className="h-3.5 w-3.5" /> {lang === "th" ? "08:00 น. เริ่มงาน" : "08:00 Shift Start"}
+                    <Sunrise className="h-3.5 w-3.5" /> {lang === "th" ? "08:00 เธ. เน€เธฃเธดเนเธกเธเธฒเธ" : "08:00 Shift Start"}
                   </span>
-                  <span className="text-ink-faint">{lang === "th" ? "10:00 น." : "10:00"}</span>
+                  <span className="text-ink-faint">{lang === "th" ? "10:00 เธ." : "10:00"}</span>
                   <span className="rounded bg-amber-500/10 px-1.5 py-0.5 text-amber-600 font-mono">
-                    {lang === "th" ? "12:00 - 13:00 พักเที่ยง" : "12:00 - 13:00 Lunch"}
+                    {lang === "th" ? "12:00 - 13:00 เธเธฑเธเน€เธ—เธตเนเธขเธ" : "12:00 - 13:00 Lunch"}
                   </span>
-                  <span className="text-ink-faint">{lang === "th" ? "15:00 น." : "15:00"}</span>
+                  <span className="text-ink-faint">{lang === "th" ? "15:00 เธ." : "15:00"}</span>
                   <span className="flex items-center gap-1 text-rose-500">
-                    <Sunset className="h-3.5 w-3.5" /> {lang === "th" ? "17:00 น. เลิกงาน" : "17:00 Shift End"}
+                    <Sunset className="h-3.5 w-3.5" /> {lang === "th" ? "17:00 เธ. เน€เธฅเธดเธเธเธฒเธ" : "17:00 Shift End"}
                   </span>
                 </div>
                 <div className="mt-2 grid grid-cols-2 gap-2">
                   <div className="rounded bg-blue-500/10 p-2 text-center text-[11px] font-medium text-blue-700 border border-blue-200">
-                    {lang === "th" ? "ช่วงเช้า: 08:00 - 12:00 น. (4 ชั่วโมง)" : "Morning: 08:00 - 12:00 (4 hours)"}
+                    {lang === "th" ? "เธเนเธงเธเน€เธเนเธฒ: 08:00 - 12:00 เธ. (4 เธเธฑเนเธงเนเธกเธ)" : "Morning: 08:00 - 12:00 (4 hours)"}
                   </div>
                   <div className="rounded bg-emerald-500/10 p-2 text-center text-[11px] font-medium text-emerald-700 border border-emerald-200">
-                    {lang === "th" ? "ช่วงบ่าย: 13:00 - 17:00 น. (4 ชั่วโมง)" : "Afternoon: 13:00 - 17:00 (4 hours)"}
+                    {lang === "th" ? "เธเนเธงเธเธเนเธฒเธข: 13:00 - 17:00 เธ. (4 เธเธฑเนเธงเนเธกเธ)" : "Afternoon: 13:00 - 17:00 (4 hours)"}
                   </div>
                 </div>
               </div>
@@ -1208,17 +1102,17 @@ export default function WorkOrderDetailPage() {
               <div className="rounded-(--radius-lg) border border-dashed border-line bg-surface/50 p-12 text-center">
                 <Clock className="mx-auto h-10 w-10 text-ink-faint" />
                 <h3 className="mt-3 font-semibold text-ink">
-                  {lang === "th" ? "ยังไม่มีการกระจายงานให้ช่าง" : "No technician dispatches scheduled"}
+                  {lang === "th" ? "เธขเธฑเธเนเธกเนเธกเธตเธเธฒเธฃเธเธฃเธฐเธเธฒเธขเธเธฒเธเนเธซเนเธเนเธฒเธ" : "No technician dispatches scheduled"}
                 </h3>
                 <p className="mt-1 text-[13px] text-ink-muted max-w-md mx-auto">
                   {lang === "th"
-                    ? "คุณสามารถกำหนดช่างและจัดสรรช่วงเวลาระหว่าง 08:00 - 17:00 ให้ช่างเข้ามาปฏิบัติงานใบสั่งงานนี้ได้"
+                    ? "เธเธธเธ“เธชเธฒเธกเธฒเธฃเธ–เธเธณเธซเธเธ”เธเนเธฒเธเนเธฅเธฐเธเธฑเธ”เธชเธฃเธฃเธเนเธงเธเน€เธงเธฅเธฒเธฃเธฐเธซเธงเนเธฒเธ 08:00 - 17:00 เนเธซเนเธเนเธฒเธเน€เธเนเธฒเธกเธฒเธเธเธดเธเธฑเธ•เธดเธเธฒเธเนเธเธชเธฑเนเธเธเธฒเธเธเธตเนเนเธ”เน"
                     : "Assign technicians with working time slots between 08:00 and 17:00 to start this work order."}
                 </p>
                 {canCreateDispatch && (
                   <Button onClick={openNewDispatch} className="mt-4 gap-2">
                     <Plus className="h-4 w-4" />
-                    {lang === "th" ? "กระจายงานช่างคนแรก" : "Dispatch First Technician"}
+                    {lang === "th" ? "เธเธฃเธฐเธเธฒเธขเธเธฒเธเธเนเธฒเธเธเธเนเธฃเธ" : "Dispatch First Technician"}
                   </Button>
                 )}
               </div>
@@ -1231,24 +1125,24 @@ export default function WorkOrderDetailPage() {
                       <UserCheck className="h-4 w-4" />
                     </div>
                     <span className="font-semibold text-[13.5px] text-ink">
-                      {lang === "th" ? "ช่างประจำการในใบสั่งงานนี้ (On-Duty Crew Roster)" : "Active Crew On-Duty"}
+                      {lang === "th" ? "เธเนเธฒเธเธเธฃเธฐเธเธณเธเธฒเธฃเนเธเนเธเธชเธฑเนเธเธเธฒเธเธเธตเน (On-Duty Crew Roster)" : "Active Crew On-Duty"}
                     </span>
                     <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#0b1b33] text-[#40E0D0]">
-                      {uniqueCrewNames.length} {lang === "th" ? "คน" : "techs"}
+                      {uniqueCrewNames.length} {lang === "th" ? "เธเธ" : "techs"}
                       {rosterCrew.length > uniqueCrewNames.length
-                        ? ` · ${rosterCrew.length} ${lang === "th" ? "กะ" : "shifts"}`
+                        ? ` ยท ${rosterCrew.length} ${lang === "th" ? "เธเธฐ" : "shifts"}`
                         : ""}
                     </span>
                   </div>
 
                   <div className="flex items-center gap-3 text-[12px] font-mono text-ink-muted">
                     <span>
-                      {lang === "th" ? "ชั่วโมงรวม:" : "Total Hours:"}{" "}
+                      {lang === "th" ? "เธเธฑเนเธงเนเธกเธเธฃเธงเธก:" : "Total Hours:"}{" "}
                       <strong className="text-ink">{totalCrewHours} {t.common.hours}</strong>
                     </span>
-                    <span>•</span>
+                    <span>โ€ข</span>
                     <span className="text-emerald-600 font-semibold">
-                      {lang === "th" ? "กะปกติ 08:00-17:00 น." : "Normal Shift 08:00-17:00"}
+                      {lang === "th" ? "เธเธฐเธเธเธ•เธด 08:00-17:00 เธ." : "Normal Shift 08:00-17:00"}
                     </span>
                   </div>
                 </div>
@@ -1294,17 +1188,17 @@ export default function WorkOrderDetailPage() {
                               {isCompleted ? (
                                 <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[10.5px] font-bold text-emerald-700">
                                   <CheckCircle2 className="h-3 w-3" />
-                                  <span>{lang === "th" ? "เสร็จสิ้น" : "Completed"}</span>
+                                  <span>{lang === "th" ? "เน€เธชเธฃเนเธเธชเธดเนเธ" : "Completed"}</span>
                                 </span>
                               ) : isInProgress ? (
                                 <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/15 border border-sky-500/30 px-2 py-0.5 text-[10.5px] font-semibold text-sky-700">
                                   <Clock className="h-3 w-3" />
-                                  <span>{lang === "th" ? "ยังทำต่อ (In Progress)" : "In Progress"}</span>
+                                  <span>{lang === "th" ? "เธขเธฑเธเธ—เธณเธ•เนเธญ (In Progress)" : "In Progress"}</span>
                                 </span>
                               ) : (
                                 <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 text-[10.5px] font-semibold text-amber-700">
                                   <Clock className="h-3 w-3" />
-                                  <span>{lang === "th" ? "รอดำเนินงาน" : "Scheduled"}</span>
+                                  <span>{lang === "th" ? "เธฃเธญเธ”เธณเน€เธเธดเธเธเธฒเธ" : "Scheduled"}</span>
                                 </span>
                               )}
                               <button
@@ -1312,16 +1206,16 @@ export default function WorkOrderDetailPage() {
                                 onClick={async () => {
                                   try {
                                     await navigator.clipboard.writeText(jobCode);
-                                    toast.success(lang === "th" ? `คัดลอก Job Code: ${jobCode}` : `Copied: ${jobCode}`);
+                                    toast.success(lang === "th" ? `เธเธฑเธ”เธฅเธญเธ Job Code: ${jobCode}` : `Copied: ${jobCode}`);
                                   } catch {
-                                    toast.error(lang === "th" ? "ไม่สามารถคัดลอกได้" : "Failed to copy to clipboard");
+                                    toast.error(lang === "th" ? "เนเธกเนเธชเธฒเธกเธฒเธฃเธ–เธเธฑเธ”เธฅเธญเธเนเธ”เน" : "Failed to copy to clipboard");
                                   }
                                 }}
                                 className="inline-flex items-center gap-1 rounded border border-line bg-surface px-1.5 py-0.5 text-[10px] font-semibold text-ink-muted hover:text-ink hover:border-focus-ring/60 transition cursor-pointer shadow-2xs"
-                                title={lang === "th" ? "คัดลอก Job Code" : "Copy Job Code"}
+                                title={lang === "th" ? "เธเธฑเธ”เธฅเธญเธ Job Code" : "Copy Job Code"}
                               >
                                 <Copy className="h-3 w-3" />
-                                <span>{lang === "th" ? "คัดลอก" : "Copy"}</span>
+                                <span>{lang === "th" ? "เธเธฑเธ”เธฅเธญเธ" : "Copy"}</span>
                               </button>
                             </div>
                           </div>
@@ -1345,7 +1239,7 @@ export default function WorkOrderDetailPage() {
                                   )}
                                 </h4>
                                 <div className="flex items-center gap-1.5 text-[11.5px] text-ink-muted truncate">
-                                  <span className="font-medium text-accent">#{slot.employeeCode} · {roleLabel}</span>
+                                  <span className="font-medium text-accent">#{slot.employeeCode} ยท {roleLabel}</span>
                                 </div>
                               </div>
                             </div>
@@ -1360,18 +1254,18 @@ export default function WorkOrderDetailPage() {
                                     )}
                                     title={
                                       lang === "th"
-                                        ? "รายงานถูกอนุมัติแล้ว — หากต้องการแก้ไขให้กดส่งกลับแก้ไข (Request Revision) ที่รายงาน"
-                                        : "Report is approved — use Request Revision on the report to unlock editing"
+                                        ? "เธฃเธฒเธขเธเธฒเธเธ–เธนเธเธญเธเธธเธกเธฑเธ•เธดเนเธฅเนเธง โ€” เธซเธฒเธเธ•เนเธญเธเธเธฒเธฃเนเธเนเนเธเนเธซเนเธเธ”เธชเนเธเธเธฅเธฑเธเนเธเนเนเธ (Request Revision) เธ—เธตเนเธฃเธฒเธขเธเธฒเธ"
+                                        : "Report is approved โ€” use Request Revision on the report to unlock editing"
                                     }
                                   >
                                     {lang === "th"
                                       ? disp.status === "scheduled"
-                                        ? "ตามกำหนดการ"
+                                        ? "เธ•เธฒเธกเธเธณเธซเธเธ”เธเธฒเธฃ"
                                         : disp.status === "in_progress"
-                                          ? "กำลังทำ"
+                                          ? "เธเธณเธฅเธฑเธเธ—เธณ"
                                           : disp.status === "completed"
-                                            ? "เสร็จสิ้น"
-                                            : "ยกเลิก"
+                                            ? "เน€เธชเธฃเนเธเธชเธดเนเธ"
+                                            : "เธขเธเน€เธฅเธดเธ"
                                       : disp.status === "scheduled"
                                         ? "Scheduled"
                                         : disp.status === "in_progress"
@@ -1390,10 +1284,10 @@ export default function WorkOrderDetailPage() {
                                       DISPATCH_STATUS_LABELS[disp.status as DispatchStatus]?.color || "bg-chrome text-ink",
                                     )}
                                   >
-                                    <option value="scheduled">{lang === "th" ? "ตามกำหนดการ" : "Scheduled"}</option>
-                                    <option value="in_progress">{lang === "th" ? "กำลังทำ" : "In Progress"}</option>
-                                    <option value="completed">{lang === "th" ? "เสร็จสิ้น" : "Completed"}</option>
-                                    <option value="cancelled">{lang === "th" ? "ยกเลิก" : "Cancelled"}</option>
+                                    <option value="scheduled">{lang === "th" ? "เธ•เธฒเธกเธเธณเธซเธเธ”เธเธฒเธฃ" : "Scheduled"}</option>
+                                    <option value="in_progress">{lang === "th" ? "เธเธณเธฅเธฑเธเธ—เธณ" : "In Progress"}</option>
+                                    <option value="completed">{lang === "th" ? "เน€เธชเธฃเนเธเธชเธดเนเธ" : "Completed"}</option>
+                                    <option value="cancelled">{lang === "th" ? "เธขเธเน€เธฅเธดเธ" : "Cancelled"}</option>
                                   </select>
                                 )
                               ) : (
@@ -1403,7 +1297,7 @@ export default function WorkOrderDetailPage() {
                                     ? "bg-emerald-500/10 text-emerald-700 border-emerald-300/40"
                                     : "bg-amber-500/10 text-amber-700 border-amber-300/40"
                                 )}>
-                                  {isCompleted ? (lang === "th" ? "ส่งงานแล้ว" : "Submitted") : (lang === "th" ? "ช่างตามใบงาน" : "Assigned")}
+                                  {isCompleted ? (lang === "th" ? "เธชเนเธเธเธฒเธเนเธฅเนเธง" : "Submitted") : (lang === "th" ? "เธเนเธฒเธเธ•เธฒเธกเนเธเธเธฒเธ" : "Assigned")}
                                 </span>
                               )}
                             </div>
@@ -1419,7 +1313,7 @@ export default function WorkOrderDetailPage() {
                             )}
                             <div className="inline-flex items-center gap-1.5 rounded-(--radius-sm) border border-line bg-chrome px-2.5 py-1 text-[12px] font-mono font-semibold text-ink">
                               <Clock className="h-3.5 w-3.5 text-accent" />
-                              <span>{slot.startTime} - {slot.endTime}{lang === "th" ? " น." : ""}</span>
+                              <span>{slot.startTime} - {slot.endTime}{lang === "th" ? " เธ." : ""}</span>
                               <span className="text-[11px] font-normal text-ink-muted">({slot.hours} {t.common.hours})</span>
                             </div>
                             <span className="inline-flex items-center gap-1 rounded bg-surface border border-line/70 px-2 py-0.5 text-[11px] font-medium text-ink-muted">
@@ -1430,7 +1324,7 @@ export default function WorkOrderDetailPage() {
                           {/* If technician already submitted report, show summary findings */}
                           {slot.report && (() => {
                             const parsedPreview = parseTechnicianReportDescription(slot.report.workDescription);
-                            const previewSummary = parsedPreview.summary || slot.report.findings || slot.report.workDescription || "ส่งมอบงานเรียบร้อย";
+                            const previewSummary = parsedPreview.summary || slot.report.findings || slot.report.workDescription || "เธชเนเธเธกเธญเธเธเธฒเธเน€เธฃเธตเธขเธเธฃเนเธญเธข";
                             const previewLate = parsedPreview.lateMinutes ?? slot.report.lateMinutes ?? null;
                             const submittedAtText = formatSubmittedAt(slot.report.createdAt) || slot.report.date;
                             const reportStatus = slot.report.status;
@@ -1438,16 +1332,16 @@ export default function WorkOrderDetailPage() {
                             const isApprovedReport = reportStatus === "approved" || reportStatus === "invoiced";
                             const reportStatusBadge = isDraftReport
                               ? {
-                                  label: lang === "th" ? "รอแก้ไข (Draft)" : "Revision Required",
+                                  label: lang === "th" ? "เธฃเธญเนเธเนเนเธ (Draft)" : "Revision Required",
                                   cls: "border-amber-300 bg-amber-100 text-amber-800",
                                 }
                               : isApprovedReport
                                 ? {
-                                    label: lang === "th" ? "อนุมัติแล้ว" : "Approved",
+                                    label: lang === "th" ? "เธญเธเธธเธกเธฑเธ•เธดเนเธฅเนเธง" : "Approved",
                                     cls: "border-emerald-300 bg-emerald-100 text-emerald-800",
                                   }
                                 : {
-                                    label: lang === "th" ? "รอตรวจ" : "Pending Review",
+                                    label: lang === "th" ? "เธฃเธญเธ•เธฃเธงเธ" : "Pending Review",
                                     cls: "border-sky-300 bg-sky-100 text-sky-800",
                                   };
                             return (
@@ -1474,7 +1368,7 @@ export default function WorkOrderDetailPage() {
                                         isDraftReport ? "text-amber-600" : "text-emerald-600",
                                       )}
                                     />
-                                    <span className="truncate">{lang === "th" ? "บันทึกผลการปฏิบัติงานจริง (แอปมือถือ):" : "Field Report Findings:"}</span>
+                                    <span className="truncate">{lang === "th" ? "เธเธฑเธเธ—เธถเธเธเธฅเธเธฒเธฃเธเธเธดเธเธฑเธ•เธดเธเธฒเธเธเธฃเธดเธ (เนเธญเธเธกเธทเธญเธ–เธทเธญ):" : "Field Report Findings:"}</span>
                                   </span>
                                   <div className="flex items-center gap-1.5 shrink-0">
                                     <span className={cn("rounded border px-1.5 py-0.2 text-[10px] font-bold", reportStatusBadge.cls)}>
@@ -1482,7 +1376,7 @@ export default function WorkOrderDetailPage() {
                                     </span>
                                     {previewLate !== null && (
                                       <span className="rounded bg-red-500/15 border border-red-500/30 px-1.5 py-0.2 text-[10px] font-bold text-red-700 dark:text-red-300">
-                                        {lang === "th" ? `ช้า +${previewLate} นาที` : `+${previewLate}m late`}
+                                        {lang === "th" ? `เธเนเธฒ +${previewLate} เธเธฒเธ—เธต` : `+${previewLate}m late`}
                                       </span>
                                     )}
                                     {slot.report.reportNumber && (
@@ -1507,7 +1401,7 @@ export default function WorkOrderDetailPage() {
                                       isDraftReport ? "text-amber-700/80" : "text-emerald-700/80",
                                     )}
                                   >
-                                    {lang === "th" ? `ส่งรายงานเมื่อ: ${submittedAtText}` : `Submitted: ${submittedAtText}`}
+                                    {lang === "th" ? `เธชเนเธเธฃเธฒเธขเธเธฒเธเน€เธกเธทเนเธญ: ${submittedAtText}` : `Submitted: ${submittedAtText}`}
                                   </div>
                                 )}
                               </div>
@@ -1517,7 +1411,7 @@ export default function WorkOrderDetailPage() {
                           {disp?.taskDescription && (
                             <div className="mt-3 rounded-(--radius-sm) border border-line/80 bg-surface-subtle/60 px-2.5 py-2 text-[12px]">
                               <div className="text-[10.5px] font-bold uppercase tracking-wider text-accent mb-0.5">
-                                {lang === "th" ? "คำสั่งงาน / สิ่งที่ต้องทำ:" : "Task Instructions:"}
+                                {lang === "th" ? "เธเธณเธชเธฑเนเธเธเธฒเธ / เธชเธดเนเธเธ—เธตเนเธ•เนเธญเธเธ—เธณ:" : "Task Instructions:"}
                               </div>
                               <p className="text-ink line-clamp-2 leading-relaxed">
                                 {disp.taskDescription}
@@ -1535,10 +1429,10 @@ export default function WorkOrderDetailPage() {
                                 <span>
                                   {slot.report?.status === "invoiced"
                                     ? lang === "th"
-                                      ? "ออกบิลแล้ว (ล็อกถาวร)"
+                                      ? "เธญเธญเธเธเธดเธฅเนเธฅเนเธง (เธฅเนเธญเธเธ–เธฒเธงเธฃ)"
                                       : "Invoiced (locked)"
                                     : lang === "th"
-                                      ? "อนุมัติรายงานแล้ว (ล็อกการแก้ไข)"
+                                      ? "เธญเธเธธเธกเธฑเธ•เธดเธฃเธฒเธขเธเธฒเธเนเธฅเนเธง (เธฅเนเธญเธเธเธฒเธฃเนเธเนเนเธ)"
                                       : "Report approved (locked)"}
                                 </span>
                               </span>
@@ -1546,20 +1440,20 @@ export default function WorkOrderDetailPage() {
                                 <Link
                                   to={`/reports/${slot.report.id}`}
                                   className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-ink-muted hover:text-accent px-1.5 py-1"
-                                  title={lang === "th" ? "เปิดหน้ารายงานฉบับเต็ม" : "Open full report"}
+                                  title={lang === "th" ? "เน€เธเธดเธ”เธซเธเนเธฒเธฃเธฒเธขเธเธฒเธเธเธเธฑเธเน€เธ•เนเธก" : "Open full report"}
                                 >
                                   <ExternalLink className="h-3.5 w-3.5" />
-                                  <span>{lang === "th" ? "ดูรายงาน" : "Report"}</span>
+                                  <span>{lang === "th" ? "เธ”เธนเธฃเธฒเธขเธเธฒเธ" : "Report"}</span>
                                 </Link>
                               ) : (
                                 <button
                                   type="button"
                                   onClick={() => setActiveTab("qc")}
                                   className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-ink-muted hover:text-accent cursor-pointer px-1.5 py-1"
-                                  title={lang === "th" ? "ไปที่รายงานเพื่อดูหรือส่งกลับแก้ไข" : "Go to report"}
+                                  title={lang === "th" ? "เนเธเธ—เธตเนเธฃเธฒเธขเธเธฒเธเน€เธเธทเนเธญเธ”เธนเธซเธฃเธทเธญเธชเนเธเธเธฅเธฑเธเนเธเนเนเธ" : "Go to report"}
                                 >
                                   <ExternalLink className="h-3.5 w-3.5" />
-                                  <span>{lang === "th" ? "ดูรายงาน" : "Report"}</span>
+                                  <span>{lang === "th" ? "เธ”เธนเธฃเธฒเธขเธเธฒเธ" : "Report"}</span>
                                 </button>
                               )}
                             </div>
@@ -1571,10 +1465,10 @@ export default function WorkOrderDetailPage() {
                                     type="button"
                                     onClick={() => openEditDispatch(disp)}
                                     className="inline-flex items-center gap-1.5 rounded-(--radius-sm) bg-accent-tint/60 px-2.5 py-1 text-[12px] font-semibold text-accent hover:bg-accent hover:text-white transition cursor-pointer"
-                                    title={lang === "th" ? "คลิกเพื่อปรับแก้งานและเวลาช่าง" : "Edit assigned task and time"}
+                                    title={lang === "th" ? "เธเธฅเธดเธเน€เธเธทเนเธญเธเธฃเธฑเธเนเธเนเธเธฒเธเนเธฅเธฐเน€เธงเธฅเธฒเธเนเธฒเธ" : "Edit assigned task and time"}
                                   >
                                     <Pencil className="h-3.5 w-3.5" />
-                                    <span>{lang === "th" ? "ปรับแก้งาน & เวลา" : "Edit Task & Time"}</span>
+                                    <span>{lang === "th" ? "เธเธฃเธฑเธเนเธเนเธเธฒเธ & เน€เธงเธฅเธฒ" : "Edit Task & Time"}</span>
                                   </button>
                                 )}
                                 {canCreateDispatch && (
@@ -1583,10 +1477,10 @@ export default function WorkOrderDetailPage() {
                                     disabled={duplicatingDispatchId === disp.id}
                                     onClick={() => void handleRepeatNextDay(disp)}
                                     className="inline-flex items-center gap-1 rounded-(--radius-sm) border border-line bg-surface px-2 py-1 text-[11.5px] font-semibold text-ink-muted hover:border-accent/50 hover:text-accent transition cursor-pointer disabled:opacity-50"
-                                    title={lang === "th" ? "จ่ายงานซ้ำไปวันถัดไป (+1 วัน)" : "Repeat this shift for the next day (+1d)"}
+                                    title={lang === "th" ? "เธเนเธฒเธขเธเธฒเธเธเนเธณเนเธเธงเธฑเธเธ–เธฑเธ”เนเธ (+1 เธงเธฑเธ)" : "Repeat this shift for the next day (+1d)"}
                                   >
                                     <Copy className="h-3 w-3" />
-                                    <span>{lang === "th" ? "+1 วัน" : "+1d"}</span>
+                                    <span>{lang === "th" ? "+1 เธงเธฑเธ" : "+1d"}</span>
                                   </button>
                                 )}
                               </div>
@@ -1602,8 +1496,8 @@ export default function WorkOrderDetailPage() {
                                       <Trash2 className="h-3.5 w-3.5" />
                                     </button>
                                   }
-                                  title={lang === "th" ? "ลบการมอบหมายงานนี้?" : "Remove this dispatch?"}
-                                  description={lang === "th" ? "ต้องการยกเลิกช่วงเวลาของช่างคนนี้ใช่หรือไม่" : "Are you sure you want to remove this shift?"}
+                                  title={lang === "th" ? "เธฅเธเธเธฒเธฃเธกเธญเธเธซเธกเธฒเธขเธเธฒเธเธเธตเน?" : "Remove this dispatch?"}
+                                  description={lang === "th" ? "เธ•เนเธญเธเธเธฒเธฃเธขเธเน€เธฅเธดเธเธเนเธงเธเน€เธงเธฅเธฒเธเธญเธเธเนเธฒเธเธเธเธเธตเนเนเธเนเธซเธฃเธทเธญเนเธกเน" : "Are you sure you want to remove this shift?"}
                                   onConfirm={() => handleDeleteDispatch(disp.id)}
                                 />
                               )}
@@ -1615,10 +1509,10 @@ export default function WorkOrderDetailPage() {
                                   type="button"
                                   onClick={() => openNewDispatchForTech(slot.technicianId)}
                                   className="inline-flex items-center gap-1.5 rounded-(--radius-sm) bg-accent-tint/60 px-2.5 py-1 text-[12px] font-semibold text-accent hover:bg-accent hover:text-white transition cursor-pointer"
-                                  title={lang === "th" ? "คลิกเพื่อกำหนดวันที่และเวลาทำงาน" : "Set date and working hours"}
+                                  title={lang === "th" ? "เธเธฅเธดเธเน€เธเธทเนเธญเธเธณเธซเธเธ”เธงเธฑเธเธ—เธตเนเนเธฅเธฐเน€เธงเธฅเธฒเธ—เธณเธเธฒเธ" : "Set date and working hours"}
                                 >
                                   <Pencil className="h-3.5 w-3.5" />
-                                  <span>{lang === "th" ? "ปรับแก้งาน & เวลา" : "Edit Task & Time"}</span>
+                                  <span>{lang === "th" ? "เธเธฃเธฑเธเนเธเนเธเธฒเธ & เน€เธงเธฅเธฒ" : "Edit Task & Time"}</span>
                                 </button>
                               ) : (
                                 <span />
@@ -1629,10 +1523,10 @@ export default function WorkOrderDetailPage() {
                                   type="button"
                                   onClick={() => setActiveTab("qc")}
                                   className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-ink-muted hover:text-accent cursor-pointer px-1.5 py-1"
-                                  title={lang === "th" ? "ดูรายละเอียดการลงนามและรายงานช่าง" : "View Field Sign-off & Report"}
+                                  title={lang === "th" ? "เธ”เธนเธฃเธฒเธขเธฅเธฐเน€เธญเธตเธขเธ”เธเธฒเธฃเธฅเธเธเธฒเธกเนเธฅเธฐเธฃเธฒเธขเธเธฒเธเธเนเธฒเธ" : "View Field Sign-off & Report"}
                                 >
                                   <ExternalLink className="h-3.5 w-3.5" />
-                                  <span>{lang === "th" ? "ดูรายงาน" : "Report"}</span>
+                                  <span>{lang === "th" ? "เธ”เธนเธฃเธฒเธขเธเธฒเธ" : "Report"}</span>
                                 </button>
                                 {slot.technicianId &&
                                   !isCompleted &&
@@ -1642,13 +1536,13 @@ export default function WorkOrderDetailPage() {
                                       <button
                                         type="button"
                                         className="rounded p-1 text-ink-faint hover:bg-danger-tint hover:text-danger cursor-pointer"
-                                        title={lang === "th" ? "นำช่างออกจากใบงาน" : "Remove technician"}
+                                        title={lang === "th" ? "เธเธณเธเนเธฒเธเธญเธญเธเธเธฒเธเนเธเธเธฒเธ" : "Remove technician"}
                                       >
                                         <Trash2 className="h-3.5 w-3.5" />
                                       </button>
                                     }
-                                    title={lang === "th" ? "นำช่างออกจากใบงานนี้?" : "Remove technician from work order?"}
-                                    description={lang === "th" ? `ต้องการนำ ${slot.technicianName} ออกจากใบสั่งงานนี้ใช่หรือไม่` : `Remove ${slot.technicianName} from this work order?`}
+                                    title={lang === "th" ? "เธเธณเธเนเธฒเธเธญเธญเธเธเธฒเธเนเธเธเธฒเธเธเธตเน?" : "Remove technician from work order?"}
+                                    description={lang === "th" ? `เธ•เนเธญเธเธเธฒเธฃเธเธณ ${slot.technicianName} เธญเธญเธเธเธฒเธเนเธเธชเธฑเนเธเธเธฒเธเธเธตเนเนเธเนเธซเธฃเธทเธญเนเธกเน` : `Remove ${slot.technicianName} from this work order?`}
                                     onConfirm={() => handleRemoveAssignedTech(slot.technicianId)}
                                   />
                                 )}
@@ -1672,11 +1566,11 @@ export default function WorkOrderDetailPage() {
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-line pb-4">
                 <div>
                   <h3 className="font-display text-[17px] font-bold text-ink">
-                    {lang === "th" ? "ขอบเขตงานและรายละเอียด" : "Work Scope & Details"}
+                    {lang === "th" ? "เธเธญเธเน€เธเธ•เธเธฒเธเนเธฅเธฐเธฃเธฒเธขเธฅเธฐเน€เธญเธตเธขเธ”" : "Work Scope & Details"}
                   </h3>
                   <p className="mt-0.5 text-[12px] text-ink-muted">
                     {lang === "th"
-                      ? "รายละเอียดงานซ่อม หมายเหตุ และข้อมูลส่งต่อทีมช่างและ QC"
+                      ? "เธฃเธฒเธขเธฅเธฐเน€เธญเธตเธขเธ”เธเธฒเธเธเนเธญเธก เธซเธกเธฒเธขเน€เธซเธ•เธธ เนเธฅเธฐเธเนเธญเธกเธนเธฅเธชเนเธเธ•เนเธญเธ—เธตเธกเธเนเธฒเธเนเธฅเธฐ QC"
                       : "Technical scope, remarks, and instructions for technicians & QC"}
                   </p>
                 </div>
@@ -1689,7 +1583,7 @@ export default function WorkOrderDetailPage() {
                     className="gap-1.5 border border-line bg-chrome hover:bg-chrome/80 shrink-0"
                   >
                     <Pencil className="h-3.5 w-3.5 text-teal-700" />
-                    <span>{lang === "th" ? "แก้ไขขอบเขตงาน" : "Edit Scope"}</span>
+                    <span>{lang === "th" ? "เนเธเนเนเธเธเธญเธเน€เธเธ•เธเธฒเธ" : "Edit Scope"}</span>
                   </Button>
                 )}
               </div>
@@ -1697,24 +1591,24 @@ export default function WorkOrderDetailPage() {
               <div className="flex flex-wrap items-center gap-x-8 gap-y-3 rounded-lg border border-line/70 bg-canvas px-4 py-3">
                 <div>
                   <span className="block text-[10.5px] font-semibold uppercase tracking-wider text-ink-muted">
-                    {lang === "th" ? "ประเภทงาน" : "Work Type"}
+                    {lang === "th" ? "เธเธฃเธฐเน€เธ เธ—เธเธฒเธ" : "Work Type"}
                   </span>
                   <span className="mt-0.5 block text-[13.5px] font-semibold text-ink">
-                    {workTypeName ?? (lang === "th" ? "งานซ่อมทั่วไป" : "Standard Work Type")}
+                    {workTypeName ?? (lang === "th" ? "เธเธฒเธเธเนเธญเธกเธ—เธฑเนเธงเนเธ" : "Standard Work Type")}
                   </span>
                 </div>
 
                 <div>
                   <span className="block text-[10.5px] font-semibold uppercase tracking-wider text-ink-muted">
-                    {lang === "th" ? "การคิดค่าบริการ" : "Billing"}
+                    {lang === "th" ? "เธเธฒเธฃเธเธดเธ”เธเนเธฒเธเธฃเธดเธเธฒเธฃ" : "Billing"}
                   </span>
                   <span className="mt-0.5 inline-block rounded-full border border-teal-200 bg-teal-50 px-2 py-0.5 text-[11px] font-semibold text-teal-800">
                     {workOrder.billable
                       ? lang === "th"
-                        ? "คิดค่าบริการ (Billable)"
+                        ? "เธเธดเธ”เธเนเธฒเธเธฃเธดเธเธฒเธฃ (Billable)"
                         : "Billable"
                       : lang === "th"
-                        ? "ไม่คิดค่าบริการ"
+                        ? "เนเธกเนเธเธดเธ”เธเนเธฒเธเธฃเธดเธเธฒเธฃ"
                         : "Non-billable"}
                   </span>
                 </div>
@@ -1722,7 +1616,7 @@ export default function WorkOrderDetailPage() {
                 {jobSystemLabel && (
                   <div>
                     <span className="block text-[10.5px] font-semibold uppercase tracking-wider text-ink-muted">
-                      {lang === "th" ? "ระบบของเรือ" : "Ship System"}
+                      {lang === "th" ? "เธฃเธฐเธเธเธเธญเธเน€เธฃเธทเธญ" : "Ship System"}
                     </span>
                     <span className="mt-0.5 block text-[13.5px] font-semibold text-ink">{jobSystemLabel}</span>
                   </div>
@@ -1731,7 +1625,7 @@ export default function WorkOrderDetailPage() {
                 {workNatureLabel && (
                   <div>
                     <span className="block text-[10.5px] font-semibold uppercase tracking-wider text-ink-muted">
-                      {lang === "th" ? "ลักษณะงาน" : "Work Nature"}
+                      {lang === "th" ? "เธฅเธฑเธเธฉเธ“เธฐเธเธฒเธ" : "Work Nature"}
                     </span>
                     <span className="mt-0.5 block text-[13.5px] font-semibold text-ink">{workNatureLabel}</span>
                   </div>
@@ -1743,17 +1637,17 @@ export default function WorkOrderDetailPage() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5 min-w-0">
                     <span className="text-[11.5px] font-semibold uppercase tracking-wider text-ink-muted">
-                      {lang === "th" ? "ความคืบหน้างาน" : "Work Progress"}
+                      {lang === "th" ? "เธเธงเธฒเธกเธเธทเธเธซเธเนเธฒเธเธฒเธ" : "Work Progress"}
                     </span>
                     <span className="font-mono text-[14px] font-bold text-teal-700">
                       {latestProgressUpdate?.progressPercent !== null &&
                       latestProgressUpdate?.progressPercent !== undefined
                         ? `${latestProgressUpdate.progressPercent}%`
-                        : "—"}
+                        : "โ€”"}
                     </span>
                     {latestProgressUpdate?.notes && (
                       <span className="truncate text-[12px] text-ink-muted max-w-[320px]">
-                        · {latestProgressUpdate.notes}
+                        ยท {latestProgressUpdate.notes}
                       </span>
                     )}
                   </div>
@@ -1766,7 +1660,7 @@ export default function WorkOrderDetailPage() {
                         className="cursor-pointer rounded-[6px] border border-line bg-surface px-2.5 py-1 text-[11.5px] font-medium text-ink-muted hover:text-ink transition"
                       >
                         {lang === "th"
-                          ? `ประวัติ (${progressUpdates.length})`
+                          ? `เธเธฃเธฐเธงเธฑเธ•เธด (${progressUpdates.length})`
                           : `History (${progressUpdates.length})`}
                       </button>
                     )}
@@ -1782,7 +1676,7 @@ export default function WorkOrderDetailPage() {
                         }}
                         className="h-7 px-2.5 text-[11.5px] border border-line"
                       >
-                        {lang === "th" ? "อัปเดต %" : "Update %"}
+                        {lang === "th" ? "เธญเธฑเธเน€เธ”เธ• %" : "Update %"}
                       </Button>
                     )}
                   </div>
@@ -1852,7 +1746,7 @@ export default function WorkOrderDetailPage() {
                         onChange={(e) => setProgressNoteInput(e.target.value)}
                         placeholder={
                           lang === "th"
-                            ? "หมายเหตุความคืบหน้า (ไม่บังคับ)..."
+                            ? "เธซเธกเธฒเธขเน€เธซเธ•เธธเธเธงเธฒเธกเธเธทเธเธซเธเนเธฒ (เนเธกเนเธเธฑเธเธเธฑเธ)..."
                             : "Progress note (optional)..."
                         }
                         className="h-8 text-[12.5px]"
@@ -1883,7 +1777,7 @@ export default function WorkOrderDetailPage() {
                               });
                               toast.success(
                                 lang === "th"
-                                  ? `บันทึกความคืบหน้า ${progressPercentInput}% เรียบร้อย`
+                                  ? `เธเธฑเธเธ—เธถเธเธเธงเธฒเธกเธเธทเธเธซเธเนเธฒ ${progressPercentInput}% เน€เธฃเธตเธขเธเธฃเนเธญเธข`
                                   : `Saved ${progressPercentInput}% progress`,
                               );
                               setProgressFormOpen(false);
@@ -1893,7 +1787,7 @@ export default function WorkOrderDetailPage() {
                                 err instanceof ApiError
                                   ? err.message
                                   : lang === "th"
-                                    ? "บันทึกความคืบหน้าไม่สำเร็จ"
+                                    ? "เธเธฑเธเธ—เธถเธเธเธงเธฒเธกเธเธทเธเธซเธเนเธฒเนเธกเนเธชเธณเน€เธฃเนเธ"
                                     : "Failed to save progress",
                               );
                             }
@@ -1902,7 +1796,7 @@ export default function WorkOrderDetailPage() {
                         >
                           {createWorkProgress.isPending
                             ? lang === "th"
-                              ? "กำลังบันทึก..."
+                              ? "เธเธณเธฅเธฑเธเธเธฑเธเธ—เธถเธ..."
                               : "Saving..."
                             : t.common.save}
                         </Button>
@@ -1917,10 +1811,10 @@ export default function WorkOrderDetailPage() {
                       const author =
                         teamMemberNameById.get(item.teamMemberId.toLowerCase()) ||
                         teamMemberNameById.get(item.createdBy.toLowerCase()) ||
-                        "—";
+                        "โ€”";
                       const dateLabel = item.occurredAt
                         ? item.occurredAt.slice(0, 16).replace("T", " ")
-                        : "—";
+                        : "โ€”";
                       return (
                         <div
                           key={item.id}
@@ -1928,12 +1822,12 @@ export default function WorkOrderDetailPage() {
                         >
                           <div className="flex items-center gap-2 min-w-0">
                             <span className="rounded bg-teal-50 border border-teal-200 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-teal-800">
-                              {item.progressPercent !== null ? `${item.progressPercent}%` : "—"}
+                              {item.progressPercent !== null ? `${item.progressPercent}%` : "โ€”"}
                             </span>
                             <span className="font-medium text-ink">{author}</span>
                             {item.notes && (
                               <span className="truncate text-ink-muted max-w-[360px]">
-                                — {item.notes}
+                                โ€” {item.notes}
                               </span>
                             )}
                           </div>
@@ -1948,10 +1842,10 @@ export default function WorkOrderDetailPage() {
               <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
                 <div>
                   <label className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
-                    {lang === "th" ? "คำอธิบายงาน" : "Description"}
+                    {lang === "th" ? "เธเธณเธญเธเธดเธเธฒเธขเธเธฒเธ" : "Description"}
                   </label>
                   <p className="mt-1.5 text-[13px] text-ink-muted whitespace-pre-wrap leading-relaxed">
-                    {workOrder.description || (lang === "th" ? "ไม่มีคำอธิบายเพิ่มเติม" : "No description provided.")}
+                    {workOrder.description || (lang === "th" ? "เนเธกเนเธกเธตเธเธณเธญเธเธดเธเธฒเธขเน€เธเธดเนเธกเน€เธ•เธดเธก" : "No description provided.")}
                   </p>
                 </div>
 
@@ -1960,33 +1854,33 @@ export default function WorkOrderDetailPage() {
                     {t.common.notes}
                   </label>
                   <p className="mt-1.5 text-[13px] text-ink-muted whitespace-pre-wrap leading-relaxed">
-                    {workOrder.notes || (lang === "th" ? "ไม่มีหมายเหตุ" : "No notes.")}
+                    {workOrder.notes || (lang === "th" ? "เนเธกเนเธกเธตเธซเธกเธฒเธขเน€เธซเธ•เธธ" : "No notes.")}
                   </p>
                 </div>
               </div>
             </div>
 
-            {/* Live Work Sessions (hr.work_sessions — Check-in / Check-out from Mobile App) */}
+            {/* Live Work Sessions (hr.work_sessions โ€” Check-in / Check-out from Mobile App) */}
             <div className="rounded-xl border border-line/90 bg-surface/95 p-6 shadow-[0_2px_12px_rgba(11,27,51,0.045)]">
               <div className="flex items-center justify-between gap-2 mb-4">
                 <div>
                   <h3 className="font-display text-[16px] font-semibold text-ink">
-                    {lang === "th" ? "ประวัติการลงเวลาทำงานจริง (Work Sessions)" : "Work Sessions (Check-In / Check-Out)"}
+                    {lang === "th" ? "เธเธฃเธฐเธงเธฑเธ•เธดเธเธฒเธฃเธฅเธเน€เธงเธฅเธฒเธ—เธณเธเธฒเธเธเธฃเธดเธ (Work Sessions)" : "Work Sessions (Check-In / Check-Out)"}
                   </h3>
                   <p className="text-[12px] text-ink-muted">
                     {lang === "th"
-                      ? "ดึงตรงจากตาราง hr.work_sessions — แสดงรอบการเข้า-ออกงานจริงของช่างจากแอป"
-                      : "Live records from hr.work_sessions — technician check-in and check-out history"}
+                      ? "เธ”เธถเธเธ•เธฃเธเธเธฒเธเธ•เธฒเธฃเธฒเธ hr.work_sessions โ€” เนเธชเธ”เธเธฃเธญเธเธเธฒเธฃเน€เธเนเธฒ-เธญเธญเธเธเธฒเธเธเธฃเธดเธเธเธญเธเธเนเธฒเธเธเธฒเธเนเธญเธ"
+                      : "Live records from hr.work_sessions โ€” technician check-in and check-out history"}
                   </p>
                 </div>
                 <span className="rounded-full bg-teal-50 border border-teal-200 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-teal-800">
-                  {workSessions.length} {lang === "th" ? "รอบ" : "sessions"}
+                  {workSessions.length} {lang === "th" ? "เธฃเธญเธ" : "sessions"}
                 </span>
               </div>
 
               {workSessions.length === 0 ? (
                 <div className="rounded-(--radius-md) border border-dashed border-line bg-chrome/30 py-8 text-center text-[13px] text-ink-muted">
-                  {lang === "th" ? "ยังไม่มีประวัติการเช็กอินทำงานในใบสั่งงานนี้" : "No check-in sessions recorded for this work order yet."}
+                  {lang === "th" ? "เธขเธฑเธเนเธกเนเธกเธตเธเธฃเธฐเธงเธฑเธ•เธดเธเธฒเธฃเน€เธเนเธเธญเธดเธเธ—เธณเธเธฒเธเนเธเนเธเธชเธฑเนเธเธเธฒเธเธเธตเน" : "No check-in sessions recorded for this work order yet."}
                 </div>
               ) : (
                 <div className="overflow-x-auto rounded-lg border border-line">
@@ -1994,12 +1888,12 @@ export default function WorkOrderDetailPage() {
                     <thead className="border-b border-line bg-chrome/60 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
                       <tr>
                         <th className="px-3 py-2.5">Session</th>
-                        <th className="px-3 py-2.5">{lang === "th" ? "ช่าง" : "Technician"}</th>
-                        <th className="px-3 py-2.5">{lang === "th" ? "เวลาเข้า (Check In)" : "Check In"}</th>
-                        <th className="px-3 py-2.5">{lang === "th" ? "เวลาออก (Check Out)" : "Check Out"}</th>
-                        <th className="px-3 py-2.5">{lang === "th" ? "ระยะเวลา" : "Duration"}</th>
-                        <th className="px-3 py-2.5">{lang === "th" ? "สถานะ" : "Session Status"}</th>
-                        <th className="px-3 py-2.5">{lang === "th" ? "รายงาน" : "Report"}</th>
+                        <th className="px-3 py-2.5">{lang === "th" ? "เธเนเธฒเธ" : "Technician"}</th>
+                        <th className="px-3 py-2.5">{lang === "th" ? "เน€เธงเธฅเธฒเน€เธเนเธฒ (Check In)" : "Check In"}</th>
+                        <th className="px-3 py-2.5">{lang === "th" ? "เน€เธงเธฅเธฒเธญเธญเธ (Check Out)" : "Check Out"}</th>
+                        <th className="px-3 py-2.5">{lang === "th" ? "เธฃเธฐเธขเธฐเน€เธงเธฅเธฒ" : "Duration"}</th>
+                        <th className="px-3 py-2.5">{lang === "th" ? "เธชเธ–เธฒเธเธฐ" : "Session Status"}</th>
+                        <th className="px-3 py-2.5">{lang === "th" ? "เธฃเธฒเธขเธเธฒเธ" : "Report"}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-line">
@@ -2010,7 +1904,7 @@ export default function WorkOrderDetailPage() {
                           (techId
                             ? `TECH-${techId.slice(0, 4).toUpperCase()}`
                             : lang === "th"
-                              ? "ช่างเทคนิค"
+                              ? "เธเนเธฒเธเน€เธ—เธเธเธดเธ"
                               : "Technician");
                         const startMs = new Date(ws.checkInAt).getTime();
                         const endMs = ws.checkOutAt ? new Date(ws.checkOutAt).getTime() : NaN;
@@ -2046,7 +1940,7 @@ export default function WorkOrderDetailPage() {
                               )}
                             </td>
                             <td className="px-3 py-2.5 font-mono text-[12px] text-ink-muted">
-                              <div>{ws.checkOutAt ? formatSubmittedAt(ws.checkOutAt) : "—"}</div>
+                              <div>{ws.checkOutAt ? formatSubmittedAt(ws.checkOutAt) : "โ€”"}</div>
                               {checkOutGpsUrl && (
                                 <a
                                   href={checkOutGpsUrl}
@@ -2060,7 +1954,7 @@ export default function WorkOrderDetailPage() {
                               )}
                             </td>
                             <td className="px-3 py-2.5 font-mono text-[12px] text-ink">
-                              {durationHrs !== null ? `${durationHrs}h` : "—"}
+                              {durationHrs !== null ? `${durationHrs}h` : "โ€”"}
                             </td>
                             <td className="px-3 py-2.5">
                               <div className="flex flex-wrap items-center gap-1.5">
@@ -2080,7 +1974,7 @@ export default function WorkOrderDetailPage() {
                                   <span
                                     title={
                                       lang === "th"
-                                        ? "ระบบเช็กเอาต์ให้อัตโนมัติ"
+                                        ? "เธฃเธฐเธเธเน€เธเนเธเน€เธญเธฒเธ•เนเนเธซเนเธญเธฑเธ•เนเธเธกเธฑเธ•เธด"
                                         : "Auto checked out by system"
                                     }
                                     className="inline-flex items-center rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800"
@@ -2096,10 +1990,10 @@ export default function WorkOrderDetailPage() {
                                   to={`/reports/${linkedReport.id}`}
                                   className="inline-flex items-center gap-1 text-[12px] font-semibold text-teal-700 hover:underline"
                                 >
-                                  {lang === "th" ? "ดูรายงาน →" : "View Report →"}
+                                  {lang === "th" ? "เธ”เธนเธฃเธฒเธขเธเธฒเธ โ’" : "View Report โ’"}
                                 </Link>
                               ) : (
-                                <span className="text-[12px] text-ink-faint">—</span>
+                                <span className="text-[12px] text-ink-faint">โ€”</span>
                               )}
                             </td>
                           </tr>
@@ -2115,392 +2009,11 @@ export default function WorkOrderDetailPage() {
 
         {/* TAB 3: JOB PARTS & MATERIALS (Warehouse Integration Ready) */}
         {activeTab === "parts" && (
-          jobParts.length === 0 || isJobPartsUnavailable ? (
             <WarehouseRequisitionPanel
               workOrderNumber={workOrder.number}
-              defaultNote={`${workOrder.number} · ${workOrder.title}`}
+              defaultNote={`${workOrder.number} ยท ${workOrder.title}`}
               assignedTechnicians={assignedTechnicianNames}
             />
-          ) : (
-            <div className="space-y-6">
-              {/* External Warehouse Integration Readiness Banner */}
-            <div className="rounded-(--radius-lg) border border-accent/30 bg-linear-to-r from-accent-tint/40 via-surface to-surface p-5 shadow-xs">
-              <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 border border-emerald-300/40">
-                      <Globe className="h-3 w-3" />
-                      {lang === "th" ? "operations.job_parts (v49)" : "operations.job_parts (v49)"}
-                    </span>
-                    <span className="font-mono text-[11px] text-ink-muted">
-                      REQ-NO: <strong className="text-ink">REQ-{workOrder.number}</strong>
-                    </span>
-                  </div>
-
-                  <h3 className="mt-2 font-display text-[18px] font-bold text-ink">
-                    {lang === "th" ? "รายการขอเบิกอะไหล่ประจำใบสั่งงาน" : "Work Order Parts & Materials Requisition"}
-                  </h3>
-                  <p className="mt-1 text-[13px] text-ink-muted max-w-2xl">
-                    {lang === "th"
-                      ? "ผูกข้อมูลตามโครงสร้าง operations.job_parts (work_order_id, source: planned/additional, status: requested → issued → used → returned) แยกเฉพาะใบสั่งงานนี้"
-                      : "Aligned with operations.job_parts (work_order_id, source: planned/additional, status: requested → issued → used → returned)."}
-                  </p>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      const opened = openPartsRequisitionPrint({
-                        lang,
-                        vesselName: vessel?.name ?? "",
-                        projectName: project?.name ?? "",
-                        workOrderNumber: workOrder.number,
-                        workOrderTitle: workOrder.title,
-                        parts: partsViewScope === "wo" ? relatedParts : (jobParts as JobPart[]),
-                      });
-                      if (!opened) {
-                        toast.error(lang === "th" ? "เบราว์เซอร์บล็อกหน้าต่างพิมพ์ กรุณาอนุญาต Pop-up" : "Pop-up blocked by browser");
-                      }
-                    }}
-                    className="gap-1.5 border border-line"
-                  >
-                    <Printer className="h-4 w-4" />
-                    <span>{lang === "th" ? "พิมพ์ใบขอเบิก" : "Print Slip"}</span>
-                  </Button>
-
-                  {canCreateParts && (
-                    <Button
-                      size="sm"
-                      variant="primary"
-                      onClick={() => setJobPartDrawerOpen(true)}
-                      className="gap-1.5 bg-accent text-white hover:bg-accent/90"
-                    >
-                      <Plus className="h-4 w-4" />
-                      <span>{lang === "th" ? "ขอเบิกอะไหล่" : "Request Part"}</span>
-                    </Button>
-                  )}
-                </div>
-              </div>
-
-              {/* 4-Stage Requisition Workflow (operations.job_part_status) */}
-              <div className="mt-5 rounded-(--radius-md) border border-line bg-surface p-4">
-                <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
-                  {lang === "th" ? "สถานะการเบิกจ่ายตามฐานข้อมูล (job_part_status)" : "Requisition Lifecycle (job_part_status)"}
-                </div>
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
-                  <div className="flex items-center gap-2 rounded bg-chrome p-2.5 border border-line/60">
-                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-blue-500/20 text-blue-700 font-bold text-[11px]">1</span>
-                    <div>
-                      <div className="text-[12px] font-semibold text-ink">{lang === "th" ? "1. ขอเบิก (Requested)" : "1. Requested"}</div>
-                      <div className="text-[10px] text-blue-700 font-medium">{lang === "th" ? "ส่งคำขอจากใบสั่งงาน" : "Work order request"}</div>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2 rounded bg-chrome p-2.5 border border-line/60">
-                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-amber-500/20 text-amber-800 font-bold text-[11px]">2</span>
-                    <div>
-                      <div className="text-[12px] font-semibold text-ink">{lang === "th" ? "2. คลังจ่ายของ (Issued)" : "2. Issued"}</div>
-                      <div className="text-[10px] font-medium text-teal-800">
-                        {lang === "th" ? "ตัดสต็อกคลังอัตโนมัติ (Live DB)" : "Auto-deducts warehouse stock"}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2 rounded bg-chrome p-2.5 border border-line/60">
-                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-700 font-bold text-[11px]">3</span>
-                    <div>
-                      <div className="text-[12px] font-semibold text-ink">{lang === "th" ? "3. ใช้งานจริง (Used)" : "3. Used"}</div>
-                      <div className="text-[10px] text-ink-faint">{lang === "th" ? "บันทึกยอดใช้หน้างาน" : "Consumed on vessel"}</div>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2 rounded bg-chrome p-2.5 border border-line/60">
-                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-indigo-500/20 text-indigo-700 font-bold text-[11px]">4</span>
-                    <div>
-                      <div className="text-[12px] font-semibold text-ink">{lang === "th" ? "4. คืนคลัง (Returned)" : "4. Returned"}</div>
-                      <div className="text-[10px] text-ink-faint">{lang === "th" ? "คืนอะไหล่เหลือเข้าสต็อก" : "Returned to stock"}</div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Scope Toggle: This Work Order vs All Project Materials */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setPartsViewScope("wo")}
-                  className={cn(
-                    "flex items-center gap-1.5 rounded-full px-3 py-1 text-[12px] font-medium transition",
-                    partsViewScope === "wo"
-                      ? "bg-accent text-white"
-                      : "bg-surface text-ink-muted hover:bg-chrome hover:text-ink border border-line",
-                  )}
-                >
-                  <Package className="h-3.5 w-3.5" />
-                  <span>{lang === "th" ? "เฉพาะใบสั่งงานนี้" : "This Work Order"} ({relatedParts.length})</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setPartsViewScope("all")}
-                  className={cn(
-                    "flex items-center gap-1.5 rounded-full px-3 py-1 text-[12px] font-medium transition",
-                    partsViewScope === "all"
-                      ? "bg-accent text-white"
-                      : "bg-surface text-ink-muted hover:bg-chrome hover:text-ink border border-line",
-                  )}
-                >
-                  <Layers className="h-3.5 w-3.5" />
-                  <span>{lang === "th" ? "พัสดุทั้งหมดในโครงการเรือ" : "All Project Parts"} ({jobParts.length})</span>
-                </button>
-              </div>
-
-              <div className="text-right text-[12px] font-mono text-ink-muted">
-                {lang === "th" ? "มูลค่ารวม:" : "Total:"}{" "}
-                <strong className="text-accent text-[14px]">
-                  {t.common.currency}
-                  {(partsViewScope === "wo" ? relatedParts : (jobParts as JobPart[]))
-                    .reduce((sum, p) => sum + (p.totalCost > 0 ? p.totalCost : p.quantityRequested * p.unitCost), 0)
-                    .toLocaleString()}
-                </strong>
-              </div>
-            </div>
-
-            {/* Pending Return Alert Banner */}
-            {(() => {
-              const pendingParts = relatedParts.filter(
-                (p) => Math.max(0, p.quantityIssued - p.quantityUsed - p.quantityReturned) > 0,
-              );
-              if (pendingParts.length === 0) return null;
-              return (
-                <div className="flex items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 text-[12.5px] text-amber-900">
-                  <div className="flex items-center gap-2 font-semibold">
-                    <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700" />
-                    <span>
-                      {lang === "th"
-                        ? `ยังมีอุปกรณ์ค้างคืนคลัง ${pendingParts.length} รายการ — กรุณาบันทึกยอดใช้จริงหรือกดคืนคลังก่อนปิดใบสั่งงาน`
-                        : `${pendingParts.length} part(s) still pending usage or warehouse return before closing this work order.`}
-                    </span>
-                  </div>
-                </div>
-              );
-            })()}
-
-            {/* Requisition Table */}
-            {((partsViewScope === "wo" ? relatedParts : (jobParts as JobPart[])).length === 0) ? (
-              <div className="rounded-(--radius-lg) border border-dashed border-line bg-surface/50 p-10 text-center">
-                <Package className="mx-auto h-10 w-10 text-ink-faint" />
-                <h4 className="mt-3 font-semibold text-ink">
-                  {partsViewScope === "wo"
-                    ? (lang === "th" ? "ยังไม่มีรายการขอเบิกอะไหล่สำหรับใบสั่งงานนี้" : "No parts requested for this work order")
-                    : (lang === "th" ? "ยังไม่มีรายการอะไหล่ในโครงการนี้" : "No parts in this project")}
-                </h4>
-                <p className="mt-1 text-[13px] text-ink-muted max-w-md mx-auto">
-                  {lang === "th"
-                    ? "กดปุ่ม 'ขอเบิกอะไหล่' เพื่อบันทึกรายการขอเบิก (อ้างอิงโครงสร้าง operations.job_parts)"
-                    : "Click 'Request Part' to log materials using the operations.job_parts schema."}
-                </p>
-                {canCreateParts && (
-                  <Button onClick={() => setJobPartDrawerOpen(true)} className="mt-4 gap-2">
-                    <Plus className="h-4 w-4" />
-                    {lang === "th" ? "ขอเบิกอะไหล่รายการแรก" : "Request First Part"}
-                  </Button>
-                )}
-              </div>
-            ) : (
-              <div className="overflow-x-auto rounded-xl border border-line bg-surface shadow-2xs">
-                <table className="w-full text-left text-[13px] min-w-[860px]">
-                  <thead className="border-b border-line bg-chrome text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
-                    <tr>
-                      <th className="px-4 py-3">{lang === "th" ? "รายการอะไหล่ / รหัสพัสดุ" : "Part Name / Part No"}</th>
-                      <th className="px-4 py-3">{lang === "th" ? "จำนวน (ขอ / เบิก / ใช้ / คืน)" : "Qty (Req / Iss / Used / Ret)"}</th>
-                      <th className="px-4 py-3 font-mono text-right">{lang === "th" ? "ต้นทุน/หน่วย" : "Unit Cost"}</th>
-                      <th className="px-4 py-3 font-mono text-right">{lang === "th" ? "มูลค่ารวม" : "Total Cost"}</th>
-                      <th className="px-4 py-3">{lang === "th" ? "สถานะการเบิก" : "Status"}</th>
-                      <th className="px-4 py-3 text-right">{lang === "th" ? "จัดการ (เบิก / ใช้ / คืน)" : "Actions"}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-line">
-                    {(partsViewScope === "wo" ? relatedParts : (jobParts as JobPart[])).map((p: JobPart) => {
-                      const lineTotal = p.totalCost > 0 ? p.totalCost : p.quantityRequested * p.unitCost;
-                      const remainingToIssue = Math.max(0, p.quantityRequested - p.quantityIssued);
-                      const pendingReturn = Math.max(0, p.quantityIssued - p.quantityUsed - p.quantityReturned);
-                      const defaultTechId =
-                        workOrder.technicians[0]?.id ||
-                        dispatches[0]?.technicianId ||
-                        teamMembers.find((m) => m.isTechnician && m.isActive)?.id ||
-                        "";
-                      return (
-                        <tr key={p.id} className="hover:bg-teal-50/35">
-                          <td className="px-4 py-3">
-                            <p className="font-semibold text-ink text-[14px]">{p.partName}</p>
-                            <div className="flex items-center gap-2 mt-0.5 text-[11px] text-ink-muted flex-wrap">
-                              {p.partNo && <span className="font-mono text-ink-faint">#{p.partNo}</span>}
-                              <span className="rounded bg-chrome px-1.5 py-0.2 border border-line/60">
-                                {p.source === "planned"
-                                  ? (lang === "th" ? "ตามแผน" : "Planned")
-                                  : (lang === "th" ? "เบิกเพิ่ม" : "Additional")}
-                              </span>
-                              {p.workOrderNumber && (
-                                <span className="rounded bg-teal-50 border border-teal-200 px-1.5 py-0.2 text-[10px] font-mono font-semibold text-teal-800">
-                                  WO #{p.workOrderNumber}
-                                </span>
-                              )}
-                            </div>
-                          </td>
-                          <td className="px-4 py-3 font-mono text-[12px]">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="text-ink-muted">{lang === "th" ? "ขอ" : "Req"}: <strong className="text-ink">{p.quantityRequested}</strong></span>
-                              <span className="text-ink-faint">·</span>
-                              <span className="text-ink-muted">{lang === "th" ? "เบิก" : "Iss"}: <strong className="text-sky-800">{p.quantityIssued}</strong></span>
-                              <span className="text-ink-faint">·</span>
-                              <span className="text-ink-muted">{lang === "th" ? "ใช้" : "Use"}: <strong className="text-emerald-800">{p.quantityUsed}</strong></span>
-                              <span className="text-ink-faint">·</span>
-                              <span className="text-ink-muted">{lang === "th" ? "คืน" : "Ret"}: <strong className="text-indigo-800">{p.quantityReturned}</strong></span>
-                              <span className="text-[11px] text-ink-faint">{p.unit}</span>
-                            </div>
-                            {pendingReturn > 0 && (
-                              <span className="mt-1 inline-block rounded bg-amber-50 border border-amber-300 px-1.5 py-0.5 text-[10.5px] font-semibold text-amber-900">
-                                {lang === "th" ? `ค้างคืน ${pendingReturn} ${p.unit}` : `Pending return: ${pendingReturn} ${p.unit}`}
-                              </span>
-                            )}
-                          </td>
-                          <td className="px-4 py-3 font-mono text-right text-ink-muted">
-                            {t.common.currency}{p.unitCost.toLocaleString()}
-                          </td>
-                          <td className="px-4 py-3 font-mono font-bold text-right text-ink">
-                            {t.common.currency}{lineTotal.toLocaleString()}
-                          </td>
-                          <td className="px-4 py-3">
-                            <span
-                              className={cn(
-                                "inline-flex items-center rounded px-2 py-0.5 text-[11px] font-semibold border",
-                                p.status === "used"
-                                  ? "bg-emerald-50 text-emerald-800 border-emerald-200"
-                                  : p.status === "returned"
-                                  ? "bg-indigo-50 text-indigo-800 border-indigo-200"
-                                  : p.status === "issued"
-                                  ? "bg-amber-50 text-amber-800 border-amber-200"
-                                  : p.status === "cancelled"
-                                  ? "bg-rose-50 text-rose-800 border-rose-200"
-                                  : "bg-sky-50 text-sky-800 border-sky-200",
-                              )}
-                            >
-                              {p.status === "used"
-                                ? (lang === "th" ? "ใช้งานแล้ว" : "Used")
-                                : p.status === "returned"
-                                ? (lang === "th" ? "คืนคลังแล้ว" : "Returned")
-                                : p.status === "issued"
-                                ? (lang === "th" ? "เบิกออกแล้ว" : "Issued")
-                                : p.status === "planned"
-                                ? (lang === "th" ? "วางแผน" : "Planned")
-                                : p.status === "cancelled"
-                                ? (lang === "th" ? "ยกเลิก" : "Cancelled")
-                                : (lang === "th" ? "ขอเบิกแล้ว" : "Requested")}
-                            </span>
-                          </td>
-                          <td className="px-4 py-3 text-right">
-                            <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
-                              {canManageParts && p.status === "planned" && (
-                                <button
-                                  type="button"
-                                  onClick={async () => {
-                                    try {
-                                      await requestJobPart.mutateAsync({ id: p.id, quantityRequested: p.quantityRequested });
-                                      toast.success(lang === "th" ? "ส่งคำขอเบิกไปยังคลังแล้ว" : "Part request submitted");
-                                    } catch (err) {
-                                      toast.error(err instanceof Error ? err.message : "Failed");
-                                    }
-                                  }}
-                                  disabled={requestJobPart.isPending}
-                                  className="rounded border border-sky-200 bg-sky-50 px-2 py-1 text-[11px] font-semibold text-sky-800 hover:bg-sky-100 cursor-pointer"
-                                >
-                                  {lang === "th" ? "ส่งขอเบิก" : "Request"}
-                                </button>
-                              )}
-
-                              {canManageParts && (p.status === "requested" || p.status === "issued") && remainingToIssue > 0 && (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setPartActionState({
-                                      mode: "issue",
-                                      part: p,
-                                      quantity: String(remainingToIssue),
-                                      teamMemberId: defaultTechId,
-                                      warehouseId: p.warehouseId || warehouses[0]?.id || "",
-                                      notes: "",
-                                    })
-                                  }
-                                  className="rounded border border-teal-300 bg-teal-50 px-2 py-1 text-[11px] font-semibold text-teal-800 hover:bg-teal-100 cursor-pointer"
-                                >
-                                  {lang === "th" ? "เบิกออก" : "Issue"}
-                                </button>
-                              )}
-
-                              {canManageParts && pendingReturn > 0 && (
-                                <>
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setPartActionState({
-                                        mode: "use",
-                                        part: p,
-                                        quantity: String(pendingReturn),
-                                        teamMemberId: defaultTechId,
-                                        warehouseId: p.warehouseId || "",
-                                        notes: "",
-                                      })
-                                    }
-                                    className="rounded border border-emerald-300 bg-emerald-50 px-2 py-1 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100 cursor-pointer"
-                                  >
-                                    {lang === "th" ? "ใช้จริง" : "Use"}
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setPartActionState({
-                                        mode: "return",
-                                        part: p,
-                                        quantity: String(pendingReturn),
-                                        teamMemberId: defaultTechId,
-                                        warehouseId: p.warehouseId || warehouses[0]?.id || "",
-                                        notes: "",
-                                      })
-                                    }
-                                    className="rounded border border-indigo-300 bg-indigo-50 px-2 py-1 text-[11px] font-semibold text-indigo-800 hover:bg-indigo-100 cursor-pointer"
-                                  >
-                                    {lang === "th" ? "คืนคลัง" : "Return"}
-                                  </button>
-                                </>
-                              )}
-
-                              {canCancelParts && (p.status === "planned" || p.status === "requested") && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleCancelJobPart(p)}
-                                  disabled={deleteJobPart.isPending}
-                                  className="inline-flex items-center gap-1 rounded border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] font-semibold text-rose-800 hover:bg-rose-100 transition cursor-pointer disabled:opacity-50"
-                                >
-                                  <Trash2 className="h-3 w-3" />
-                                  <span>{lang === "th" ? "ยกเลิก" : "Cancel"}</span>
-                                </button>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-            </div>
-          )
         )}
 
         {/* TAB 4: QC INSPECTIONS & REPORTS */}
@@ -2510,11 +2023,11 @@ export default function WorkOrderDetailPage() {
               <div>
                 <h3 className="font-display text-[20px] font-bold text-ink flex items-center gap-2">
                   <Award className="h-5 w-5 text-accent" />
-                  <span>{lang === "th" ? "รายงานการปฏิบัติงานช่าง (Field Reports)" : "Technician Field Reports"}</span>
+                  <span>{lang === "th" ? "เธฃเธฒเธขเธเธฒเธเธเธฒเธฃเธเธเธดเธเธฑเธ•เธดเธเธฒเธเธเนเธฒเธ (Field Reports)" : "Technician Field Reports"}</span>
                 </h3>
                 <p className="mt-1 text-[13px] text-ink-muted">
                   {lang === "th"
-                    ? "ตรวจสอบรายงาน รูปถ่ายหน้างาน ไฟล์ PDF และอนุมัติหรือส่งกลับแก้ไขได้ทันที"
+                    ? "เธ•เธฃเธงเธเธชเธญเธเธฃเธฒเธขเธเธฒเธ เธฃเธนเธเธ–เนเธฒเธขเธซเธเนเธฒเธเธฒเธ เนเธเธฅเน PDF เนเธฅเธฐเธญเธเธธเธกเธฑเธ•เธดเธซเธฃเธทเธญเธชเนเธเธเธฅเธฑเธเนเธเนเนเธเนเธ”เนเธ—เธฑเธเธ—เธต"
                     : "Review technician findings, site photos, PDF attachments, and approve or request revision"}
                 </p>
               </div>
@@ -2526,13 +2039,13 @@ export default function WorkOrderDetailPage() {
                   size="sm"
                   onClick={() => {
                     refetchTechReports();
-                    toast.success(lang === "th" ? "ตรวจสอบข้อมูลรายงานจากแอปช่างล่าสุดแล้ว" : "Checked for latest technician reports");
+                    toast.success(lang === "th" ? "เธ•เธฃเธงเธเธชเธญเธเธเนเธญเธกเธนเธฅเธฃเธฒเธขเธเธฒเธเธเธฒเธเนเธญเธเธเนเธฒเธเธฅเนเธฒเธชเธธเธ”เนเธฅเนเธง" : "Checked for latest technician reports");
                   }}
                   className="gap-1.5 text-[12px] h-8 border border-line"
                   disabled={isFetchingReports}
                 >
                   <RefreshCw className={cn("h-3.5 w-3.5 text-accent", isFetchingReports && "animate-spin")} />
-                  <span>{lang === "th" ? "รีเฟรชตรวจสอบรายงาน" : "Check for Reports"}</span>
+                  <span>{lang === "th" ? "เธฃเธตเน€เธเธฃเธเธ•เธฃเธงเธเธชเธญเธเธฃเธฒเธขเธเธฒเธ" : "Check for Reports"}</span>
                 </Button>
               </div>
             </div>
@@ -2546,12 +2059,12 @@ export default function WorkOrderDetailPage() {
                   <Wrench className="h-4 w-4 text-accent" />
                   <span>
                     {lang === "th"
-                      ? `รายงานการปฏิบัติงานช่างรายบุคคล (${techAssignmentSlots.length} ท่าน) - ส่งจากแอปมือถือ`
+                      ? `เธฃเธฒเธขเธเธฒเธเธเธฒเธฃเธเธเธดเธเธฑเธ•เธดเธเธฒเธเธเนเธฒเธเธฃเธฒเธขเธเธธเธเธเธฅ (${techAssignmentSlots.length} เธ—เนเธฒเธ) - เธชเนเธเธเธฒเธเนเธญเธเธกเธทเธญเธ–เธทเธญ`
                       : `Individual Technician Field Reports (${techAssignmentSlots.length} crew members)`}
                   </span>
                 </span>
                 <span className="text-[11px] text-ink-muted">
-                  {lang === "th" ? "ช่างแต่ละคนมีรายงานผลและไฟล์ PDF ประจำตัว" : "Each technician submits their own report & PDF"}
+                  {lang === "th" ? "เธเนเธฒเธเนเธ•เนเธฅเธฐเธเธเธกเธตเธฃเธฒเธขเธเธฒเธเธเธฅเนเธฅเธฐเนเธเธฅเน PDF เธเธฃเธฐเธเธณเธ•เธฑเธง" : "Each technician submits their own report & PDF"}
                 </span>
               </div>
             )}
@@ -2573,9 +2086,9 @@ export default function WorkOrderDetailPage() {
                     <div className="flex flex-wrap items-center gap-1.5">
                       {(
                         [
-                          { id: "all", labelTh: `ทั้งหมด (${techAssignmentSlots.length})`, labelEn: `All (${techAssignmentSlots.length})` },
-                          { id: "submitted", labelTh: `ส่งแล้ว (${submittedSlots.length})`, labelEn: `Submitted (${submittedSlots.length})` },
-                          { id: "pending", labelTh: `รอส่ง (${pendingSlots.length})`, labelEn: `Pending (${pendingSlots.length})` },
+                          { id: "all", labelTh: `เธ—เธฑเนเธเธซเธกเธ” (${techAssignmentSlots.length})`, labelEn: `All (${techAssignmentSlots.length})` },
+                          { id: "submitted", labelTh: `เธชเนเธเนเธฅเนเธง (${submittedSlots.length})`, labelEn: `Submitted (${submittedSlots.length})` },
+                          { id: "pending", labelTh: `เธฃเธญเธชเนเธ (${pendingSlots.length})`, labelEn: `Pending (${pendingSlots.length})` },
                         ] as const
                       ).map((tab) => (
                         <button
@@ -2597,7 +2110,7 @@ export default function WorkOrderDetailPage() {
 
                   {visibleSlots.length === 0 ? (
                     <div className="rounded-[10px] border border-dashed border-line bg-surface p-8 text-center text-[13px] text-ink-muted">
-                      {lang === "th" ? "ไม่มีรายการในหมวดนี้" : "No reports in this filter."}
+                      {lang === "th" ? "เนเธกเนเธกเธตเธฃเธฒเธขเธเธฒเธฃเนเธเธซเธกเธงเธ”เธเธตเน" : "No reports in this filter."}
                     </div>
                   ) : (
                     <div className="space-y-2.5">
@@ -2623,15 +2136,15 @@ export default function WorkOrderDetailPage() {
                                     </span>
                                   </div>
                                   <div className="text-[11.5px] text-ink-faint font-mono mt-0.5">
-                                    {slot.date ? `${formatDateOnly(slot.date)} · ` : ""}
-                                    {slot.startTime} - {slot.endTime} ({slot.hours}h) · {slot.location}
+                                    {slot.date ? `${formatDateOnly(slot.date)} ยท ` : ""}
+                                    {slot.startTime} - {slot.endTime} ({slot.hours}h) ยท {slot.location}
                                   </div>
                                 </div>
                               </div>
 
                               <span className="inline-flex items-center gap-1.5 rounded-full border border-[#FDE68A] bg-[#FFFBEB] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#B45309] shrink-0">
                                 <span className="h-1.5 w-1.5 rounded-full bg-[#F59E0B]" />
-                                {lang === "th" ? "รอช่างส่งรายงาน" : "Awaiting Report"}
+                                {lang === "th" ? "เธฃเธญเธเนเธฒเธเธชเนเธเธฃเธฒเธขเธเธฒเธ" : "Awaiting Report"}
                               </span>
                             </div>
                           );
@@ -2641,7 +2154,7 @@ export default function WorkOrderDetailPage() {
                         const summaryText =
                           parsed.summary ||
                           report.findings ||
-                          (lang === "th" ? "ไม่มีบันทึกข้อตรวจพบเพิ่มเติม" : "No additional findings recorded");
+                          (lang === "th" ? "เนเธกเนเธกเธตเธเธฑเธเธ—เธถเธเธเนเธญเธ•เธฃเธงเธเธเธเน€เธเธดเนเธกเน€เธ•เธดเธก" : "No additional findings recorded");
                         const issuesText = parsed.issues;
                         const lateMinutes = parsed.lateMinutes ?? report.lateMinutes ?? null;
                         const reportSession = report.workSessionId
@@ -2655,12 +2168,12 @@ export default function WorkOrderDetailPage() {
                         ).trim();
                         const checkoutStatusLabel =
                           isWorkSessionsLoading && report.workSessionId
-                            ? lang === "th" ? "กำลังโหลดสถานะกะ…" : "Loading session status…"
+                            ? lang === "th" ? "เธเธณเธฅเธฑเธเนเธซเธฅเธ”เธชเธ–เธฒเธเธฐเธเธฐโ€ฆ" : "Loading session statusโ€ฆ"
                             : checkoutStatus === "in_progress"
-                              ? lang === "th" ? "ตอนจบกะ: ยังทำต่อ" : "At checkout: In progress"
+                              ? lang === "th" ? "เธ•เธญเธเธเธเธเธฐ: เธขเธฑเธเธ—เธณเธ•เนเธญ" : "At checkout: In progress"
                               : checkoutStatus === "completed"
-                                ? lang === "th" ? "ตอนจบกะ: เสร็จแล้ว" : "At checkout: Completed"
-                                : lang === "th" ? "สถานะตอนจบกะ: ไม่ระบุ" : "At checkout: Unspecified";
+                                ? lang === "th" ? "เธ•เธญเธเธเธเธเธฐ: เน€เธชเธฃเนเธเนเธฅเนเธง" : "At checkout: Completed"
+                                : lang === "th" ? "เธชเธ–เธฒเธเธฐเธ•เธญเธเธเธเธเธฐ: เนเธกเนเธฃเธฐเธเธธ" : "At checkout: Unspecified";
 
                         const createdMs = report.createdAt ? new Date(report.createdAt).getTime() : NaN;
                         const updatedMs = report.updatedAt ? new Date(report.updatedAt).getTime() : NaN;
@@ -2672,24 +2185,24 @@ export default function WorkOrderDetailPage() {
                         const statusBadge =
                           report.status === "approved" || report.status === "invoiced"
                             ? {
-                                label: lang === "th" ? "อนุมัติแล้ว" : "Approved",
+                                label: lang === "th" ? "เธญเธเธธเธกเธฑเธ•เธดเนเธฅเนเธง" : "Approved",
                                 cls: "border-[#A7F3D0] bg-[#ECFDF5] text-[#047857]",
                                 dot: "bg-[#10B981]",
                               }
                             : report.status === "draft"
                               ? {
-                                  label: lang === "th" ? "ส่งกลับแก้ไข" : "Revision Required",
+                                  label: lang === "th" ? "เธชเนเธเธเธฅเธฑเธเนเธเนเนเธ" : "Revision Required",
                                   cls: "border-[#FDE68A] bg-[#FFFBEB] text-[#B45309]",
                                   dot: "bg-[#F59E0B]",
                                 }
                               : isRevised
                                 ? {
-                                    label: lang === "th" ? "ส่งแก้ใหม่ · รอตรวจ" : "Resubmitted",
+                                    label: lang === "th" ? "เธชเนเธเนเธเนเนเธซเธกเน ยท เธฃเธญเธ•เธฃเธงเธ" : "Resubmitted",
                                     cls: "border-indigo-200 bg-indigo-50 text-indigo-800",
                                     dot: "bg-indigo-500",
                                   }
                                 : {
-                                    label: lang === "th" ? "รอตรวจอนุมัติ" : "Pending Review",
+                                    label: lang === "th" ? "เธฃเธญเธ•เธฃเธงเธเธญเธเธธเธกเธฑเธ•เธด" : "Pending Review",
                                     cls: "border-[#BFDBFE] bg-[#EFF6FF] text-[#1D4ED8]",
                                     dot: "bg-[#3B82F6]",
                                   };
@@ -2718,12 +2231,12 @@ export default function WorkOrderDetailPage() {
                                   {issuesText && (
                                     <span className="inline-flex items-center gap-1 rounded-full border border-[#FDE68A] bg-[#FFFBEB] px-2 py-0.5 text-[10.5px] font-semibold text-[#B45309]">
                                       <AlertTriangle className="h-3 w-3" />
-                                      {lang === "th" ? "พบปัญหา" : "Issues"}
+                                      {lang === "th" ? "เธเธเธเธฑเธเธซเธฒ" : "Issues"}
                                     </span>
                                   )}
                                   {photos.length > 0 && (
                                     <span className="rounded bg-chrome px-1.5 py-0.5 text-[10.5px] font-medium text-ink-muted">
-                                      {photos.length} {lang === "th" ? "รูป" : "photos"}
+                                      {photos.length} {lang === "th" ? "เธฃเธนเธ" : "photos"}
                                     </span>
                                   )}
                                   {report.pdfUrl && (
@@ -2752,7 +2265,7 @@ export default function WorkOrderDetailPage() {
                                 {checkoutStatusLabel}
                               </span>
                               <span className="inline-flex items-center gap-1 rounded-[5px] border border-teal-200 bg-teal-50 px-2 py-0.5 text-[11.5px] font-semibold text-teal-800">
-                                <span>{lang === "th" ? "เปิดดู" : "Open"}</span>
+                                <span>{lang === "th" ? "เน€เธเธดเธ”เธ”เธน" : "Open"}</span>
                                 <ExternalLink className="h-3 w-3" />
                               </span>
                             </div>
@@ -2799,207 +2312,6 @@ export default function WorkOrderDetailPage() {
         projectEndDate={project?.dueDate || project?.berthDepartureDate}
       />
 
-      <JobPartDrawer
-        open={jobPartDrawerOpen}
-        onOpenChange={setJobPartDrawerOpen}
-        projectId={projectId}
-        workOrderId={workOrderId}
-      />
-
-      {/* Issue / Use / Return Job Part Modal */}
-      {(() => {
-        const partMaxQty = partActionState
-          ? partActionState.mode === "issue"
-            ? Math.max(0, partActionState.part.quantityRequested - partActionState.part.quantityIssued)
-            : Math.max(
-                0,
-                partActionState.part.quantityIssued -
-                  partActionState.part.quantityUsed -
-                  partActionState.part.quantityReturned,
-              )
-          : 0;
-        const parsedActionQty = partActionState ? Number(partActionState.quantity) : 0;
-        const isActionQtyInvalid =
-          !Number.isFinite(parsedActionQty) || parsedActionQty <= 0 || parsedActionQty > partMaxQty;
-
-        return (
-          <Drawer
-            open={Boolean(partActionState)}
-            onOpenChange={(open) => {
-              if (!open) setPartActionState(null);
-            }}
-            width="440px"
-            title={
-              partActionState?.mode === "issue"
-                ? lang === "th"
-                  ? "เบิกจ่ายอะไหล่ออกจากคลัง"
-                  : "Issue Part from Stock"
-                : partActionState?.mode === "use"
-                  ? lang === "th"
-                    ? "บันทึกยอดใช้อะไหล่จริง"
-                    : "Record Actual Part Usage"
-                  : lang === "th"
-                    ? "คืนอะไหล่กลับเข้าคลัง"
-                    : "Return Unused Part to Stock"
-            }
-            subtitle={partActionState ? `${partActionState.part.partName} (${partActionState.part.unit})` : undefined}
-            footer={({ requestClose }) => {
-              const isBusy = issueJobPart.isPending || useJobPart.isPending || returnJobPart.isPending;
-              return (
-                <div className="flex w-full items-center justify-end gap-2">
-                  <Button variant="ghost" onClick={requestClose} disabled={isBusy}>
-                    {t.common.cancel}
-                  </Button>
-                  <Button
-                    variant="primary"
-                    disabled={
-                      isBusy ||
-                      isActionQtyInvalid ||
-                      (partActionState?.mode === "use" && !partActionState.teamMemberId)
-                    }
-                    onClick={async () => {
-                      if (!partActionState) return;
-                      const qty = Number(partActionState.quantity);
-                      if (!Number.isFinite(qty) || qty <= 0) {
-                        toast.error(lang === "th" ? "กรุณาระบุจำนวนมากกว่า 0" : "Quantity must be > 0");
-                        return;
-                      }
-                      if (qty > partMaxQty) {
-                        toast.error(
-                          lang === "th"
-                            ? `จำนวนต้องไม่เกิน ${partMaxQty} ${partActionState.part.unit}`
-                            : `Quantity cannot exceed ${partMaxQty} ${partActionState.part.unit}`,
-                        );
-                        return;
-                      }
-                      try {
-                        if (partActionState.mode === "issue") {
-                          await issueJobPart.mutateAsync({
-                            id: partActionState.part.id,
-                            quantity: qty,
-                            issuedBy: currentUserId ?? undefined,
-                            warehouseId: partActionState.warehouseId || undefined,
-                          });
-                          toast.success(lang === "th" ? "ตัดสต็อกและเบิกจ่ายอะไหล่เรียบร้อย" : "Part issued and stock deducted");
-                        } else if (partActionState.mode === "use") {
-                          if (!partActionState.teamMemberId || !currentUserId) {
-                            toast.error(lang === "th" ? "กรุณาเลือกช่างผู้เบิกใช้งาน" : "Please select a technician");
-                            return;
-                          }
-                          await useJobPart.mutateAsync({
-                            id: partActionState.part.id,
-                            quantity: qty,
-                            teamMemberId: partActionState.teamMemberId,
-                            createdBy: currentUserId,
-                            notes: partActionState.notes.trim() || undefined,
-                          });
-                          toast.success(lang === "th" ? "บันทึกยอดใช้งานจริงเรียบร้อย" : "Part usage recorded");
-                        } else {
-                          await returnJobPart.mutateAsync({
-                            id: partActionState.part.id,
-                            quantity: qty,
-                            issuedBy: currentUserId ?? undefined,
-                            warehouseId: partActionState.warehouseId || undefined,
-                          });
-                          toast.success(lang === "th" ? "คืนอะไหล่กลับเข้าคลังเรียบร้อย" : "Part returned to warehouse stock");
-                        }
-                        setPartActionState(null);
-                      } catch (err) {
-                        toast.error(err instanceof ApiError || err instanceof Error ? err.message : "Action failed");
-                      }
-                    }}
-                  >
-                    {isBusy ? t.common.saving : lang === "th" ? "ยืนยัน" : "Confirm"}
-                  </Button>
-                </div>
-              );
-            }}
-          >
-            {partActionState && (
-              <div className="space-y-4">
-                <Field
-                  label={lang === "th" ? `จำนวน (${partActionState.part.unit})` : `Quantity (${partActionState.part.unit})`}
-                  required
-                  hint={
-                    lang === "th"
-                      ? `สูงสุด ${partMaxQty} ${partActionState.part.unit}`
-                      : `Max: ${partMaxQty} ${partActionState.part.unit}`
-                  }
-                  error={
-                    partActionState.quantity !== "" && isActionQtyInvalid
-                      ? parsedActionQty > partMaxQty
-                        ? lang === "th"
-                          ? `จำนวนเกินยอดคงเหลือที่ทำรายการได้ (สูงสุด ${partMaxQty} ${partActionState.part.unit})`
-                          : `Exceeds maximum allowed (${partMaxQty} ${partActionState.part.unit})`
-                        : lang === "th"
-                          ? "กรุณาระบุจำนวนมากกว่า 0"
-                          : "Quantity must be greater than 0"
-                      : undefined
-                  }
-                >
-                  <Input
-                    type="number"
-                    step="0.5"
-                    min="0.5"
-                    max={partMaxQty > 0 ? partMaxQty : undefined}
-                    value={partActionState.quantity}
-                    onChange={(e) => setPartActionState({ ...partActionState, quantity: e.target.value })}
-                  />
-                </Field>
-
-                {partActionState.mode === "use" && (
-                  <>
-                    <Field label={lang === "th" ? "ช่างผู้ใช้งาน" : "Technician"} required>
-                      <select
-                        value={partActionState.teamMemberId}
-                        onChange={(e) => setPartActionState({ ...partActionState, teamMemberId: e.target.value })}
-                        className="flex h-10 w-full rounded-lg border border-line-strong/85 bg-canvas/45 px-3 text-[13.5px] text-ink outline-none focus:border-teal-500"
-                      >
-                        <option value="">
-                          {lang === "th" ? "-- เลือกช่างผู้ใช้งาน --" : "-- Select technician --"}
-                        </option>
-                        {teamMembers
-                          .filter((m) => m.isActive)
-                          .map((m) => (
-                            <option key={m.id} value={m.id}>
-                              {m.name}
-                            </option>
-                          ))}
-                      </select>
-                    </Field>
-                    <Field label={lang === "th" ? "หมายเหตุ (เช่น ชำรุด / ใช้หน้างาน)" : "Notes (Optional)"}>
-                      <Input
-                        value={partActionState.notes}
-                        onChange={(e) => setPartActionState({ ...partActionState, notes: e.target.value })}
-                        placeholder={lang === "th" ? "ระบุเพิ่มเติมถ้ามี..." : "Optional remarks..."}
-                      />
-                    </Field>
-                  </>
-                )}
-
-                {(partActionState.mode === "issue" || partActionState.mode === "return") &&
-                  warehouses.length > 0 &&
-                  !partActionState.part.warehouseId && (
-                    <Field label={lang === "th" ? "คลังสินค้า" : "Warehouse"}>
-                      <select
-                        value={partActionState.warehouseId}
-                        onChange={(e) => setPartActionState({ ...partActionState, warehouseId: e.target.value })}
-                        className="flex h-10 w-full rounded-lg border border-line-strong/85 bg-canvas/45 px-3 text-[13.5px] text-ink outline-none focus:border-teal-500"
-                      >
-                        {warehouses.map((w) => (
-                          <option key={w.id} value={w.id}>
-                            {w.name} ({w.code})
-                          </option>
-                        ))}
-                      </select>
-                    </Field>
-                  )}
-              </div>
-            )}
-          </Drawer>
-        );
-      })()}
-
       <ConfirmDialog
         open={confirmState !== null}
         onOpenChange={(open) => {
@@ -3007,10 +2319,10 @@ export default function WorkOrderDetailPage() {
         }}
         title={confirmState?.title ?? ""}
         description={confirmState?.description}
-        confirmLabel={confirmState?.confirmLabel ?? (lang === "th" ? "ยืนยัน" : "Confirm")}
+        confirmLabel={confirmState?.confirmLabel ?? (lang === "th" ? "เธขเธทเธเธขเธฑเธ" : "Confirm")}
         cancelLabel={t.common.cancel}
         tone={confirmState?.tone ?? "danger"}
-        loading={updateWorkOrder.isPending || deleteJobPart.isPending}
+        loading={updateWorkOrder.isPending}
         onConfirm={async () => {
           if (confirmState) await confirmState.onConfirm();
         }}

@@ -5,6 +5,7 @@ import {
   ClipboardList,
   FileText,
   LayoutDashboard,
+  Package,
   Search,
   Ship,
   Tags,
@@ -143,6 +144,7 @@ export function CommandPalette({
     const rawNavEntries: (CommandEntry & { anyOf: readonly string[]; hideForTechOnly?: boolean })[] = [
       { id: "nav-dashboard", label: t.nav.dashboard, to: "/dashboard", group: "nav", icon: LayoutDashboard, shortcut: "G D", anyOf: [], hideForTechOnly: true },
       { id: "nav-vessels", label: t.nav.vessels, to: "/vessels", group: "nav", icon: Ship, shortcut: "G V", anyOf: [PERMISSIONS.PROJECTS_READ, PERMISSIONS.WORK_ORDERS_READ], hideForTechOnly: true },
+      { id: "nav-requisitions", label: t.nav.requisitions, to: "/requisitions", group: "nav", icon: Package, shortcut: "G P", anyOf: [PERMISSIONS.REQUISITIONS_READ, PERMISSIONS.INVENTORY_READ, PERMISSIONS.WORK_ORDERS_READ], hideForTechOnly: true },
       { id: "nav-clients", label: t.nav.clients, to: "/clients", group: "nav", icon: Users, shortcut: "G C", anyOf: [PERMISSIONS.CRM_READ], hideForTechOnly: true },
       { id: "nav-technicians", label: t.nav.technicians, to: "/technicians", group: "nav", icon: Wrench, shortcut: "G T", anyOf: [PERMISSIONS.TEAM_MEMBERS_READ] },
       { id: "nav-reports", label: t.nav.reports, to: "/reports", group: "nav", icon: FileText, shortcut: "G R", anyOf: [PERMISSIONS.TECHNICIAN_REPORTS_READ] },
@@ -239,6 +241,9 @@ export function CommandPalette({
     if (!q) {
       const visibleRecents = recentRoutes.filter((r) => {
         if (r.to.startsWith("/vessels")) return canReadVessels;
+        if (r.to.startsWith("/requisitions")) {
+          return !isTechOnly && hasAnyPermission(permissions, [PERMISSIONS.REQUISITIONS_READ, PERMISSIONS.INVENTORY_READ, PERMISSIONS.WORK_ORDERS_READ]);
+        }
         if (r.to.startsWith("/clients")) return canReadClients;
         if (r.to.startsWith("/technicians")) return canReadTechs;
         if (r.to.startsWith("/reports")) return hasAnyPermission(permissions, [PERMISSIONS.TECHNICIAN_REPORTS_READ]);

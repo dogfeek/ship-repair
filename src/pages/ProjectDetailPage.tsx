@@ -57,7 +57,6 @@ import {
 import { useWorkTypes } from "@/api/work-types.ts";
 import { useClients } from "@/api/clients.ts";
 import { useVesselQuotations } from "@/api/quotations.ts";
-import { useProjectJobParts } from "@/api/job-parts.ts";
 import { useAllDispatches } from "@/api/technician-dispatches.ts";
 import { useAllWorkSessions } from "@/api/work-sessions.ts";
 import { useApprovedRequisitionCostByWorkOrder } from "@/api/inventory-requisitions.ts";
@@ -381,7 +380,6 @@ export default function ProjectDetailPage() {
     error: workOrdersErrorObj,
     refetch: refetchWorkOrders,
   } = useProjectWorkOrders(projectId);
-  const { data: jobParts } = useProjectJobParts(projectId);
   const { data: allDispatches = [] } = useAllDispatches({ enabled: canReadDispatches });
   const { data: allWorkSessions = [] } = useAllWorkSessions({ enabled: canReadWorkOrders });
   const projectWoNumbers = useMemo(
@@ -412,12 +410,6 @@ export default function ProjectDetailPage() {
     const completedCount = list.filter((w) => w.status === "completed").length;
     const totalProgress = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
 
-    const jobPartsByWo = new Map<string, number>();
-    for (const p of jobParts ?? []) {
-      if (!p.workOrderId) continue;
-      jobPartsByWo.set(p.workOrderId, (jobPartsByWo.get(p.workOrderId) ?? 0) + (p.totalCost || 0));
-    }
-
     let totalPartsCost = 0;
     let totalGasCost = 0;
     let totalActualCost = 0;
@@ -431,7 +423,7 @@ export default function ProjectDetailPage() {
         portName: project?.portName,
         dispatches: allDispatches,
         workSessions: allWorkSessions,
-        jobPartsCost: jobPartsByWo.get(w.id) ?? 0,
+        jobPartsCost: 0,
         requisitionPartsCost: reqPartsCost,
       });
       totalPartsCost += auto.partsCost;
@@ -478,7 +470,7 @@ export default function ProjectDetailPage() {
       totalActualCost,
       quotedRevenue,
     };
-  }, [workOrders, jobParts, vesselQuotations, projectId, project?.portName, allDispatches, allWorkSessions, reqCostByWo]);
+  }, [workOrders, vesselQuotations, projectId, project?.portName, allDispatches, allWorkSessions, reqCostByWo]);
 
   // Status counts for AdminCN filter tabs
   const statusCounts = useMemo(() => {

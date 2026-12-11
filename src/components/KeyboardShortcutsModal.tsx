@@ -17,6 +17,7 @@ const GENERAL_SHORTCUTS: ShortcutItem[] = [
 const NAV_SHORTCUTS: ShortcutItem[] = [
   { keys: ["G", "D"], label: { th: "ไปที่แดชบอร์ดปฏิบัติงาน", en: "Go to Operations Dashboard" } },
   { keys: ["G", "V"], label: { th: "ไปที่รายการเรือ", en: "Go to Vessels" } },
+  { keys: ["G", "P"], label: { th: "ไปที่เบิก–คืนอะไหล่", en: "Go to Requisitions" } },
   { keys: ["G", "C"], label: { th: "ไปที่ข้อมูลลูกค้า", en: "Go to Clients" } },
   { keys: ["G", "T"], label: { th: "ไปที่ช่างเทคนิค", en: "Go to Technicians" } },
   { keys: ["G", "R"], label: { th: "ไปที่ศูนย์รายงานภาคสนาม", en: "Go to Field Reports" } },

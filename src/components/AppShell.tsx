@@ -358,7 +358,7 @@ export function AppShell() {
               G
             </kbd>
             <span className="text-white/80">
-              {lang === "th" ? "→ กด D / V / C / T / R / S" : "→ Press D / V / C / T / R / S"}
+              {lang === "th" ? "→ กด D / V / P / C / T / R / S" : "→ Press D / V / P / C / T / R / S"}
             </span>
           </div>
         )}
