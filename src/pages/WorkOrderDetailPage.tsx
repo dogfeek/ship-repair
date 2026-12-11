@@ -76,8 +76,8 @@ import {
 } from "@/api/technician-dispatches.ts";
 import { useCurrentUser } from "@/contexts/current-user.tsx";
 import { PERMISSIONS } from "@/lib/permissions.ts";
+import { toLocalDateKey } from "@/lib/date-utils.ts";
 import {
-  useProjectQcInspections,
   useProjectTechnicianReports,
   useReviewTechnicianReport,
   parseTechnicianReportDescription,
@@ -88,7 +88,7 @@ import {
   getConflictingLeave,
   formatLeaveSummary,
 } from "@/api/leave-requests.ts";
-import { getSessionGpsLink, mergeReportAndSessionPhotos, useWorkOrderSessions } from "@/api/work-sessions.ts";
+import { findSessionForReport, getSessionGpsLink, mergeReportAndSessionPhotos, useWorkOrderSessions } from "@/api/work-sessions.ts";
 import { useWorkOrderProgress, useCreateWorkProgress } from "@/api/work-progress.ts";
 import { DispatchTechnicianDrawer } from "@/components/drawers/DispatchTechnicianDrawer.tsx";
 import { matchesWorkOrderNote, useInventoryRequisitions } from "@/api/inventory-requisitions.ts";
@@ -226,7 +226,7 @@ export default function WorkOrderDetailPage() {
     setConfirmState(null);
   }, [workOrderId, projectId]);
 
-  const latestProgressUpdate = progressUpdates[0] ?? null;
+  const latestProgressUpdate = progressUpdates.find((u) => u.progressPercent !== null) ?? progressUpdates[0] ?? null;
   const teamMemberNameById = useMemo(() => {
     const map = new Map<string, string>();
     for (const m of teamMembers) {
@@ -298,6 +298,13 @@ export default function WorkOrderDetailPage() {
       return repTime >= dispTime - 60_000;
     };
 
+    const activeDispatches = dispatches.filter((d) => d.status !== "cancelled");
+    const activeDispatchSjIds = new Set(
+      activeDispatches
+        .map((d) => d.scheduledJobId?.toLowerCase())
+        .filter((id): id is string => Boolean(id)),
+    );
+
     const findReportForTech = (
       jobCode?: string,
       techId?: string,
@@ -305,6 +312,14 @@ export default function WorkOrderDetailPage() {
       dispatchCreatedAt?: string,
       scheduledJobId?: string,
     ) => {
+      const currentSjLower = scheduledJobId?.toLowerCase();
+      const belongsToOtherDispatch = (r: (typeof techReports)[number]) =>
+        Boolean(
+          r.scheduledJobId &&
+            activeDispatchSjIds.has(r.scheduledJobId.toLowerCase()) &&
+            r.scheduledJobId.toLowerCase() !== currentSjLower,
+        );
+
       // 0. Direct Scheduled Job ID match (multi-shift & mobile reports linked to scheduled_jobs)
       if (scheduledJobId) {
         const sjLower = scheduledJobId.toLowerCase();
@@ -331,9 +346,17 @@ export default function WorkOrderDetailPage() {
           return found;
         }
       }
-      // 1. Direct Job Code match
+      // 1. Direct Job Code match (guarded against cross-technician stealing on shared WO number)
       if (jobCode) {
-        const found = techReports.find((r) => !matchedReportIds.has(r.id) && r.jobCode && r.jobCode.toLowerCase() === jobCode.toLowerCase());
+        const found = techReports.find((r) => {
+          if (matchedReportIds.has(r.id) || belongsToOtherDispatch(r)) return false;
+          if (!r.jobCode || r.jobCode.toLowerCase() !== jobCode.toLowerCase()) return false;
+          if (r.technicianId && techId && r.technicianId !== techId) return false;
+          if (workOrder?.number && jobCode.toLowerCase() === workOrder.number.toLowerCase() && techId && !r.technicianId) {
+            return false;
+          }
+          return true;
+        });
         if (found) {
           matchedReportIds.add(found.id);
           return found;
@@ -342,18 +365,29 @@ export default function WorkOrderDetailPage() {
       // 2. Technician ID match
       if (techId) {
         const found = techReports.find(
-          (r) => !matchedReportIds.has(r.id) && r.technicianId && r.technicianId === techId && isReportEligibleForDispatch(r.createdAt, dispatchCreatedAt),
+          (r) =>
+            !matchedReportIds.has(r.id) &&
+            !belongsToOtherDispatch(r) &&
+            r.technicianId &&
+            r.technicianId === techId &&
+            isReportEligibleForDispatch(r.createdAt, dispatchCreatedAt),
         );
         if (found) {
           matchedReportIds.add(found.id);
           return found;
         }
       }
-      // 3. Technician Name match
+      // 3. Technician Name match (only when technicianId doesn't conflict)
       if (techName) {
         const cleanName = techName.split(" ")[0].toLowerCase();
         const found = techReports.find(
-          (r) => !matchedReportIds.has(r.id) && r.technicianName && r.technicianName.toLowerCase().includes(cleanName) && isReportEligibleForDispatch(r.createdAt, dispatchCreatedAt),
+          (r) =>
+            !matchedReportIds.has(r.id) &&
+            !belongsToOtherDispatch(r) &&
+            !(r.technicianId && techId && r.technicianId !== techId) &&
+            r.technicianName &&
+            r.technicianName.toLowerCase().includes(cleanName) &&
+            isReportEligibleForDispatch(r.createdAt, dispatchCreatedAt),
         );
         if (found) {
           matchedReportIds.add(found.id);
@@ -361,9 +395,9 @@ export default function WorkOrderDetailPage() {
         }
       }
       // 4. If only one tech assignment exists and there's a report matching this workOrderId
-      if (dispatches.length <= 1 && (workOrder?.technicians?.length || 0) <= 1) {
+      if (activeDispatches.length <= 1 && (workOrder?.technicians?.length || 0) <= 1) {
         const found = techReports.find((r) => {
-          if (matchedReportIds.has(r.id)) return false;
+          if (matchedReportIds.has(r.id) || belongsToOtherDispatch(r)) return false;
           if (!isReportEligibleForDispatch(r.createdAt, dispatchCreatedAt)) return false;
           // Guard: Do not steal report if it belongs to another technician
           if (r.technicianId && techId && r.technicianId !== techId) return false;
@@ -381,8 +415,8 @@ export default function WorkOrderDetailPage() {
       return undefined;
     };
 
-    // 1. Map existing dispatches
-    for (const disp of dispatches) {
+    // 1. Map existing non-cancelled dispatches
+    for (const disp of activeDispatches) {
       const member = teamMembers.find((m) => m.id === disp.technicianId);
       const meta = member?.profile;
       const memberName = member?.name;
@@ -423,7 +457,7 @@ export default function WorkOrderDetailPage() {
         ) {
           const meta = member?.profile;
           const prelimReport = findReportForTech("", tech.id, resolvedName);
-          const slotDate = (prelimReport?.date || workOrder?.scheduleStart || new Date().toISOString()).slice(0, 10);
+          const slotDate = toLocalDateKey(prelimReport?.date || workOrder?.scheduleStart || new Date().toISOString());
           const autoJobCode = workOrder.number || prelimReport?.jobCode || "—";
           const report = prelimReport || findReportForTech(autoJobCode, tech.id, resolvedName);
 
@@ -465,8 +499,12 @@ export default function WorkOrderDetailPage() {
         const repTechName = matchedMember?.name || (rep.technicianName && rep.technicianName !== "ช่างเทคนิค" ? rep.technicianName : "ช่างเทคนิค");
         const meta = matchedMember?.profile;
 
-        const repDate = (rep.date || rep.createdAt || workOrder?.scheduleStart || new Date().toISOString()).slice(0, 10);
+        const repDate = toLocalDateKey(rep.date || rep.createdAt || workOrder?.scheduleStart || new Date().toISOString());
         const autoJobCode = rep.jobCode || workOrder?.number || "—";
+        const repHours =
+          rep.hoursWorked != null && Number.isFinite(rep.hoursWorked) && rep.hoursWorked > 0
+            ? rep.hoursWorked
+            : 0;
 
         slots.push({
           key: `rep-${rep.id}`,
@@ -481,7 +519,7 @@ export default function WorkOrderDetailPage() {
           date: repDate,
           startTime: "08:00",
           endTime: "17:00",
-          hours: 8,
+          hours: repHours,
           location: lang === "th" ? "ห้องเครื่องยนต์ใหญ่" : "Main Engine Room",
           report: rep,
         });
@@ -639,7 +677,7 @@ export default function WorkOrderDetailPage() {
     const pad = (n: number) => String(n).padStart(2, "0");
     const nextDate = `${baseDate.getFullYear()}-${pad(baseDate.getMonth() + 1)}-${pad(baseDate.getDate())}`;
 
-    const woMaxDate = workOrder.scheduleEnd?.slice(0, 10) || "";
+    const woMaxDate = toLocalDateKey(workOrder.scheduleEnd);
     if (woMaxDate && nextDate > woMaxDate) {
       toast.error(
         lang === "th"
@@ -697,9 +735,14 @@ export default function WorkOrderDetailPage() {
         startTime: disp.startTime,
         endTime: disp.endTime,
         role: disp.role,
+        priority: disp.priority,
         location: disp.location,
         taskDescription: disp.taskDescription || workOrder.title,
         status: "scheduled",
+        clientId: disp.clientId,
+        clientName: disp.clientName,
+        requiredSkills: disp.requiredSkills,
+        requiredEquipment: disp.requiredEquipment,
       });
       toast.success(
         lang === "th"
@@ -1171,10 +1214,14 @@ export default function WorkOrderDetailPage() {
                 <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
                   {rosterCrew.map((slot) => {
                     const disp = slot.dispatch;
-                    const reportSession = slot.report?.workSessionId
-                      ? workSessions.find((s) => s.id.toLowerCase() === slot.report?.workSessionId?.toLowerCase())
+                    const reportSession = slot.report
+                      ? findSessionForReport(slot.report, workSessions)
                       : undefined;
-                    const effectiveStatus = disp?.status || reportSession?.jobStatusAtCheckout || "scheduled";
+                    const effectiveStatus =
+                      disp?.status ||
+                      slot.report?.jobStatusAtCheckout ||
+                      reportSession?.jobStatusAtCheckout ||
+                      "scheduled";
                     const isCompleted = effectiveStatus === "completed";
                     const isInProgress = effectiveStatus === "in_progress";
                     const isOnHold = effectiveStatus === "on_hold";
@@ -1846,9 +1893,7 @@ export default function WorkOrderDetailPage() {
                         teamMemberNameById.get(item.teamMemberId.toLowerCase()) ||
                         teamMemberNameById.get(item.createdBy.toLowerCase()) ||
                         "—";
-                      const dateLabel = item.occurredAt
-                        ? item.occurredAt.slice(0, 16).replace("T", " ")
-                        : "—";
+                      const dateLabel = item.occurredAt ? formatSubmittedAt(item.occurredAt) : "—";
                       return (
                         <div
                           key={item.id}
@@ -1946,12 +1991,16 @@ export default function WorkOrderDetailPage() {
                           Number.isFinite(startMs) && Number.isFinite(endMs) && endMs >= startMs
                             ? Math.round(((endMs - startMs) / (1000 * 60 * 60)) * 10) / 10
                             : null;
-                        const wsDate = ws.checkInAt ? ws.checkInAt.slice(0, 10) : "";
-                        const linkedReport = techReports.find(
-                          (r) =>
-                            r.workSessionId === ws.id ||
-                            (!r.workSessionId && r.technicianId === ws.teamMemberId && (!wsDate || r.date === wsDate)),
-                        );
+                        const wsDate = toLocalDateKey(ws.checkInAt);
+                        const wsIdLower = ws.id.toLowerCase();
+                        const linkedReport =
+                          techReports.find((r) => r.workSessionId?.toLowerCase() === wsIdLower) ??
+                          techReports.find(
+                            (r) =>
+                              !r.workSessionId &&
+                              r.technicianId === ws.teamMemberId &&
+                              (!wsDate || r.date === wsDate),
+                          );
                         const checkInGpsUrl = getSessionGpsLink(ws.checkInLatitude, ws.checkInLongitude, ws.notes);
                         const checkOutGpsUrl = getSessionGpsLink(ws.checkOutLatitude, ws.checkOutLongitude);
                         const isAutoCheckout = ws.checkoutType?.trim().toLowerCase() === "auto";
@@ -2091,40 +2140,39 @@ export default function WorkOrderDetailPage() {
             {/* ============================================================== */}
             {/* HERO FEATURE CARDS: TIER 1 - INDIVIDUAL TECHNICIAN REPORTS     */}
             {/* ============================================================== */}
-            {techAssignmentSlots.length > 1 && (
-              <div className="flex items-center justify-between px-1">
-                <span className="flex items-center gap-2 text-[13px] font-semibold text-ink">
-                  <Wrench className="h-4 w-4 text-accent" />
-                  <span>
-                    {lang === "th"
-                      ? `รายงานการปฏิบัติงานช่างรายบุคคล (${techAssignmentSlots.length} ท่าน) - ส่งจากแอปมือถือ`
-                      : `Individual Technician Field Reports (${techAssignmentSlots.length} crew members)`}
-                  </span>
-                </span>
-                <span className="text-[11px] text-ink-muted">
-                  {lang === "th" ? "ช่างแต่ละคนมีรายงานผลและไฟล์ PDF ประจำตัว" : "Each technician submits their own report & PDF"}
-                </span>
-              </div>
-            )}
-
-            {/* Filter Toolbar & Clean Report Cards */}
             {(() => {
-              const submittedSlots = techAssignmentSlots.filter((s) => Boolean(s.report));
-              const pendingSlots = techAssignmentSlots.filter((s) => !s.report);
+              const qcSlots = techAssignmentSlots.filter((s) => s.key !== "unassigned");
+              const submittedSlots = qcSlots.filter((s) => Boolean(s.report));
+              const pendingSlots = qcSlots.filter((s) => !s.report);
               const visibleSlots =
                 reportFilter === "submitted"
                   ? submittedSlots
                   : reportFilter === "pending"
                     ? pendingSlots
-                    : techAssignmentSlots;
+                    : qcSlots;
 
               return (
                 <div className="space-y-3">
+                  {qcSlots.length > 1 && (
+                    <div className="flex items-center justify-between px-1">
+                      <span className="flex items-center gap-2 text-[13px] font-semibold text-ink">
+                        <Wrench className="h-4 w-4 text-accent" />
+                        <span>
+                          {lang === "th"
+                            ? `รายงานการปฏิบัติงานช่างรายบุคคล (${qcSlots.length} ท่าน) - ส่งจากแอปมือถือ`
+                            : `Individual Technician Field Reports (${qcSlots.length} crew members)`}
+                        </span>
+                      </span>
+                      <span className="text-[11px] text-ink-muted">
+                        {lang === "th" ? "ช่างแต่ละคนมีรายงานผลและไฟล์ PDF ประจำตัว" : "Each technician submits their own report & PDF"}
+                      </span>
+                    </div>
+                  )}
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-line bg-surface px-3.5 py-2.5">
                     <div className="flex flex-wrap items-center gap-1.5">
                       {(
                         [
-                          { id: "all", labelTh: `ทั้งหมด (${techAssignmentSlots.length})`, labelEn: `All (${techAssignmentSlots.length})` },
+                          { id: "all", labelTh: `ทั้งหมด (${qcSlots.length})`, labelEn: `All (${qcSlots.length})` },
                           { id: "submitted", labelTh: `ส่งแล้ว (${submittedSlots.length})`, labelEn: `Submitted (${submittedSlots.length})` },
                           { id: "pending", labelTh: `รอส่ง (${pendingSlots.length})`, labelEn: `Pending (${pendingSlots.length})` },
                         ] as const
@@ -2195,9 +2243,7 @@ export default function WorkOrderDetailPage() {
                           (lang === "th" ? "ไม่มีบันทึกข้อตรวจพบเพิ่มเติม" : "No additional findings recorded");
                         const issuesText = parsed.issues;
                         const lateMinutes = parsed.lateMinutes ?? report.lateMinutes ?? null;
-                        const reportSession = report.workSessionId
-                          ? workSessions.find((session) => session.id.toLowerCase() === report.workSessionId?.toLowerCase())
-                          : undefined;
+                        const reportSession = findSessionForReport(report, workSessions);
                         const photos = mergeReportAndSessionPhotos(report.photoUrls, reportSession);
                         const checkoutStatus = (
                           report.jobStatusAtCheckout ||

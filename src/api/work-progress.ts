@@ -50,8 +50,10 @@ function normalizeWorkProgressUpdates(response: unknown): WorkProgressUpdate[] {
   }
 
   return result.sort((a, b) => {
-    const ta = a.occurredAt ? new Date(a.occurredAt).getTime() : 0;
-    const tb = b.occurredAt ? new Date(b.occurredAt).getTime() : 0;
+    const rawA = a.occurredAt ? new Date(a.occurredAt).getTime() : 0;
+    const rawB = b.occurredAt ? new Date(b.occurredAt).getTime() : 0;
+    const ta = Number.isFinite(rawA) ? rawA : 0;
+    const tb = Number.isFinite(rawB) ? rawB : 0;
     return tb - ta;
   });
 }

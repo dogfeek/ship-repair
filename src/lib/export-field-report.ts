@@ -4,6 +4,7 @@ import {
   type TechnicianReport,
 } from "@/api/project-qc.ts";
 import { fetchAuthenticatedImageAsDataUrl } from "@/lib/authenticated-file.ts";
+import { toLocalDateKey } from "@/lib/date-utils.ts";
 
 function escapeHtml(val: string | number | null | undefined): string {
   return String(val ?? "")
@@ -634,7 +635,7 @@ export function downloadFieldReportsCsv(
   const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
-  const dateStamp = new Date().toISOString().slice(0, 10);
+  const dateStamp = toLocalDateKey(new Date().toISOString());
   a.href = url;
   a.download = `field-reports-${dateStamp}.csv`;
   document.body.appendChild(a);

@@ -457,8 +457,10 @@ export function useCreateInventoryRequisition() {
       }
     },
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["inventory", "requisitions"] });
-      qc.invalidateQueries({ queryKey: ["inventory", "catalog"] });
+      return Promise.all([
+        qc.invalidateQueries({ queryKey: ["inventory", "requisitions"] }),
+        qc.invalidateQueries({ queryKey: ["inventory", "catalog"] }),
+      ]);
     },
   });
 }
@@ -470,8 +472,10 @@ export function useCancelInventoryRequisition() {
       return apiClient.post<unknown>(`/inventory/requisitions/${id}/reject`, {});
     },
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["inventory", "requisitions"] });
-      qc.invalidateQueries({ queryKey: ["inventory", "catalog"] });
+      return Promise.all([
+        qc.invalidateQueries({ queryKey: ["inventory", "requisitions"] }),
+        qc.invalidateQueries({ queryKey: ["inventory", "catalog"] }),
+      ]);
     },
   });
 }
@@ -631,9 +635,9 @@ export function useInventoryReturnLineTotals(
             totals[key] = { approved: 0, pending: 0 };
           }
           if (status === "approved") {
-            totals[key].approved += line.quantity;
+            totals[key].approved = Math.round((totals[key].approved + line.quantity) * 1000) / 1000;
           } else if (status === "pending") {
-            totals[key].pending += line.quantity;
+            totals[key].pending = Math.round((totals[key].pending + line.quantity) * 1000) / 1000;
           }
         }
       }
@@ -695,9 +699,11 @@ export function useCreateInventoryReturn() {
       });
     },
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["inventory", "returns"] });
-      qc.invalidateQueries({ queryKey: ["inventory", "requisitions"] });
-      qc.invalidateQueries({ queryKey: ["inventory", "catalog"] });
+      return Promise.all([
+        qc.invalidateQueries({ queryKey: ["inventory", "returns"] }),
+        qc.invalidateQueries({ queryKey: ["inventory", "requisitions"] }),
+        qc.invalidateQueries({ queryKey: ["inventory", "catalog"] }),
+      ]);
     },
   });
 }
@@ -709,9 +715,11 @@ export function useCancelInventoryReturn() {
       return apiClient.post<unknown>(`/inventory/returns/${returnId}/reject`, {});
     },
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["inventory", "returns"] });
-      qc.invalidateQueries({ queryKey: ["inventory", "requisitions"] });
-      qc.invalidateQueries({ queryKey: ["inventory", "catalog"] });
+      return Promise.all([
+        qc.invalidateQueries({ queryKey: ["inventory", "returns"] }),
+        qc.invalidateQueries({ queryKey: ["inventory", "requisitions"] }),
+        qc.invalidateQueries({ queryKey: ["inventory", "catalog"] }),
+      ]);
     },
   });
 }

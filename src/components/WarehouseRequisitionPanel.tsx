@@ -24,9 +24,9 @@ import { Input } from "@/components/ui/Input.tsx";
 import { useLanguage } from "@/contexts/language.tsx";
 import { useCurrentUser } from "@/contexts/current-user.tsx";
 import { PERMISSIONS } from "@/lib/permissions.ts";
-import { ApiError } from "@/api/client.ts";
 import {
   ensureWorkOrderNoteTag,
+  extractWorkOrderNumberFromNote,
   fetchInventoryImageUrl,
   getEffectiveRequestStatus,
   matchesWorkOrderNote,
@@ -221,18 +221,31 @@ function EvidencePhotoPicker({
   lang: "th" | "en";
 }) {
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const mountedRef = useRef(true);
+  const uploadSeqRef = useRef(0);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      uploadSeqRef.current += 1;
+    };
+  }, []);
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
 
+    const seq = ++uploadSeqRef.current;
     onUploadingChange(true);
     try {
       const { storageKey: key } = await uploadInventoryImage(file);
+      if (!mountedRef.current || uploadSeqRef.current !== seq) return;
       const localUrl = URL.createObjectURL(file);
       onUploaded(key, localUrl);
     } catch (err) {
+      if (!mountedRef.current || uploadSeqRef.current !== seq) return;
       toast.error(
         err instanceof Error
           ? err.message
@@ -241,7 +254,9 @@ function EvidencePhotoPicker({
             : "Failed to upload image",
       );
     } finally {
-      onUploadingChange(false);
+      if (mountedRef.current && uploadSeqRef.current === seq) {
+        onUploadingChange(false);
+      }
     }
   };
 
@@ -318,10 +333,13 @@ function EvidenceImagePreview({
   const [url, setUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const activeKeyRef = useRef(storageKey);
 
   useEffect(() => {
+    activeKeyRef.current = storageKey;
     setOpen(false);
     setUrl(null);
+    setLoading(false);
     setError(null);
   }, [storageKey]);
 
@@ -332,15 +350,22 @@ function EvidenceImagePreview({
     }
     setOpen(true);
     if (url || loading) return;
+    const fetchedKey = storageKey;
     setLoading(true);
     setError(null);
     try {
-      const resolved = await fetchInventoryImageUrl(storageKey);
-      setUrl(resolved);
+      const resolved = await fetchInventoryImageUrl(fetchedKey);
+      if (activeKeyRef.current === fetchedKey) {
+        setUrl(resolved);
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load image");
+      if (activeKeyRef.current === fetchedKey) {
+        setError(err instanceof Error ? err.message : "Failed to load image");
+      }
     } finally {
-      setLoading(false);
+      if (activeKeyRef.current === fetchedKey) {
+        setLoading(false);
+      }
     }
   };
 
@@ -854,6 +879,11 @@ export function WarehouseRequisitionPanel({
 
   const reqEvidencePreviewRef = useRef<string | null>(null);
   const retEvidencePreviewRef = useRef<string | null>(null);
+  const jumpedInitialReqRef = useRef<string | null>(null);
+  const submittingReqRef = useRef(false);
+  const submittingRetRef = useRef(false);
+  const cancellingReqRef = useRef(false);
+  const cancellingRetRef = useRef(false);
 
   useEffect(() => {
     reqEvidencePreviewRef.current = reqEvidencePreview;
@@ -1099,9 +1129,10 @@ export function WarehouseRequisitionPanel({
   }, [activeRequisitions, reqLifecycleMap, statusFilter]);
 
   useEffect(() => {
-    if (!initialRequisitionId) return;
+    if (!initialRequisitionId || jumpedInitialReqRef.current === initialRequisitionId) return;
     const idx = filteredRequisitions.findIndex((r) => r.id === initialRequisitionId);
     if (idx >= 0) {
+      jumpedInitialReqRef.current = initialRequisitionId;
       const targetPage = Math.floor(idx / LIST_PAGE_SIZE) + 1;
       setReqPage(targetPage);
     }
@@ -1109,12 +1140,17 @@ export function WarehouseRequisitionPanel({
 
   const draftEntries = useMemo(() => {
     return Object.entries(selectedQtyMap)
-      .filter(([, qty]) => qty > 0)
-      .map(([partId, quantity]) => ({
-        partId,
-        quantity,
-        part: catalogById.get(partId.toLowerCase()),
-      }));
+      .map(([partId, rawQty]) => {
+        const part = catalogById.get(partId.toLowerCase());
+        if (part && !part.isActive) return null;
+        const clampedQty = part ? Math.min(rawQty, part.available) : rawQty;
+        const quantity = roundQty(clampedQty);
+        if (quantity <= 0) return null;
+        return { partId, quantity, part };
+      })
+      .filter((item): item is { partId: string; quantity: number; part: InventoryCatalogPart | undefined } =>
+        Boolean(item),
+      );
   }, [selectedQtyMap, catalogById]);
 
   const hasReturnableDraft = useMemo(
@@ -1147,6 +1183,7 @@ export function WarehouseRequisitionPanel({
   };
 
   const openRequisitionDrawer = () => {
+    resetReqEvidence();
     setBorrowerName(defaultBorrowerName);
     setReqNote(defaultNote);
     setDrawerOpen(true);
@@ -1165,7 +1202,8 @@ export function WarehouseRequisitionPanel({
   };
 
   const handleSubmit = async () => {
-    if (draftEntries.length === 0 || reqUploading) return;
+    if (draftEntries.length === 0 || reqUploading || submittingReqRef.current) return;
+    submittingReqRef.current = true;
     try {
       await createRequisition.mutateAsync({
         lines: draftEntries.map((e) => ({ partId: e.partId, quantity: e.quantity })),
@@ -1186,13 +1224,18 @@ export function WarehouseRequisitionPanel({
       setReqNote(defaultNote);
       resetReqEvidence();
       setSearch("");
+      setCatalogTab("in_stock");
+      setCatalogPage(1);
       setDrawerOpen(false);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Failed to submit requisition");
+      toast.error(err instanceof Error ? err.message : "Failed to submit requisition");
+    } finally {
+      submittingReqRef.current = false;
     }
   };
 
   const openReturnDrawer = (req: InventoryRequisition, lines: InventoryRequisitionLine[]) => {
+    resetRetEvidence();
     const initialQty: Record<string, number> = {};
     const initialCond: Record<string, ReturnCondition> = {};
     for (const line of lines) {
@@ -1240,7 +1283,7 @@ export function WarehouseRequisitionPanel({
       returnableRows
         .map((r) => ({
           requisitionLineId: r.line.id,
-          quantity: returnQtyMap[r.line.id] ?? 0,
+          quantity: roundQty(Math.min(returnQtyMap[r.line.id] ?? 0, r.remaining)),
           condition: returnConditionMap[r.line.id] ?? ("good" as ReturnCondition),
           remark: returnRemarkMap[r.line.id]?.trim() || undefined,
         }))
@@ -1249,7 +1292,7 @@ export function WarehouseRequisitionPanel({
   );
 
   const handleSubmitReturn = async () => {
-    if (selectedReturnLines.length === 0 || retUploading) return;
+    if (selectedReturnLines.length === 0 || retUploading || submittingRetRef.current) return;
     const missingRequiredRemark = selectedReturnLines.some(
       (l) => (l.condition === "damaged" || l.condition === "lost") && !l.remark,
     );
@@ -1261,13 +1304,17 @@ export function WarehouseRequisitionPanel({
       );
       return;
     }
+    submittingRetRef.current = true;
     try {
+      const targetWoNum =
+        extractWorkOrderNumberFromNote(returnTarget?.requisition.note) ??
+        (scopeFilter === "wo" ? workOrderNumber : undefined);
       await createReturn.mutateAsync({
         lines: selectedReturnLines,
         evidenceImagePath: retEvidenceKey || undefined,
         returnerName: returnerName.trim() || undefined,
         actualReturnDate: getCurrentLocalDateYmd(new Date()),
-        note: ensureWorkOrderNoteTag(returnNote, workOrderNumber),
+        note: ensureWorkOrderNoteTag(returnNote, targetWoNum),
       });
       toast.success(
         lang === "th"
@@ -1284,18 +1331,24 @@ export function WarehouseRequisitionPanel({
       setReturnTarget(null);
       if (targetReqId) setExpandedId(targetReqId);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Failed to submit return request");
+      toast.error(err instanceof Error ? err.message : "Failed to submit return request");
+    } finally {
+      submittingRetRef.current = false;
     }
   };
 
   const handleCancelReturn = async (returnId: string) => {
+    if (cancellingRetRef.current) return;
+    cancellingRetRef.current = true;
     try {
       await cancelReturn.mutateAsync(returnId);
       toast.success(
         lang === "th" ? "ยกเลิกใบแจ้งคืนเรียบร้อย" : "Return request cancelled",
       );
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Failed to cancel return");
+      toast.error(err instanceof Error ? err.message : "Failed to cancel return");
+    } finally {
+      cancellingRetRef.current = false;
     }
   };
 
@@ -1620,6 +1673,8 @@ export function WarehouseRequisitionPanel({
                                     }
                                     loading={cancelRequisition.isPending}
                                     onConfirm={async () => {
+                                      if (cancellingReqRef.current) return;
+                                      cancellingReqRef.current = true;
                                       try {
                                         await cancelRequisition.mutateAsync(req.id);
                                         toast.success(
@@ -1629,10 +1684,12 @@ export function WarehouseRequisitionPanel({
                                         );
                                       } catch (err) {
                                         toast.error(
-                                          err instanceof ApiError
+                                          err instanceof Error
                                             ? err.message
                                             : "Failed to cancel requisition",
                                         );
+                                      } finally {
+                                        cancellingReqRef.current = false;
                                       }
                                     }}
                                   />
@@ -1761,6 +1818,8 @@ export function WarehouseRequisitionPanel({
             setSelectedQtyMap({});
             setQtyDraftText({});
             setSearch("");
+            setCatalogTab("in_stock");
+            setCatalogPage(1);
             setExpectedReturnDate("");
             setBorrowerName(defaultBorrowerName);
             setReqNote(defaultNote);

@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 import { apiClient, ApiError } from "./client.ts";
 import { useCurrentUser } from "@/contexts/current-user.tsx";
 import { PERMISSIONS } from "@/lib/permissions.ts";
+import { toLocalDateKey } from "@/lib/date-utils.ts";
 
 const UUID_LIKE_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SJ_MARKER_RE = /\s*\[SJ:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\]/i;
@@ -435,7 +436,7 @@ export function generateJobCode(
   techName?: string,
   seq = 1,
 ): string {
-  const cleanDate = (date || new Date().toISOString()).slice(0, 10).replace(/-/g, "").slice(2);
+  const cleanDate = toLocalDateKey(date || new Date().toISOString()).replace(/-/g, "").slice(2);
   const cleanWo = workOrderNumber ? workOrderNumber.replace(/\D/g, "").slice(-4) || "0001" : "0001";
   const initials = techName
     ? techName
@@ -700,7 +701,7 @@ export function useTechnicianDispatches(technicianId: string | undefined) {
 }
 
 function toBangkokIso(date: string, hhmm: string): string {
-  const d = (date || new Date().toISOString()).slice(0, 10);
+  const d = toLocalDateKey(date || new Date().toISOString());
   if (hhmm === "24:00") return `${d}T23:59:59+07:00`;
   const cleanTime = /^\d{2}:\d{2}$/.test(hhmm) ? hhmm : "08:00";
   return `${d}T${cleanTime}:00+07:00`;
@@ -755,7 +756,7 @@ function buildScheduledJobPayload(
     jobType: input.role || "mechanical",
     priority: input.priority || "medium",
     status: input.status || "scheduled",
-    scheduledDate: (input.date || new Date().toISOString()).slice(0, 10),
+    scheduledDate: toLocalDateKey(input.date || new Date().toISOString()),
     scheduledStartTime: toBangkokIso(input.date, input.startTime),
     scheduledEndTime: toBangkokIso(input.date, input.endTime),
     location: resolveLocationLabel(input.location),
