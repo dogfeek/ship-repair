@@ -34,6 +34,7 @@ export default defineConfig({
             "sonner",
           ],
           "vendor-motion": ["motion"],
+          "vendor-charts": ["recharts"],
         },
       },
     },

@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/Button.tsx";
 import { StatCard } from "@/components/ui/StatCard.tsx";
+import { OperationsAnalyticsStrip } from "@/components/OperationsAnalyticsStrip.tsx";
 import { SegmentedControl } from "@/components/ui/SegmentedControl.tsx";
 import { StatusTag, PriorityTag } from "@/components/ui/Tag.tsx";
 import { DispatchTechnicianDrawer } from "@/components/drawers/DispatchTechnicianDrawer.tsx";
@@ -250,7 +251,11 @@ export default function DashboardPage() {
   return (
     <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 space-y-5">
       {/* Maritime Command Header (Deep Navy + Turquoise 60/30/10) */}
-      <div className="animate-stagger-up relative overflow-hidden rounded-(--radius-lg) bg-navbar px-6 py-5 text-white shadow-sm border border-white/10">
+      <div className="animate-stagger-up hero-grid-pattern relative overflow-hidden rounded-(--radius-lg) bg-navbar px-6 py-5 text-white shadow-sm border border-white/10">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-20 -top-20 h-64 w-64 rounded-full bg-[#2DD4BF]/12 blur-3xl"
+        />
         <div className="relative flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <div
@@ -262,7 +267,12 @@ export default function DashboardPage() {
                   : "border-white/20 bg-white/10 text-white/90",
               )}
             >
-              <span className={cn("h-1.5 w-1.5 rounded-full", isError ? "bg-rose-300" : "bg-[#2DD4BF]")} />
+              <span className="relative flex h-2 w-2">
+                {!isError && (
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#2DD4BF] opacity-75" />
+                )}
+                <span className={cn("relative inline-flex h-2 w-2 rounded-full", isError ? "bg-rose-300" : "bg-[#2DD4BF]")} />
+              </span>
               {isError
                 ? lang === "th" ? "โหลดข้อมูลบางส่วนไม่สำเร็จ" : "Some data could not be loaded"
                 : lang === "th" ? "ภาพรวมการปฏิบัติงาน" : "Operations overview"}
@@ -389,6 +399,15 @@ export default function DashboardPage() {
         />
       </div>
 
+      {viewMode === "overview" && !metricsUnavailable && (
+        <OperationsAnalyticsStrip
+          workOrders={workOrders}
+          vessels={vessels}
+          lang={lang}
+          onSelectStatusFilter={(f) => setWoFilter(f)}
+        />
+      )}
+
       {/* Workspace Mode Switcher */}
       <div className="animate-stagger-up flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between" style={{ "--stagger-idx": 4 } as React.CSSProperties}>
         <SegmentedControl
@@ -403,7 +422,7 @@ export default function DashboardPage() {
             },
             {
               value: "board",
-              label: lang === "th" ? "บอร์ดสถานะงาน (Kanban)" : "Status Board",
+              label: lang === "th" ? "บอร์ดสถานะงาน" : "Status Board",
               icon: Columns3,
               count: activeWorkOrders.length,
             },

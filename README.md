@@ -117,7 +117,10 @@ ship-repair-system-main/
 │   ├── lib/            # Permissions, i18n, costing, print/export helpers, date utils
 │   └── pages/          # Page components ตามเส้นทางใน src/App.tsx
 ├── database/           # SQL Migrations (001–005) และ DB Alignment Matrix
-├── docs/               # คู่มือ Migration Phase 3 และสเปกเชื่อมต่อ
+├── docs/
+│   ├── architecture/   # ภาพรวมระบบ, API Spec, Migration Guide และเอกสารส่งมอบ
+│   ├── reports/        # รายงานความคืบหน้ารายวัน (Progress Reports)
+│   └── superpowers/    # สเปกและแผนออกแบบภายใน
 ├── vercel.json         # SPA rewrite rules (ป้องกัน 404 เมื่อกด Refresh/F5 บน Vercel)
 └── vite.config.ts      # Dev server (port 6001) และ manualChunks
 ```
@@ -126,8 +129,9 @@ ship-repair-system-main/
 
 ## เอกสารเพิ่มเติม (Documentation)
 
-- [SYSTEM_OVERVIEW.md](SYSTEM_OVERVIEW.md) — ภาพรวมสถาปัตยกรรมและ Flow การทำงานทั้งระบบ
-- [PROJECT_HANDOFF.md](PROJECT_HANDOFF.md) — สรุปงานที่พัฒนาแล้ว ข้อจำกัดปัจจุบัน และ Backlog ต่อยอด
-- [API_ENDPOINTS_NEEDED.md](API_ENDPOINTS_NEEDED.md) — ข้อกำหนด Endpoint และ Mapping กับฐานข้อมูล
-- [INTEGRATION_HANDOFF.md](INTEGRATION_HANDOFF.md) — เอกสารเชื่อมต่อระหว่าง Web Ship Repair กับ Backend
-- [PROGRESS_REPORT_10_12.md](PROGRESS_REPORT_10_12.md) — รายงานความคืบหน้าล่าสุด (10 ธ.ค. 2026)
+- [docs/architecture/SYSTEM_OVERVIEW.md](docs/architecture/SYSTEM_OVERVIEW.md) — ภาพรวมสถาปัตยกรรมและ Flow การทำงานทั้งระบบ
+- [docs/architecture/PROJECT_HANDOFF.md](docs/architecture/PROJECT_HANDOFF.md) — สรุปงานที่พัฒนาแล้ว ข้อจำกัดปัจจุบัน และ Backlog ต่อยอด
+- [docs/architecture/API_ENDPOINTS_NEEDED.md](docs/architecture/API_ENDPOINTS_NEEDED.md) — ข้อกำหนด Endpoint และ Mapping กับฐานข้อมูล
+- [docs/architecture/INTEGRATION_HANDOFF.md](docs/architecture/INTEGRATION_HANDOFF.md) — เอกสารเชื่อมต่อระหว่าง Web Ship Repair กับ Backend
+- [docs/architecture/MIGRATION_PHASE3_GUIDE.md](docs/architecture/MIGRATION_PHASE3_GUIDE.md) — คู่มือ Migration Phase 3
+- [docs/reports/PROGRESS_REPORT_10_12.md](docs/reports/PROGRESS_REPORT_10_12.md) — รายงานความคืบหน้าล่าสุด (10 ธ.ค. 2026)

@@ -111,6 +111,13 @@
     background-color: var(--canvas);
   }
 
+  .hero-grid-pattern {
+    background-image:
+      linear-gradient(to right, rgba(45, 212, 191, 0.06) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(45, 212, 191, 0.06) 1px, transparent 1px);
+    background-size: 28px 28px;
+  }
+
   .skeleton-shimmer {
     background: linear-gradient(90deg, #e2e8f0 25%, #f1f5f9 50%, #e2e8f0 75%);
     background-size: 200% 100%;
