@@ -21,6 +21,7 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button.tsx";
+import { BorderBeam } from "@/components/ui/BorderBeam.tsx";
 import { StatCard } from "@/components/ui/StatCard.tsx";
 import { OperationsAnalyticsStrip } from "@/components/OperationsAnalyticsStrip.tsx";
 import { SegmentedControl } from "@/components/ui/SegmentedControl.tsx";
@@ -230,6 +231,30 @@ export default function DashboardPage() {
   );
   const lateReportsCount = useMemo(() => reports.filter((r) => (r.lateMinutes ?? 0) > 0).length, [reports]);
 
+  // Real 7-day daily activity buckets (Asia/Bangkok) for KPI sparklines
+  const { workOrderSparkline, reportSparkline } = useMemo(() => {
+    const keys: string[] = [];
+    const now = new Date();
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(now.getTime() - i * 86_400_000);
+      keys.push(toLocalDateKey(d.toISOString()));
+    }
+    const woCounts = new Map<string, number>();
+    for (const wo of visibleWorkOrders) {
+      const k = toLocalDateKey(wo.createdAt);
+      if (k) woCounts.set(k, (woCounts.get(k) ?? 0) + 1);
+    }
+    const repCounts = new Map<string, number>();
+    for (const r of reports) {
+      const k = toLocalDateKey(r.date || r.createdAt || "");
+      if (k) repCounts.set(k, (repCounts.get(k) ?? 0) + 1);
+    }
+    return {
+      workOrderSparkline: keys.map((k) => woCounts.get(k) ?? 0),
+      reportSparkline: keys.map((k) => repCounts.get(k) ?? 0),
+    };
+  }, [visibleWorkOrders, reports]);
+
   const sortedActiveProjects = useMemo(() => {
     return [...activeProjects]
       .sort((a, b) => {
@@ -269,6 +294,7 @@ export default function DashboardPage() {
     <div className="mx-auto max-w-[1440px] px-4 py-6 sm:px-6 space-y-5">
       {/* Maritime Command Header (Deep Navy + Turquoise 60/30/10) */}
       <div className="animate-stagger-up maritime-ruler-bg relative overflow-hidden rounded-[10px] border border-[#1E3A5F] bg-navbar px-6 py-5 text-white shadow-[0_1px_3px_rgba(11,31,58,0.12)]">
+        <BorderBeam duration={12} />
         <div className="relative flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <div
@@ -366,6 +392,7 @@ export default function DashboardPage() {
           }
           icon={ClipboardList}
           tone="sky"
+          sparkline={metricsUnavailable ? undefined : workOrderSparkline}
           active={viewMode === "overview" && woFilter === "all"}
           onClick={() => {
             setViewMode("overview");
@@ -409,6 +436,7 @@ export default function DashboardPage() {
           }
           icon={FileText}
           tone={reportsWithIssuesCount > 0 || lateReportsCount > 0 ? "amber" : "teal"}
+          sparkline={metricsUnavailable ? undefined : reportSparkline}
         />
       </div>
 

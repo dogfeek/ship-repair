@@ -6,7 +6,7 @@ type Size = "sm" | "md" | "icon";
 
 const VARIANT: Record<Variant, string> = {
   primary:
-    "bg-accent text-accent-ink hover:bg-accent-hover shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_1px_2px_rgba(11,31,58,0.14)] disabled:bg-ink-faint focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:ring-offset-2",
+    "relative overflow-hidden btn-shimmer-sheen bg-accent text-accent-ink hover:bg-accent-hover shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_1px_2px_rgba(11,31,58,0.14)] disabled:bg-ink-faint focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:ring-offset-2",
   secondary:
     "bg-surface text-ink border border-line-strong/90 shadow-[0_1px_2px_rgba(11,31,58,0.04)] hover:bg-canvas/70 hover:border-ink-faint/60 disabled:opacity-50",
   ghost: "text-ink-muted hover:bg-chrome hover:text-ink disabled:opacity-50",

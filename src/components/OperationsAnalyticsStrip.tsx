@@ -1,5 +1,4 @@
 import { useMemo } from "react";
-import { motion } from "motion/react";
 import {
   Bar,
   BarChart,
@@ -12,6 +11,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { SpotlightCard } from "@/components/ui/SpotlightCard.tsx";
 import type { OverviewWorkOrder } from "@/api/operations-overview.ts";
 import type { Vessel } from "@/api/vessels.ts";
 import type { Language } from "@/lib/i18n.ts";
@@ -120,10 +120,7 @@ export function OperationsAnalyticsStrip({
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
       {/* Left: Work Order Status Donut */}
-      <motion.div
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
+      <SpotlightCard
         className="lg:col-span-5 rounded-[10px] border border-line bg-surface p-5 shadow-[0_1px_2px_rgba(11,31,58,0.04)]"
       >
         <div className="mb-3 flex items-center justify-between gap-2">
@@ -217,13 +214,10 @@ export function OperationsAnalyticsStrip({
             </div>
           </div>
         )}
-      </motion.div>
+      </SpotlightCard>
 
       {/* Right: Workload by Vessel BarChart */}
-      <motion.div
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.28, delay: 0.05, ease: [0.16, 1, 0.3, 1] }}
+      <SpotlightCard
         className="lg:col-span-7 rounded-[10px] border border-line bg-surface p-5 shadow-[0_1px_2px_rgba(11,31,58,0.04)]"
       >
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -301,7 +295,7 @@ export function OperationsAnalyticsStrip({
             </ResponsiveContainer>
           </div>
         )}
-      </motion.div>
+      </SpotlightCard>
     </div>
   );
 }

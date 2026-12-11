@@ -162,6 +162,30 @@
   .animate-cirrus-group {
     animation: cirrus-group-in 650ms var(--ease-formal) 680ms both;
   }
+
+  .animate-border-beam {
+    animation: border-beam-spin var(--beam-duration, 10s) linear infinite;
+  }
+
+  .btn-shimmer-sheen::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    transform: translateX(-110%) skewX(-18deg);
+    background: linear-gradient(
+      90deg,
+      transparent 0%,
+      rgba(255, 255, 255, 0.22) 50%,
+      transparent 100%
+    );
+    pointer-events: none;
+    transition: transform 0ms;
+  }
+
+  .btn-shimmer-sheen:not(:disabled):hover::after {
+    transform: translateX(120%) skewX(-18deg);
+    transition: transform 620ms var(--ease-formal);
+  }
 }
 
 @keyframes cirrus-tile-in {
@@ -243,6 +267,24 @@
   }
   100% {
     background-position: -200% 0;
+  }
+}
+
+@keyframes border-beam-spin {
+  0% {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  100% {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-border-beam {
+    animation: none !important;
+  }
+  .btn-shimmer-sheen::after {
+    display: none !important;
   }
 }
 

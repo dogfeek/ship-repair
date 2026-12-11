@@ -53,5 +53,5 @@ export function AnimatedNumber({
     return () => cancelAnimationFrame(rafId);
   }, [safeValue, duration]);
 
-  return <span className={className}>{display}</span>;
+  return <span className={className}>{display.toLocaleString()}</span>;
 }

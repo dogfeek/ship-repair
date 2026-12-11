@@ -249,7 +249,7 @@ export function AppShell() {
         </div>
 
         {/* Navigation Links */}
-        <nav className="flex-1 overflow-y-auto px-2.5 py-4">
+        <nav className={cn("flex-1 px-2.5 py-4", collapsed ? "overflow-visible" : "overflow-y-auto")}>
           {opsNavItems.length > 0 && (
             <div className="space-y-1">
               {!collapsed && (
@@ -263,7 +263,6 @@ export function AppShell() {
                   <NavLink
                     key={item.to}
                     to={item.to}
-                    title={collapsed ? item.label : undefined}
                     aria-label={item.label}
                     className={({ isActive }) =>
                       cn(
@@ -295,7 +294,16 @@ export function AppShell() {
                             isActive ? "text-[#2DD4BF]" : "text-white/70 group-hover:text-white",
                           )}
                         />
-                        {!collapsed && <span className="relative z-10 truncate">{item.label}</span>}
+                        {!collapsed ? (
+                          <span className="relative z-10 truncate">{item.label}</span>
+                        ) : (
+                          <span
+                            role="tooltip"
+                            className="pointer-events-none absolute left-full top-1/2 z-50 ml-3 -translate-y-1/2 -translate-x-1 whitespace-nowrap rounded-[6px] border border-[#1E3A5F] bg-navbar px-2.5 py-1 text-[12px] font-medium text-white opacity-0 shadow-lg transition-all duration-150 group-hover:translate-x-0 group-hover:opacity-100"
+                          >
+                            {item.label}
+                          </span>
+                        )}
                       </>
                     )}
                   </NavLink>
@@ -321,7 +329,6 @@ export function AppShell() {
                   <NavLink
                     key={item.to}
                     to={item.to}
-                    title={collapsed ? item.label : undefined}
                     aria-label={item.label}
                     className={({ isActive }) =>
                       cn(
@@ -353,7 +360,16 @@ export function AppShell() {
                             isActive ? "text-[#2DD4BF]" : "text-white/70 group-hover:text-white",
                           )}
                         />
-                        {!collapsed && <span className="relative z-10 truncate">{item.label}</span>}
+                        {!collapsed ? (
+                          <span className="relative z-10 truncate">{item.label}</span>
+                        ) : (
+                          <span
+                            role="tooltip"
+                            className="pointer-events-none absolute left-full top-1/2 z-50 ml-3 -translate-y-1/2 -translate-x-1 whitespace-nowrap rounded-[6px] border border-[#1E3A5F] bg-navbar px-2.5 py-1 text-[12px] font-medium text-white opacity-0 shadow-lg transition-all duration-150 group-hover:translate-x-0 group-hover:opacity-100"
+                          >
+                            {item.label}
+                          </span>
+                        )}
                       </>
                     )}
                   </NavLink>
@@ -508,20 +524,25 @@ export function AppShell() {
               to={item.to}
               className={({ isActive }) =>
                 cn(
-                  "flex flex-1 flex-col items-center justify-center gap-1 py-1.5 min-h-[44px] rounded-lg transition-colors text-xs",
+                  "relative flex flex-1 flex-col items-center justify-center gap-1 py-1.5 min-h-[44px] rounded-lg transition-colors text-xs",
                   isActive ? "text-focus-ring font-semibold" : "text-white/60 hover:text-white",
                 )
               }
             >
               {({ isActive }) => (
                 <>
-                  <div className="relative flex items-center justify-center">
+                  {isActive && (
+                    <motion.span
+                      layoutId="mobile-nav-active-pill"
+                      aria-hidden="true"
+                      transition={{ type: "spring", stiffness: 420, damping: 34 }}
+                      className="absolute inset-x-1.5 inset-y-1 rounded-[10px] bg-white/12"
+                    />
+                  )}
+                  <div className="relative z-10 flex items-center justify-center">
                     <Icon className="h-5 w-5" />
-                    {isActive && (
-                      <span className="absolute -bottom-1 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full bg-focus-ring" />
-                    )}
                   </div>
-                  <span className="text-[11px] font-medium leading-none tracking-tight">{item.shortLabel}</span>
+                  <span className="relative z-10 text-[11px] font-medium leading-none tracking-tight">{item.shortLabel}</span>
                 </>
               )}
             </NavLink>

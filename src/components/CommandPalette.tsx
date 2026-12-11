@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
+import { motion } from "motion/react";
 import { useNavigate } from "react-router-dom";
 import {
   ClipboardList,
@@ -396,11 +397,19 @@ export function CommandPalette({
                       onMouseEnter={() => setActiveIdx(idx)}
                       onClick={() => selectEntry(item)}
                       className={cn(
-                        "flex w-full items-center justify-between gap-3 rounded-[6px] px-3 py-2 text-left transition-colors duration-100 cursor-pointer",
-                        isActive ? "bg-chrome/90 text-ink" : "text-ink-muted hover:bg-chrome/50",
+                        "relative flex w-full items-center justify-between gap-3 rounded-[6px] px-3 py-2 text-left transition-colors duration-100 cursor-pointer",
+                        isActive ? "text-ink" : "text-ink-muted hover:bg-chrome/50",
                       )}
                     >
-                      <div className="flex items-center gap-2.5 min-w-0">
+                      {isActive && (
+                        <motion.span
+                          layoutId="cmd-active-row"
+                          aria-hidden="true"
+                          transition={{ type: "spring", stiffness: 500, damping: 38 }}
+                          className="absolute inset-0 rounded-[6px] bg-chrome/90"
+                        />
+                      )}
+                      <div className="relative z-10 flex items-center gap-2.5 min-w-0">
                         <Icon className={cn("h-4 w-4 shrink-0", isActive ? "text-accent" : "text-ink-faint")} />
                         <span className="truncate text-[13.5px] font-medium text-ink">
                           <HighlightMatch text={item.label} query={query} />
@@ -411,7 +420,7 @@ export function CommandPalette({
                           </span>
                         )}
                       </div>
-                      <div className="flex shrink-0 items-center gap-1.5">
+                      <div className="relative z-10 flex shrink-0 items-center gap-1.5">
                         {item.shortcut && (
                           <kbd className="hidden sm:inline-flex rounded border border-line bg-surface px-1.5 py-0.5 font-mono text-[10px] font-medium text-ink-muted">
                             {item.shortcut}
