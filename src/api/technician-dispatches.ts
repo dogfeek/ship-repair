@@ -762,9 +762,17 @@ function buildScheduledJobPayload(
     ...(isUuidLike(input.projectId) ? { projectId: input.projectId.trim() } : {}),
     ...(isUuidLike(input.clientId) ? { clientId: input.clientId.trim() } : {}),
     ...(input.clientName ? { clientName: input.clientName } : {}),
-    ...(input.requiredSkills && input.requiredSkills.length > 0 ? { requiredSkills: input.requiredSkills } : {}),
-    ...(input.requiredEquipment && input.requiredEquipment.length > 0 ? { requiredEquipment: input.requiredEquipment } : {}),
-    ...(input.completionNotes ? { completionNotes: input.completionNotes } : {}),
+    ...(input.requiredSkills !== undefined && (includeCreateFields ? input.requiredSkills.length > 0 : true)
+      ? { requiredSkills: input.requiredSkills }
+      : {}),
+    ...(input.requiredEquipment !== undefined && (includeCreateFields ? input.requiredEquipment.length > 0 : true)
+      ? { requiredEquipment: input.requiredEquipment }
+      : {}),
+    ...(includeCreateFields
+      ? input.completionNotes
+        ? { completionNotes: input.completionNotes }
+        : {}
+      : { completionNotes: input.completionNotes ?? "" }),
   };
 
   if (input.scheduledJobNumber?.trim()) {
@@ -914,7 +922,12 @@ export function useUpdateDispatch() {
       const existingSjId = extractScheduledJobId(found);
       const isScheduledJobTarget = Boolean(found?.scheduledJobId || found?.scheduled_job_id);
       const current = normalizeDispatch(found, sjMap);
-      const merged: TechnicianDispatch = { ...current, ...patch };
+      const merged: TechnicianDispatch = {
+        ...current,
+        ...patch,
+        clientId: patch.clientId !== undefined ? patch.clientId : current.clientId,
+        clientName: patch.clientName !== undefined ? patch.clientName : current.clientName,
+      };
 
       if (merged.status !== "cancelled" && timeToMinutes(merged.startTime) >= timeToMinutes(merged.endTime)) {
         throw new Error(`เวลาเริ่มงาน (${merged.startTime}) ต้องมาก่อนเวลาเสร็จงาน (${merged.endTime})`);

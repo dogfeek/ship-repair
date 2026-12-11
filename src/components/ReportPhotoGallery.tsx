@@ -53,7 +53,8 @@ export function ReportPhotoGallery({
   const sitePhotos: string[] = [];
   const seenSite = new Set<string>();
   for (const rawUrl of reportPhotoUrls ?? []) {
-    const trimmed = rawUrl.trim();
+    if (typeof rawUrl !== "string") continue;
+    const trimmed = toStorageFileUrl(rawUrl.trim());
     if (!trimmed || attendanceSet.has(trimmed) || seenSite.has(trimmed)) continue;
     seenSite.add(trimmed);
     sitePhotos.push(trimmed);

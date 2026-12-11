@@ -79,6 +79,7 @@ export function TechnicianScheduleDrawer({
   const profile = technician?.profile;
 
   const handleDeleteShift = async (shiftId: string) => {
+    if (deleteDispatch.isPending || clearDispatches.isPending) return;
     try {
       await deleteDispatch.mutateAsync(shiftId);
       toast.success(lang === "th" ? "ลบกะงานของช่างเรียบร้อยแล้ว" : "Shift deleted successfully");
@@ -89,7 +90,7 @@ export function TechnicianScheduleDrawer({
   };
 
   const handleClearAllShifts = async () => {
-    if (!technician) return;
+    if (!technician || deleteDispatch.isPending || clearDispatches.isPending) return;
     try {
       const res = await clearDispatches.mutateAsync(technician.id);
       toast.success(

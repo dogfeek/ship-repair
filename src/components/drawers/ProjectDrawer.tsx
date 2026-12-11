@@ -162,7 +162,7 @@ export function ProjectDrawer({
   const createProject = useCreateVesselProject(vesselId);
   const updateProject = useUpdateVesselProject(vesselId, project?.id ?? "");
   const isEditing = !!project;
-  const isInitializedRef = useRef(false);
+  const initializedKeyRef = useRef<string | null>(null);
 
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -177,11 +177,12 @@ export function ProjectDrawer({
 
   useEffect(() => {
     if (!open) {
-      isInitializedRef.current = false;
+      initializedKeyRef.current = null;
       return;
     }
-    if (isInitializedRef.current) return;
-    isInitializedRef.current = true;
+    const key = project?.id ?? "__new__";
+    if (initializedKeyRef.current === key) return;
+    initializedKeyRef.current = key;
     setFormError(null);
     reset(
       project
@@ -221,11 +222,13 @@ export function ProjectDrawer({
     const payload = {
       ...values,
       clientId:
-        values.clientId === NO_CLIENT || !values.clientId
-          ? isEditing
-            ? null
-            : undefined
-          : values.clientId,
+        !canReadClients && isEditing
+          ? project?.clientId ?? null
+          : values.clientId === NO_CLIENT || !values.clientId
+            ? isEditing
+              ? null
+              : undefined
+            : values.clientId,
       budget: isEditing ? (values.budget ?? null) : values.budget,
       berthArrivalDate: values.berthArrivalDate || undefined,
       berthDepartureDate: values.berthDepartureDate || undefined,
@@ -333,8 +336,27 @@ export function ProjectDrawer({
                   control={control}
                   name="clientId"
                   render={({ field }) => (
-                    <Select value={field.value ?? NO_CLIENT} onValueChange={field.onChange} placeholder="Select client...">
-                      <SelectOption value={NO_CLIENT}>{lang === "th" ? "กรุณาเลือกลูกค้า" : "Select client..."}</SelectOption>
+                    <Select
+                      value={field.value ?? NO_CLIENT}
+                      onValueChange={field.onChange}
+                      disabled={!canReadClients}
+                      placeholder={
+                        !canReadClients
+                          ? lang === "th"
+                            ? "ไม่มีสิทธิ์ดูรายชื่อลูกค้า (คงค่าเดิม)"
+                            : "No CRM permission (preserved)"
+                          : "Select client..."
+                      }
+                    >
+                      <SelectOption value={NO_CLIENT}>
+                        {!canReadClients && isEditing && project?.clientId
+                          ? lang === "th"
+                            ? "คงข้อมูลลูกค้าเดิม"
+                            : "Preserve existing client"
+                          : lang === "th"
+                            ? "กรุณาเลือกลูกค้า"
+                            : "Select client..."}
+                      </SelectOption>
                       {(clients ?? []).map((c) => (
                         <SelectOption key={c.id} value={c.id}>
                           {c.name}

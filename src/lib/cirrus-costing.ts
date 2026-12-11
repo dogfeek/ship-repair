@@ -37,6 +37,8 @@ export const CIRRUS_MARINA_GAS_RATES: readonly CirrusMarinaGasRate[] = [
   { name: "Ocean Marina Pattaya", gasPerDay: 7000 },
 ];
 
+const GENERIC_PORT_WORDS = new Set(["marina", "phuket", "boat", "pier", "shipyard", "harbor", "port", "yacht", "club"]);
+
 export function findMarinaGasRate(portName?: string | null): CirrusMarinaGasRate | undefined {
   const q = portName?.trim().toLowerCase();
   if (!q) return undefined;
@@ -48,21 +50,29 @@ export function findMarinaGasRate(portName?: string | null): CirrusMarinaGasRate
 
   for (const m of CIRRUS_MARINA_GAS_RATES) {
     const nameLower = m.name.toLowerCase();
-    if (q.includes(nameLower) || nameLower.includes(q)) return m;
+    if (q.includes(nameLower)) return m;
+    if (q.length >= 6 && !GENERIC_PORT_WORDS.has(q) && nameLower.includes(q)) return m;
     if (m.aliases?.some((a) => q.includes(a.toLowerCase()))) return m;
   }
 
   return undefined;
 }
 
+function safeNonNeg(value: unknown): number {
+  const n = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
 export function computeCirrusGas(marinaName: string, workDays: number): number {
+  const validDays = safeNonNeg(workDays);
+  if (validDays <= 0) return 0;
   const rate = findMarinaGasRate(marinaName);
-  const days = Math.max(1, Math.ceil(workDays));
+  const days = Math.ceil(validDays);
   return (rate?.gasPerDay ?? 0) * days;
 }
 
 export function computeCirrusConsumables(crewCount: number, workDays: number): number {
-  return 300 * Math.max(0, crewCount) * Math.max(0, workDays);
+  return 300 * safeNonNeg(crewCount) * safeNonNeg(workDays);
 }
 
 export function computeCirrusTravelling(
@@ -73,7 +83,7 @@ export function computeCirrusTravelling(
 ): number {
   const rate = findMarinaGasRate(marinaName);
   if (rate?.freeTravel) return 0;
-  return Math.max(0, crewCount) * Math.max(0, hourlyRate) * Math.max(0, Math.ceil(workDays));
+  return safeNonNeg(crewCount) * safeNonNeg(hourlyRate) * Math.ceil(safeNonNeg(workDays));
 }
 
 export interface AutoWorkOrderCostInput {
@@ -169,16 +179,26 @@ export function computeAutoWorkOrderDirectCost(
   }
 
   let workDays = uniqueDates.size;
-  if (workDays === 0 && workOrder.status !== "open" && workOrder.scheduleStart && workOrder.scheduleEnd) {
-    const startMs = new Date(workOrder.scheduleStart).getTime();
-    const endMs = new Date(workOrder.scheduleEnd).getTime();
-    if (Number.isFinite(startMs) && Number.isFinite(endMs) && endMs >= startMs) {
-      workDays = Math.max(1, Math.round((endMs - startMs) / 86_400_000) + 1);
+  if (
+    workDays === 0 &&
+    workOrder.status !== "open" &&
+    workOrder.status !== "cancelled" &&
+    workOrder.scheduleStart &&
+    workOrder.scheduleEnd
+  ) {
+    const startYmd = toBangkokDateYmd(workOrder.scheduleStart);
+    const endYmd = toBangkokDateYmd(workOrder.scheduleEnd);
+    if (startYmd && endYmd) {
+      const startMs = new Date(`${startYmd}T00:00:00Z`).getTime();
+      const endMs = new Date(`${endYmd}T00:00:00Z`).getTime();
+      if (Number.isFinite(startMs) && Number.isFinite(endMs) && endMs >= startMs) {
+        workDays = Math.max(1, Math.round((endMs - startMs) / 86_400_000) + 1);
+      }
     }
   }
 
   const gasCost = workDays > 0 ? computeCirrusGas(portName ?? "", workDays) : 0;
-  const partsCost = Math.round((Math.max(0, jobPartsCost) + Math.max(0, requisitionPartsCost)) * 100) / 100;
+  const partsCost = Math.round((safeNonNeg(jobPartsCost) + safeNonNeg(requisitionPartsCost)) * 100) / 100;
 
   let sessionHours = 0;
   for (const ws of matchingSessions) {
@@ -189,8 +209,13 @@ export function computeAutoWorkOrderDirectCost(
       sessionHours += (endMs - startMs) / 3_600_000;
     }
   }
-  const dispatchHours = activeDispatches.reduce((sum, d) => sum + (Number(d.hours) || 0), 0);
-  const rawHours = sessionHours > 0 ? sessionHours : dispatchHours > 0 ? dispatchHours : Number(workOrder.actualHours) || 0;
+  const dispatchHours = activeDispatches.reduce((sum, d) => sum + safeNonNeg(d.hours), 0);
+  const rawHours =
+    sessionHours > 0
+      ? sessionHours
+      : dispatchHours > 0
+        ? dispatchHours
+        : safeNonNeg(workOrder.actualHours);
   const techHours = Math.round(rawHours * 10) / 10;
   const dispatchedHours = Math.round(dispatchHours * 10) / 10;
   const workedHours =

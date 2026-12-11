@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import {
@@ -257,6 +257,15 @@ export default function VesselDetailPage() {
   const [editVesselOpen, setEditVesselOpen] = useState(false);
   const [newProjectOpen, setNewProjectOpen] = useState(false);
 
+  useEffect(() => {
+    setActiveTab("projects");
+    setSelectedQuotationId(null);
+    setProjectSearch("");
+    setProjectPage(1);
+    setEditVesselOpen(false);
+    setNewProjectOpen(false);
+  }, [vesselId]);
+
   const projectPortMap = useMemo(() => {
     const map = new Map<string, string | null | undefined>();
     for (const p of projects ?? []) {
@@ -355,6 +364,9 @@ export default function VesselDetailPage() {
 
   const totalPages = Math.ceil(filteredProjects.length / PAGE_SIZE) || 1;
   const safeProjectPage = Math.min(projectPage, totalPages);
+  useEffect(() => {
+    if (projectPage > totalPages) setProjectPage(totalPages);
+  }, [projectPage, totalPages]);
 
   const paginatedProjects = useMemo(() => {
     const start = (safeProjectPage - 1) * PAGE_SIZE;

@@ -110,17 +110,18 @@ export function WorkOrderDrawer({
   const createWorkOrder = useCreateProjectWorkOrder(projectId);
   const updateWorkOrder = useUpdateProjectWorkOrder(projectId, workOrder?.id ?? "");
   const isEditing = !!workOrder;
-  const isInitializedRef = useRef(false);
+  const initializedKeyRef = useRef<string | null>(null);
 
   const [formError, setFormError] = useState<string | null>(null);
 
-  const { register, handleSubmit, reset, control, setError, watch, formState } = useForm<FormValues>({
+  const { register, handleSubmit, reset, control, setError, setValue, watch, formState } = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: DEFAULTS,
   });
 
   const watchScheduleStart = watch("scheduleStart");
   const watchScheduleEnd = watch("scheduleEnd");
+  const watchWorkTypeId = watch("workTypeId");
 
   const durationDays = useMemo(() => {
     if (!watchScheduleStart || !watchScheduleEnd) return null;
@@ -132,12 +133,12 @@ export function WorkOrderDrawer({
 
   useEffect(() => {
     if (!open) {
-      isInitializedRef.current = false;
+      initializedKeyRef.current = null;
       return;
     }
-    // Only initialize form once per drawer open session so typing is never wiped out
-    if (isInitializedRef.current) return;
-    isInitializedRef.current = true;
+    const key = workOrder?.id ?? "__new__";
+    if (initializedKeyRef.current === key) return;
+    initializedKeyRef.current = key;
 
     setFormError(null);
     const rawToday = getTodayString();
@@ -181,6 +182,12 @@ export function WorkOrderDrawer({
           },
     );
   }, [open, workOrder, workTypes, minProjectDate, maxProjectDate, reset]);
+
+  useEffect(() => {
+    if (open && !isEditing && workTypes && workTypes.length > 0 && watchWorkTypeId === NO_TYPE) {
+      setValue("workTypeId", workTypes[0].id);
+    }
+  }, [open, isEditing, workTypes, watchWorkTypeId, setValue]);
 
   const isPending = createWorkOrder.isPending || updateWorkOrder.isPending;
 

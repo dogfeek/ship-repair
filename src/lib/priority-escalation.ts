@@ -1,4 +1,5 @@
 import type { WorkOrderPriority } from "@/api/project-work-orders.ts";
+import { toLocalDateKey } from "@/lib/date-utils.ts";
 
 const PRIORITY_RANK: Record<WorkOrderPriority, number> = {
   low: 0,
@@ -26,7 +27,7 @@ export function getEffectiveWorkOrderPriority(wo: {
     return { priority: wo.priority, escalated: false, daysLeft: null };
   }
 
-  const endDateStr = wo.scheduleEnd.slice(0, 10);
+  const endDateStr = toLocalDateKey(wo.scheduleEnd);
   const end = new Date(`${endDateStr}T00:00:00`);
   if (Number.isNaN(end.getTime())) {
     return { priority: wo.priority, escalated: false, daysLeft: null };

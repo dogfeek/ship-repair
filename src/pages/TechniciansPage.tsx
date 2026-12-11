@@ -56,7 +56,7 @@ function getTechInitials(name: string): string {
 }
 
 export default function TechniciansPage() {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { lang, t } = useLanguage();
   const { permissions, hasPermission } = useCurrentUser();
   const canCreateTech = hasPermission(PERMISSIONS.TEAM_MEMBERS_CREATE);
@@ -65,12 +65,16 @@ export default function TechniciansPage() {
     hasPermission(PERMISSIONS.WORK_ASSIGNMENTS_UPDATE) ||
     hasPermission(PERMISSIONS.WORK_ASSIGNMENTS_DELETE);
   const { data: teamMembers = [], isLoading, isError, refetch } = useTeamMembers();
-  const { data: allDispatches = [] } = useAllDispatches();
+  const { data: allDispatches = [] } = useAllDispatches({
+    enabled: hasPermission(PERMISSIONS.WORK_ASSIGNMENTS_READ),
+  });
   const { data: approvedLeaves = [] } = useApprovedLeaveRequests({
     enabled: hasPermission(PERMISSIONS.LEAVE_READ),
   });
   const { workOrders, reports } = useOperationsOverview();
-  const { data: workSessions = [] } = useAllWorkSessions();
+  const { data: workSessions = [] } = useAllWorkSessions({
+    enabled: hasPermission(PERMISSIONS.WORK_ORDERS_READ),
+  });
 
   const [viewMode, setViewMode] = useState<"roster" | "timeline">("roster");
   const [query, setQuery] = useState(() => searchParams.get("search") ?? "");
@@ -78,7 +82,11 @@ export default function TechniciansPage() {
   const [addDrawerOpen, setAddDrawerOpen] = useState(false);
   const [allDispatchesDrawerOpen, setAllDispatchesDrawerOpen] = useState(false);
   const [selectedTechForSchedule, setSelectedTechForSchedule] = useState<TeamMember | null>(null);
-  const [inspectedWo, setInspectedWo] = useState<OverviewWorkOrder | null>(null);
+  const [inspectedWoId, setInspectedWoId] = useState<string | null>(null);
+  const inspectedWo = useMemo(
+    () => (inspectedWoId ? workOrders.find((w) => w.id === inspectedWoId) ?? null : null),
+    [workOrders, inspectedWoId],
+  );
   const [inspectedTech, setInspectedTech] = useState<TeamMember | null>(null);
   const [dispatchTarget, setDispatchTarget] = useState<{
     wo: OverviewWorkOrder;
@@ -143,7 +151,7 @@ export default function TechniciansPage() {
       const list = dispatchesByTech.get(m.id) ?? [];
       return !list.some(
         (d) =>
-          (d.status === "scheduled" || d.status === "in_progress") &&
+          (d.status === "scheduled" || d.status === "in_progress" || d.status === "on_hold") &&
           d.date?.slice(0, 10) === todayStr,
       );
     };
@@ -162,7 +170,7 @@ export default function TechniciansPage() {
         (m.profile?.skills || []).some((s) => (s || "").toLowerCase().includes(q));
 
       const isBusy = (dispatchesByTech.get(m.id) ?? []).some(
-        (d) => d.status === "in_progress" || d.status === "scheduled",
+        (d) => d.status === "in_progress" || d.status === "scheduled" || d.status === "on_hold",
       );
 
       const matchRole =
@@ -181,15 +189,25 @@ export default function TechniciansPage() {
   const inactiveCount = technicians.filter((m) => !m.isActive).length;
   const busyCount = technicians.filter((m) => {
     const list = dispatchesByTech.get(m.id) ?? [];
-    return list.some((d) => d.status === "in_progress" || d.status === "scheduled");
+    return list.some((d) => d.status === "in_progress" || d.status === "scheduled" || d.status === "on_hold");
   }).length;
   const activeDispatchesCount = allDispatches.filter(
-    (d) => d.status === "scheduled" || d.status === "in_progress",
+    (d) => d.status === "scheduled" || d.status === "in_progress" || d.status === "on_hold",
   ).length;
   const hasActiveFilters = Boolean(query.trim()) || filterRole !== "all";
   const resetFilters = () => {
     setQuery("");
     setFilterRole("all");
+    if (searchParams.has("search")) {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.delete("search");
+          return next;
+        },
+        { replace: true },
+      );
+    }
   };
 
   return (
@@ -341,7 +359,7 @@ export default function TechniciansPage() {
                 leaveRequests={approvedLeaves}
                 onSelectTechnician={(tech) => setSelectedTechForSchedule(tech)}
                 onInspectWorkOrder={(wo, tech) => {
-                  setInspectedWo(wo);
+                  setInspectedWoId(wo.id);
                   setInspectedTech(tech ?? null);
                 }}
                 onDropDispatch={({ wo, tech, date, startTime, endTime }) =>
@@ -677,17 +695,17 @@ export default function TechniciansPage() {
         open={!!inspectedWo}
         onOpenChange={(open) => {
           if (!open) {
-            setInspectedWo(null);
+            setInspectedWoId(null);
             setInspectedTech(null);
           }
         }}
         onDispatch={(wo, techId) => {
-          setInspectedWo(null);
+          setInspectedWoId(null);
           setInspectedTech(null);
           setDispatchTarget({ wo, techId });
         }}
         onEditDispatch={(wo, dispatch) => {
-          setInspectedWo(null);
+          setInspectedWoId(null);
           setInspectedTech(null);
           setDispatchTarget({ wo, editTarget: dispatch });
         }}

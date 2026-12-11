@@ -58,6 +58,9 @@ export function AuthenticatedImage({
         }
         const blob = await res.blob();
         if (controller.signal.aborted) return;
+        if (blob.size === 0 || (blob.type && !blob.type.startsWith("image/"))) {
+          throw new Error("Invalid image payload");
+        }
         createdUrl = URL.createObjectURL(blob);
         setBlobUrl(createdUrl);
       })
@@ -76,12 +79,24 @@ export function AuthenticatedImage({
   }, [src, needsAuthFetch]);
 
   if (!needsAuthFetch) {
-    return (
+    return errorStatus !== null ? (
+      <div
+        className={cn(
+          "flex flex-col items-center justify-center gap-1 bg-chrome/70 px-2 py-3 text-center text-[11px] text-ink-faint",
+          fallbackClassName,
+        )}
+        title="Photo unavailable"
+      >
+        <ImageOff className="h-4 w-4 shrink-0 opacity-70" />
+        <span className="line-clamp-2 leading-tight">Photo unavailable</span>
+      </div>
+    ) : (
       <img
         src={src}
         alt={alt}
         className={className}
         onClick={onClick}
+        onError={() => setErrorStatus("error")}
         loading={loading}
       />
     );
@@ -121,6 +136,7 @@ export function AuthenticatedImage({
       alt={alt}
       className={className}
       onClick={onClick}
+      onError={() => setErrorStatus("error")}
       loading={loading}
     />
   );

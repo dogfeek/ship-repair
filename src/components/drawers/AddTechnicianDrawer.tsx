@@ -62,16 +62,24 @@ export function AddTechnicianDrawer({
     let parsedEmployeeCode: number | undefined;
     const trimmedCode = employeeCode.trim();
     if (trimmedCode) {
-      if (!/^\d+$/.test(trimmedCode) || Number(trimmedCode) < 1) {
+      const codeNum = Number(trimmedCode);
+      if (!/^\d+$/.test(trimmedCode) || !Number.isSafeInteger(codeNum) || codeNum < 1 || codeNum > 2147483647) {
         toast.error(
           lang === "th"
-            ? "รหัสพนักงานต้องเป็นตัวเลขจำนวนเต็มบวกเท่านั้น (เช่น 261101)"
-            : "Employee code must be a positive integer",
+            ? "รหัสพนักงานต้องเป็นตัวเลขจำนวนเต็มบวกไม่เกิน 2,147,483,647"
+            : "Employee code must be a positive integer (max 2,147,483,647)",
         );
         return;
       }
-      parsedEmployeeCode = Number(trimmedCode);
-      if (teamMembers.some((m) => String(m.employeeCode ?? m.profile?.employeeCode ?? "").trim() === trimmedCode)) {
+      parsedEmployeeCode = codeNum;
+      const normalizedNewCode = String(codeNum);
+      if (
+        teamMembers.some((m) => {
+          const raw = String(m.employeeCode ?? m.profile?.employeeCode ?? "").trim();
+          const normalizedExisting = /^\d+$/.test(raw) ? String(Number(raw)) : raw;
+          return normalizedExisting === normalizedNewCode;
+        })
+      ) {
         toast.error(
           lang === "th"
             ? `รหัสพนักงาน "${trimmedCode}" มีอยู่ในระบบแล้ว`
@@ -159,7 +167,7 @@ export function AddTechnicianDrawer({
         </div>
       )}
     >
-      <form id="add-technician-form" onSubmit={handleSubmit} className="space-y-4">
+      <form id="add-technician-form" noValidate onSubmit={handleSubmit} className="space-y-4">
         <Field label={lang === "th" ? "ชื่อ - นามสกุล ช่างเทคนิค *" : "Technician Name *"} required>
           <Input
             value={name}

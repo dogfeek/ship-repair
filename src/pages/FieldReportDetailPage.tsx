@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import {
@@ -71,6 +71,12 @@ export default function FieldReportDetailPage() {
   const [previewPhotoUrl, setPreviewPhotoUrl] = useState<string | null>(null);
   const [revisionOpen, setRevisionOpen] = useState(false);
   const [revisionNote, setRevisionNote] = useState("");
+
+  useEffect(() => {
+    setPreviewPhotoUrl(null);
+    setRevisionOpen(false);
+    setRevisionNote("");
+  }, [reportId]);
 
   const matchedSession = useMemo(() => {
     if (!report) return undefined;
@@ -541,6 +547,8 @@ export default function FieldReportDetailPage() {
                               })
                               .catch(() => undefined);
                           }
+                          setRevisionOpen(false);
+                          setRevisionNote("");
                           toast.success(lang === "th" ? "อนุมัติรายงานเรียบร้อย" : "Report approved");
                         } catch (err) {
                           toast.error(err instanceof Error ? err.message : "Failed to approve report");
@@ -556,7 +564,7 @@ export default function FieldReportDetailPage() {
               )}
             </div>
 
-            {revisionOpen && (
+            {revisionOpen && canReviewReport && report.status !== "draft" && report.status !== "invoiced" && (
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 rounded-md border border-[#FDE68A] bg-[#FFFBEB] p-2.5">
                 <Input
                   value={revisionNote}

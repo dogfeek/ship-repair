@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import {
@@ -401,6 +401,15 @@ export default function ProjectDetailPage() {
     workOrder: null,
   });
 
+  useEffect(() => {
+    setWoSearch("");
+    setWoPage(1);
+    setStatusFilter("all");
+    setPriorityFilter("all");
+    setEditProjectOpen(false);
+    setWorkOrderDrawer({ open: false, workOrder: null });
+  }, [projectId, vesselId]);
+
   const client = useMemo(() => clients?.find((c) => c.id === project?.clientId), [clients, project]);
 
   // Project statistics calculation
@@ -543,6 +552,9 @@ export default function ProjectDetailPage() {
 
   const totalPages = Math.ceil(filteredWorkOrders.length / PAGE_SIZE) || 1;
   const safeWoPage = Math.min(woPage, totalPages);
+  useEffect(() => {
+    if (woPage > totalPages) setWoPage(totalPages);
+  }, [woPage, totalPages]);
 
   const paginatedWorkOrders = useMemo(() => {
     const start = (safeWoPage - 1) * PAGE_SIZE;

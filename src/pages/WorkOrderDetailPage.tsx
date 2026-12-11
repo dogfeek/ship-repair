@@ -106,11 +106,21 @@ export default function WorkOrderDetailPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { lang, t } = useLanguage();
 
+  const { currentUserId, hasPermission } = useCurrentUser();
+  const canCreateWorkOrder = hasPermission(PERMISSIONS.WORK_ORDERS_CREATE);
+  const canUpdateWorkOrder = hasPermission(PERMISSIONS.WORK_ORDERS_UPDATE);
+  const canCreateDispatch = hasPermission(PERMISSIONS.WORK_ASSIGNMENTS_CREATE);
+  const canUpdateDispatch = hasPermission(PERMISSIONS.WORK_ASSIGNMENTS_UPDATE);
+  const canDeleteDispatch = hasPermission(PERMISSIONS.WORK_ASSIGNMENTS_DELETE);
+  const canReadDispatches = hasPermission(PERMISSIONS.WORK_ASSIGNMENTS_READ);
+  const canReadTeamMembers = hasPermission(PERMISSIONS.TEAM_MEMBERS_READ);
+  const canReadReports = hasPermission(PERMISSIONS.TECHNICIAN_REPORTS_READ);
+
   const { data: vessel } = useVessel(vesselId);
   const { data: project } = useVesselProject(vesselId, projectId);
   const { data: workOrder, isLoading, refetch } = useProjectWorkOrder(projectId, workOrderId);
   const { data: workTypes = [] } = useWorkTypes();
-  const { data: dispatches = [] } = useWorkOrderDispatches(workOrderId);
+  const { data: dispatches = [] } = useWorkOrderDispatches(canReadDispatches ? workOrderId : undefined);
   const dispatchScheduledJobIds = useMemo(
     () => Array.from(new Set(dispatches.map((d) => d.scheduledJobId).filter((id): id is string => Boolean(id)))),
     [dispatches],
@@ -121,21 +131,13 @@ export default function WorkOrderDetailPage() {
   );
   const { data: progressUpdates = [] } = useWorkOrderProgress(workOrderId);
   const createWorkProgress = useCreateWorkProgress(workOrderId);
-  const { data: qcInspections = [] } = useProjectQcInspections(projectId);
-  const { data: teamMembers = [] } = useTeamMembers();
+  const { data: teamMembers = [] } = useTeamMembers({ enabled: canReadTeamMembers });
   const { data: techReports = [], refetch: refetchTechReports, isFetching: isFetchingReports } = useProjectTechnicianReports(
     projectId,
     workOrderId,
     workOrder?.number,
-    { scheduledJobIds: dispatchScheduledJobIds },
+    { enabled: canReadReports, scheduledJobIds: dispatchScheduledJobIds },
   );
-
-  const { currentUserId, hasPermission } = useCurrentUser();
-  const canCreateWorkOrder = hasPermission(PERMISSIONS.WORK_ORDERS_CREATE);
-  const canUpdateWorkOrder = hasPermission(PERMISSIONS.WORK_ORDERS_UPDATE);
-  const canCreateDispatch = hasPermission(PERMISSIONS.WORK_ASSIGNMENTS_CREATE);
-  const canUpdateDispatch = hasPermission(PERMISSIONS.WORK_ASSIGNMENTS_UPDATE);
-  const canDeleteDispatch = hasPermission(PERMISSIONS.WORK_ASSIGNMENTS_DELETE);
   const { data: allDispatches = [] } = useAllDispatches({ enabled: canCreateDispatch });
   const { data: approvedLeaves = [] } = useApprovedLeaveRequests({
     enabled: canCreateDispatch && hasPermission(PERMISSIONS.LEAVE_READ),
@@ -188,6 +190,8 @@ export default function WorkOrderDetailPage() {
       rawTabParam === "qc"
     ) {
       setActiveTabState(rawTabParam);
+    } else if (rawTabParam === null) {
+      setActiveTabState("scope");
     }
   }, [rawTabParam]);
   const [reportFilter, setReportFilter] = useState<"all" | "submitted" | "pending">("all");
@@ -204,6 +208,23 @@ export default function WorkOrderDetailPage() {
   const [progressHistoryOpen, setProgressHistoryOpen] = useState(false);
   const [progressPercentInput, setProgressPercentInput] = useState<number>(0);
   const [progressNoteInput, setProgressNoteInput] = useState("");
+
+  useEffect(() => {
+    setReportFilter("all");
+    setExpandedReportKeys({});
+    setRevisionTarget(null);
+    setRevisionNote("");
+    setDispatchDrawerOpen(false);
+    setEditingDispatch(null);
+    setWorkOrderDrawerOpen(false);
+    setPreviewPhotoUrl(null);
+    setPrefillTechId(null);
+    setProgressFormOpen(false);
+    setProgressHistoryOpen(false);
+    setProgressPercentInput(0);
+    setProgressNoteInput("");
+    setConfirmState(null);
+  }, [workOrderId, projectId]);
 
   const latestProgressUpdate = progressUpdates[0] ?? null;
   const teamMemberNameById = useMemo(() => {
@@ -514,9 +535,6 @@ export default function WorkOrderDetailPage() {
     (slot) => Boolean(slot.report && (slot.report.status === "submitted" || slot.report.status === "approved")),
   );
 
-  // Quality Assurance Guard: Work Order can only be fully closed/completed if QC passed
-  const isQcPassed = qcInspections.some((qc) => qc.status === "passed");
-
   const workTypeName = useMemo(() => {
     if (!workOrder?.workTypeId) return null;
     return workTypes.find((wt) => wt.id === workOrder.workTypeId)?.name;
@@ -776,8 +794,10 @@ export default function WorkOrderDetailPage() {
       } as never);
 
       // Also remove any matching hr.work_assignments rows for this technician on this WO
-      const matchingDispatches = dispatches.filter((d) => d.technicianId === techId);
-      await Promise.all(matchingDispatches.map((d) => deleteDispatch.mutateAsync(d.id)));
+      if (canDeleteDispatch) {
+        const matchingDispatches = dispatches.filter((d) => d.technicianId === techId);
+        await Promise.all(matchingDispatches.map((d) => deleteDispatch.mutateAsync(d.id)));
+      }
 
       toast.success(lang === "th" ? "นำช่างออกจากใบงานเรียบร้อย" : "Technician removed from work order");
       refetch();
@@ -1509,6 +1529,7 @@ export default function WorkOrderDetailPage() {
                                   }
                                   title={lang === "th" ? "ลบการมอบหมายงานนี้?" : "Remove this dispatch?"}
                                   description={lang === "th" ? "ต้องการยกเลิกช่วงเวลาของช่างคนนี้ใช่หรือไม่" : "Are you sure you want to remove this shift?"}
+                                  loading={deleteDispatch.isPending}
                                   onConfirm={() => handleDeleteDispatch(disp.id)}
                                 />
                               )}
@@ -1541,7 +1562,8 @@ export default function WorkOrderDetailPage() {
                                 </button>
                                 {slot.technicianId &&
                                   !isCompleted &&
-                                  (slot.dispatch ? canDeleteDispatch : canUpdateWorkOrder) && (
+                                  canUpdateWorkOrder &&
+                                  (workOrder.technicians || []).some((t) => t.id === slot.technicianId) && (
                                   <ConfirmPopover
                                     trigger={
                                       <button
@@ -1552,6 +1574,7 @@ export default function WorkOrderDetailPage() {
                                         <Trash2 className="h-3.5 w-3.5" />
                                       </button>
                                     }
+                                    loading={updateWorkOrder.isPending || deleteDispatch.isPending}
                                     title={lang === "th" ? "นำช่างออกจากใบงานนี้?" : "Remove technician from work order?"}
                                     description={lang === "th" ? `ต้องการนำ ${slot.technicianName} ออกจากใบสั่งงานนี้ใช่หรือไม่` : `Remove ${slot.technicianName} from this work order?`}
                                     onConfirm={() => handleRemoveAssignedTech(slot.technicianId)}
@@ -2048,9 +2071,13 @@ export default function WorkOrderDetailPage() {
                   type="button"
                   variant="secondary"
                   size="sm"
-                  onClick={() => {
-                    refetchTechReports();
-                    toast.success(lang === "th" ? "ตรวจสอบข้อมูลรายงานจากแอปช่างล่าสุดแล้ว" : "Checked for latest technician reports");
+                  onClick={async () => {
+                    const res = await refetchTechReports();
+                    if (res.isError) {
+                      toast.error(lang === "th" ? "โหลดข้อมูลรายงานไม่สำเร็จ" : "Failed to refresh technician reports");
+                    } else {
+                      toast.success(lang === "th" ? "ตรวจสอบข้อมูลรายงานจากแอปช่างล่าสุดแล้ว" : "Checked for latest technician reports");
+                    }
                   }}
                   className="gap-1.5 text-[12px] h-8 border border-line"
                   disabled={isFetchingReports}

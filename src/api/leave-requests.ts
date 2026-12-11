@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { ApiError, apiClient } from "./client.ts";
+import { toLocalDateKey } from "@/lib/date-utils.ts";
 
 export type LeaveDayOption = "full" | "half_morning" | "half_afternoon";
 
@@ -59,11 +60,13 @@ function normalizeLeaveRequests(response: unknown): LeaveRequest[] {
     const raw = item as Record<string, unknown>;
     const id = String(raw.id ?? "").trim();
     const employeeId = String(raw.employeeId ?? raw.employee_id ?? "").trim();
-    const startDate = String(raw.startDate ?? raw.start_date ?? "").slice(0, 10);
-    const endDate = String(raw.endDate ?? raw.end_date ?? "").slice(0, 10);
+    const startDate = toLocalDateKey(String(raw.startDate ?? raw.start_date ?? ""));
+    const endDate = toLocalDateKey(String(raw.endDate ?? raw.end_date ?? ""));
     if (!id || !employeeId || !startDate || !endDate) continue;
 
-    const days = Number.isFinite(Number(raw.days)) ? Number(raw.days) : 1;
+    const rawDays = raw.days;
+    const parsedDays = rawDays != null && rawDays !== "" ? Number(rawDays) : NaN;
+    const days = Number.isFinite(parsedDays) && parsedDays > 0 ? parsedDays : 1;
     const rawReason = raw.reason ? String(raw.reason) : null;
     const { dayOption, cleanReason } = parseHalfDayOption(rawReason, days, startDate, endDate);
 

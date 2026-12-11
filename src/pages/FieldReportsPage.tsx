@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import * as Dialog from "@radix-ui/react-dialog";
 import { toast } from "sonner";
@@ -191,6 +191,9 @@ export default function FieldReportsPage() {
 
   const totalPages = Math.ceil(filteredReports.length / PAGE_SIZE) || 1;
   const currentPage = Math.min(page, totalPages);
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
   const paginatedReports = useMemo(() => {
     const start = (currentPage - 1) * PAGE_SIZE;
     return filteredReports.slice(start, start + PAGE_SIZE);
@@ -767,7 +770,7 @@ export default function FieldReportsPage() {
                 <span className="rounded border border-slate-200 bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-800">
                   {rep.workType || "service"}
                 </span>
-                {rep.lateMinutes && rep.lateMinutes > 0 && (
+                {(rep.lateMinutes ?? 0) > 0 && (
                   <span className="rounded border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-bold text-rose-800">
                     {lang === "th" ? `ส่งช้า ${rep.lateMinutes} นาที` : `Late ${rep.lateMinutes} mins`}
                   </span>

@@ -9,7 +9,7 @@ import { Input, Textarea } from "@/components/ui/Input.tsx";
 import { Field } from "@/components/ui/Field.tsx";
 import { FormAlert } from "@/components/ui/FormAlert.tsx";
 import { applyServerFieldErrors } from "@/lib/form-errors.ts";
-import { useCreateClient, useUpdateClient, CLIENT_STATUSES, PIPELINE_STAGES, type Client } from "@/api/clients.ts";
+import { useCreateClient, useUpdateClient, CLIENT_STATUSES, PIPELINE_STAGES, type Client, type CreateClientInput } from "@/api/clients.ts";
 import { ApiError } from "@/api/client.ts";
 import { useLanguage } from "@/contexts/language.tsx";
 import { Building2, FileText } from "lucide-react";
@@ -47,17 +47,13 @@ const baseSchema = z.object({
     )
     .optional(),
   industry: z.string().optional(),
-  status: z.enum(CLIENT_STATUSES),
-  pipelineStage: z.enum(PIPELINE_STAGES),
+  status: z.string(),
+  pipelineStage: z.string(),
   tags: z.array(z.string()),
   assignedTo: z.string(),
   dealValue: z.preprocess(
-    (v) => (v === "" || v === undefined ? undefined : Number(v)),
-    z
-      .number({ invalid_type_error: "Deal value must be a valid number" })
-      .finite("Deal value must be a valid number")
-      .min(0, "Deal value cannot be negative")
-      .optional(),
+    (v) => (v === "" || v === undefined || v === null || Number.isNaN(Number(v)) ? undefined : Number(v)),
+    z.number().optional(),
   ),
   source: z.string().optional(),
   notes: z.string().optional(),
@@ -170,7 +166,7 @@ export function ClientDrawer({ open, onOpenChange, client }: { open: boolean; on
     try {
       if (isEditing) {
         await updateClient.mutateAsync({
-          ...values,
+          name: values.name,
           companyName: editOptStr(values.companyName),
           email: editOptStr(values.email),
           phone: editOptStr(values.phone),
@@ -179,15 +175,14 @@ export function ClientDrawer({ open, onOpenChange, client }: { open: boolean; on
           country: editOptStr(values.country),
           website: editOptStr(values.website),
           industry: editOptStr(values.industry),
-          source: editOptStr(values.source),
           notes: editOptStr(values.notes),
-          assignedTo: values.assignedTo === NO_ONE ? null : values.assignedTo,
-          dealValue: values.dealValue ?? null,
         });
         toast.success(lang === "th" ? "บันทึกการแก้ไขข้อมูลลูกค้าเรียบร้อย" : "Client updated");
       } else {
         await createClient.mutateAsync({
           ...values,
+          status: values.status as CreateClientInput["status"],
+          pipelineStage: values.pipelineStage as CreateClientInput["pipelineStage"],
           companyName: optStr(values.companyName),
           email: optStr(values.email),
           phone: optStr(values.phone),

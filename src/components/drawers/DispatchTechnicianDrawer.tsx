@@ -112,10 +112,10 @@ export function DispatchTechnicianDrawer({
   const { lang, t } = useLanguage();
   const { data: technicians = [] } = useTechnicians({ enabled: open });
   const { hasPermission } = useCurrentUser();
-  const { data: approvedLeaves = [] } = useApprovedLeaveRequests({
+  const { data: approvedLeaves = [], isLoading: leavesLoading } = useApprovedLeaveRequests({
     enabled: open && hasPermission(PERMISSIONS.LEAVE_READ),
   });
-  const { data: allDispatches = [] } = useAllDispatches({ enabled: open });
+  const { data: allDispatches = [], isLoading: dispatchesLoading } = useAllDispatches({ enabled: open });
   const createDispatch = useCreateDispatch();
   const updateDispatch = useUpdateDispatch();
 
@@ -285,12 +285,12 @@ export function DispatchTechnicianDrawer({
       setShowAdvanced(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editTarget, open]);
+  }, [editTarget, open, prefillTechnicianId, prefillDate, prefillStartTime, prefillEndTime]);
 
-  // Cold-cache fix: if technicians/leaves finish loading after drawer opens, auto-select once
+  // Cold-cache fix: wait until dispatches & leaves finish loading before auto-selecting once
   useEffect(() => {
     if (!open || editTarget || userTouchedTechsRef.current || selectedTechIds.length > 0) return;
-    if (activeTechnicians.length === 0) return;
+    if (activeTechnicians.length === 0 || dispatchesLoading || leavesLoading) return;
     const targetDate = date || prefillDate || clampedDefaultDate;
     const validPrefillId =
       prefillTechnicianId && activeTechnicians.some((t) => t.id === prefillTechnicianId)
@@ -311,7 +311,22 @@ export function DispatchTechnicianDrawer({
     if (chosen) {
       setSelectedTechIds([chosen]);
     }
-  }, [open, editTarget, selectedTechIds.length, activeTechnicians, approvedLeaves, allDispatches, date, prefillDate, clampedDefaultDate, prefillTechnicianId]);
+    },
+    [
+      open,
+      editTarget,
+      selectedTechIds.length,
+      activeTechnicians,
+      dispatchesLoading,
+      leavesLoading,
+      approvedLeaves,
+      allDispatches,
+      date,
+      prefillDate,
+      clampedDefaultDate,
+      prefillTechnicianId,
+    ],
+  );
 
   const selectPresetSlot = (type: "morning" | "afternoon" | "full_day") => {
     setSlotType(type);
@@ -674,42 +689,56 @@ export function DispatchTechnicianDrawer({
         toast.success(lang === "th" ? "อัปเดตการมอบหมายงานเรียบร้อย" : "Dispatch updated successfully");
       } else {
         const assignedNames: string[] = [];
-        for (let idx = 0; idx < selectedTechIds.length; idx++) {
-          const targetId = selectedTechIds[idx];
-          const techObj = activeTechnicians.find((t) => t.id === targetId);
-          const techName = techObj?.name ?? "Technician";
-          const code = workOrderNumber || previewJobCode;
-          assignedNames.push(techName);
+        const succeededIds: string[] = [];
+        try {
+          for (let idx = 0; idx < selectedTechIds.length; idx++) {
+            const targetId = selectedTechIds[idx];
+            const techObj = activeTechnicians.find((t) => t.id === targetId);
+            const techName = techObj?.name ?? "Technician";
+            const code = workOrderNumber || previewJobCode;
 
-          await createDispatch.mutateAsync({
-            workOrderId,
-            projectId,
-            vesselId,
-            vesselName,
-            workOrderNumber,
-            workOrderTitle,
-            jobCode: code,
-            technicianId: targetId,
-            technicianName: techName,
-            date,
-            startTime,
-            endTime,
-            slotType,
-            role: inferRoleFromTechnician(techObj),
-            location: effectiveLocation,
-            taskDescription: taskDescription.trim(),
-            status,
-            priority,
-            scheduledJobNumber:
-              trimmedJobNo && selectedTechIds.length > 1
-                ? `${trimmedJobNo}-${idx + 1}`
-                : trimmedJobNo,
-            requiredSkills,
-            requiredEquipment,
-            completionNotes: trimmedCompletionNotes,
-            clientId: clientId ?? undefined,
-            clientName: clientName ?? undefined,
-          });
+            await createDispatch.mutateAsync({
+              workOrderId,
+              projectId,
+              vesselId,
+              vesselName,
+              workOrderNumber,
+              workOrderTitle,
+              jobCode: code,
+              technicianId: targetId,
+              technicianName: techName,
+              date,
+              startTime,
+              endTime,
+              slotType,
+              role: inferRoleFromTechnician(techObj),
+              location: effectiveLocation,
+              taskDescription: taskDescription.trim(),
+              status,
+              priority,
+              scheduledJobNumber:
+                trimmedJobNo && selectedTechIds.length > 1
+                  ? `${trimmedJobNo}-${idx + 1}`
+                  : trimmedJobNo,
+              requiredSkills,
+              requiredEquipment,
+              completionNotes: trimmedCompletionNotes,
+              clientId: clientId ?? undefined,
+              clientName: clientName ?? undefined,
+            });
+            succeededIds.push(targetId);
+            assignedNames.push(techName);
+          }
+        } catch (batchErr) {
+          if (succeededIds.length > 0) {
+            setSelectedTechIds((prev) => prev.filter((id) => !succeededIds.includes(id)));
+            toast.warning(
+              lang === "th"
+                ? `จ่ายงานสำเร็จ ${succeededIds.length} คน (${assignedNames.join(", ")}) แต่มีบางคนไม่สำเร็จ กรุณาลองกดบันทึกอีกครั้ง`
+                : `Dispatched ${succeededIds.length} technician(s), but remaining failed. Please retry for the rest.`,
+            );
+          }
+          throw batchErr;
         }
 
         toast.success(
